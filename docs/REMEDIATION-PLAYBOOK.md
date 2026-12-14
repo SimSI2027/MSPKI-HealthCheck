@@ -133,7 +133,7 @@ so the playbook and the product say the same; the recorded findings that map eac
 
 ```powershell
 <#
-Fix: Certificate Services (CertSvc) is stopped on a CA host (playbook RP-01).
+Fix: Certificate Services (CertSvc) is stopped on a CA host (fix script RP-01).
 Run ON THE CA HOST in an elevated Windows PowerShell 5.1 window, as a local administrator.
 Example: .\Fix-CaServiceStopped.ps1
 
@@ -234,7 +234,7 @@ Exit-Result 0 'Result: fixed - Certificate Services runs and the CA answers.'
 
 ```powershell
 <#
-Fix: the DNS server has no reverse lookup zone for the PKI servers' subnet, so no PTR record exists (playbook RP-02).
+Fix: the DNS server has no reverse lookup zone for the PKI servers' subnet, so no PTR record exists (fix script RP-02).
 Run ON THE DNS SERVER (a domain controller) in an elevated Windows PowerShell 5.1 window, as a DNS administrator. Additive only.
 Example: .\Fix-ReverseZone.ps1 -Subnet24 192.0.2 -Hosts @{ 10 = 'dc01.corp.example.test'; 20 = 'sub-ca01.corp.example.test' }
 
@@ -338,7 +338,7 @@ Exit-Result 0 ('Result: fixed - the reverse zone {0} exists and every host has i
 
 ```powershell
 <#
-Fix: a DNS name in a certificate (SAN) or a published address has no DNS record (playbook RP-03).
+Fix: a DNS name in a certificate (SAN) or a published address has no DNS record (fix script RP-03).
 Run ON THE DNS SERVER (a domain controller) in an elevated Windows PowerShell 5.1 window, as a DNS administrator. Additive only.
 Example: .\Fix-MissingAlias.ps1 -Alias pki.corp.example.test -TargetHost web01.corp.example.test
      or: .\Fix-MissingAlias.ps1 -Alias pki -ZoneName corp.example.test -TargetHost web01.corp.example.test
@@ -455,7 +455,7 @@ Exit-Result 0 ('Result: fixed - {0} is an alias of {1} and resolves on this DNS 
 
 ```powershell
 <#
-Fix: NTAuthCertificates holds a CA certificate of an earlier installation that no CA uses any more (playbook RP-04).
+Fix: NTAuthCertificates holds a CA certificate of an earlier installation that no CA uses any more (fix script RP-04).
 Run on a domain-joined computer as an Enterprise Admin, in Windows PowerShell 5.1. Changes one forest-wide AD object.
 Example: .\Fix-NtAuthLeftover.ps1 -Thumbprint 0123456789ABCDEF0123456789ABCDEF01234567
 
@@ -564,7 +564,7 @@ Exit-Result 0 'Result: fixed - the leftover certificate is no longer in NTAuthCe
 ```powershell
 <#
 Fix: the machine-wide DCOM limits of a CA host lack the "Certificate Service DCOM Access" entries, so normal users are refused
-(0x80070005 / "RPC server unavailable" for non-administrators) while administrators can read the CA (playbook RP-05).
+(0x80070005 / "RPC server unavailable" for non-administrators) while administrators can read the CA (fix script RP-05).
 Run ON THE CA HOST in an elevated Windows PowerShell 5.1 window, as a local administrator. Restarts Certificate Services (seconds).
 Example: .\Fix-CaDcomLimits.ps1
 
@@ -697,7 +697,7 @@ Exit-Result 0 'Result: fixed - both machine-wide DCOM limits carry the Certifica
 ```powershell
 <#
 Fix: Certificate Services does not audit (the CA's AuditFilter is 0 or missing, or the "Certification Services" audit subcategory is
-off) (playbook RP-06).
+off) (fix script RP-06).
 Run ON THE CA HOST in an elevated Windows PowerShell 5.1 window, as a local administrator. Restarts Certificate Services (seconds).
 Example: .\Fix-CaAuditing.ps1
 
@@ -845,7 +845,7 @@ Exit-Result 0 'Result: fixed - the CA audits all seven event groups and the Secu
 ```powershell
 <#
 Fix: the CA's policy module has EDITF_ATTRIBUTESUBJECTALTNAME2 set (the "ESC6" pattern): any requester may put a subject alternative name
-into the request ATTRIBUTES (san:upn=...) for any template the CA issues, and the CA writes it into the certificate (playbook RP-07).
+into the request ATTRIBUTES (san:upn=...) for any template the CA issues, and the CA writes it into the certificate (fix script RP-07).
 Run ON THE CA HOST in an elevated Windows PowerShell 5.1 window, as a local administrator (and CA administrator). Restarts Certificate
 Services (seconds).
 Example: .\Fix-CaSanAttributeFlag.ps1
@@ -972,7 +972,7 @@ Exit-Result 0 'Result: fixed - the CA no longer takes subject alternative names 
 <#
 Fix: the CA does not require encrypted (packet privacy) RPC for certificate requests: IF_ENFORCEENCRYPTICERTREQUEST (0x200) is clear in
 the CA's InterfaceFlags (the "ESC11" pattern): requests over plain RPC can be relayed (NTLM relay to the ICertPassage interface)
-(playbook RP-08).
+(fix script RP-08).
 Run ON THE CA HOST in an elevated Windows PowerShell 5.1 window, as a local administrator. Restarts Certificate Services (seconds).
 Example: .\Fix-CaRequestEncryption.ps1
 
@@ -1093,7 +1093,7 @@ Exit-Result 0 'Result: fixed - the CA accepts only encrypted certificate request
 <#
 Fix: a broad group (Authenticated Users, Domain Users, Everyone and the like) holds "Manage CA" or "Issue and Manage Certificates" in the
 CA's own security (the "ESC7" pattern): anyone in it can change the CA's configuration, approve pending requests or issue failed ones
-(playbook RP-09).
+(fix script RP-09).
 Run ON THE CA HOST in an elevated Windows PowerShell 5.1 window, as a local administrator (and CA administrator). Restarts Certificate
 Services (seconds).
 Example: .\Fix-CaSecurityEntry.ps1 -Sid S-1-5-11
@@ -1239,7 +1239,7 @@ Exit-Result 0 ('Result: fixed - {0} no longer manages the CA; its other rights a
 ```powershell
 <#
 Fix: the current certificate of an Enterprise CA is missing from NTAuthCertificates, so domain controllers reject sign-in with
-certificates it issues (smart card, PKINIT, Windows Hello for Business certificate trust, 802.1X with certificate mapping) (playbook RP-10).
+certificates it issues (smart card, PKINIT, Windows Hello for Business certificate trust, 802.1X with certificate mapping) (fix script RP-10).
 Run on a domain-joined computer as an Enterprise Admin, in Windows PowerShell 5.1. Adds one value to a forest-wide AD object.
 Example: .\Fix-NtAuthMissing.ps1 -CertificateFile C:\Temp\Example-Sub-CA.cer
 (Export the CA certificate first, for example: certutil -ca.cert C:\Temp\Example-Sub-CA.cer on the CA host, or from the CA's AIA object.)
@@ -1344,7 +1344,7 @@ Exit-Result 0 ('Result: fixed - the certificate of {0} is in NTAuthCertificates;
 <#
 Fix: the current certificate of an Enterprise subordinate CA is missing from its object in the AIA container
 (CN=<CA>,CN=AIA,CN=Public Key Services), so clients that build chains from LDAP (and the CA's own ldap:///...CN=AIA... addresses)
-cannot find the issuer certificate (playbook RP-11).
+cannot find the issuer certificate (fix script RP-11).
 Run on a domain-joined computer as an Enterprise Admin (or with write rights on that AIA object), in Windows PowerShell 5.1.
 Example: .\Fix-AiaMissing.ps1 -CAName 'Example-Sub-CA'
 The certificate is taken from the CA's own Enrollment Services object; -CertificateFile is accepted only when it is that same certificate.
@@ -1464,7 +1464,7 @@ Exit-Result 0 ('Result: fixed - the certificate is in the AIA object of {0}.' -f
 ```powershell
 <#
 Fix: an Enterprise CA's list of templates to issue (certificateTemplates on its Enrollment Services object) names a template that has no
-template object in AD. Clients cannot enroll for it and the CA cannot issue it; it is noise that hides real changes (playbook RP-12).
+template object in AD. Clients cannot enroll for it and the CA cannot issue it; it is noise that hides real changes (fix script RP-12).
 Run on a domain-joined computer as an Enterprise Admin (or with write rights on that Enrollment Services object), in Windows PowerShell 5.1.
 Example: .\Fix-TemplateNameWithoutObject.ps1 -CaName Example-Sub-CA -TemplateName OldTemplate
 
@@ -1555,7 +1555,7 @@ Exit-Result 0 ('Result: fixed - {0} no longer lists {1}; the CA reloads its list
 ```powershell
 <#
 Fix: the CRL that Active Directory serves for a CA (its CDP object, certificateRevocationList or deltaRevocationList) is older than the CRL
-the CA itself holds: LDAP clients get stale revocation data, and once its next-update time passes, revocation checks fail (playbook RP-13).
+the CA itself holds: LDAP clients get stale revocation data, and once its next-update time passes, revocation checks fail (fix script RP-13).
 Run on an admin workstation or the CA host, in Windows PowerShell 5.1, as an account that is local administrator on the CA host (it reads
 the CertEnroll folder over the admin share) and may write the CA's CDP object in AD (Enterprise Admins).
 Example: .\Fix-StaleCrlInAd.ps1 -CaHost sub-ca01.corp.example.test -CaName Example-Sub-CA
@@ -1668,7 +1668,7 @@ Exit-Result 0 'Result: fixed - AD serves the same CRLs as the CA.'
 <#
 Fix: a certificate template gives Enroll, AutoEnroll or a write right to a broad group (Everyone, Users, Authenticated Users, Domain Users,
 Domain Computers), which together with the template's other settings forms an escalation pattern (ESC1, ESC2, ESC3, ESC9, ESC13, ESC15:
-broad Enroll; ESC4: broad write) (playbook RP-14).
+broad Enroll; ESC4: broad write) (fix script RP-14).
 Run on a domain-joined computer as an Enterprise Admin (or an account with write rights on the template's security), in Windows PowerShell 5.1.
 Example: .\Fix-TemplateBroadRights.ps1 -TemplateName ExampleWebServerCopy
 
@@ -1802,7 +1802,7 @@ Exit-Result 0 ('Result: fixed - {0} broad grant(s) removed from {1}. Give the ac
 ```powershell
 <#
 Fix: the NDES (SCEP) application pool or the web site that hosts it is stopped, so SCEP clients (Intune, MDM, network devices) get HTTP 503
-or no answer from /certsrv/mscep/mscep.dll (playbook RP-15).
+or no answer from /certsrv/mscep/mscep.dll (fix script RP-15).
 Run ON THE NDES SERVER in an elevated Windows PowerShell 5.1 window, as a local administrator.
 Example: .\Fix-NdesAppPool.ps1   (defaults: pool SCEP, site Default Web Site)
 
@@ -1900,18 +1900,19 @@ Exit-Result 0 'Result: fixed - NDES answers SCEP requests again.'
 - Offered by the product: yes ("Copy fix script"), only on a finding whose run confirmed the cause it repairs (`web-enrollment-windows-signin-http`; docs/FIX-MODE.md section 12).
 - Repairs (cause):  `web-enrollment-windows-signin-http`; class Repair
 - Applies to:        `CONFIG_RISK`, category `WebEnrollment`, topic `ESC8`.
-- Where to run:      On the Web Enrollment host named in the finding (often the CA host), in an elevated Windows PowerShell 5.1 window. HTTPS with a trusted certificate must already work there. Run this script only on the server that the health check named: it does not yet check that /CertSrv exists there.
+- Where to run:      On the Web Enrollment host named in the finding (often the CA host), in an elevated Windows PowerShell 5.1 window. HTTPS with a trusted certificate must already work there. Run it on the server that the health check named.
 - Rights needed:     Local administrator on that host.
 - Why it happens:    "Require SSL" was cleared on /certsrv (often because HTTPS was broken), so the site answers with a Windows sign-in challenge over HTTP; Extended Protection is off unless someone turned it on.
 - Why the fix works: With "Require SSL" IIS answers HTTP with 403.4 before any sign-in, and the script sets Extended Protection to Required for Windows Authentication on /CertSrv, which binds the sign-in to the TLS channel so a relayed sign-in is refused. That is Microsoft's guidance (KB5005413): HTTPS with Extended Protection, or removing Web Enrollment if nobody uses it.
-- Safety:            The script acts only on /CertSrv of the site named, changes nothing when SSL is required and Extended Protection is Required already, and refuses when the site has no https binding or HTTPS does not answer on this host (requiring SSL then would only make Web Enrollment unusable). Security tools: it runs appcmd.exe to change IIS settings on a CA host; that is expected.
+- Safety:            The script acts only on /CertSrv of the site named, changes nothing when SSL is required and Extended Protection is Required already, and refuses when the site has no /CertSrv folder (Web Enrollment is not on this server), has no https binding, or HTTPS does not answer on this host (requiring SSL then would only make Web Enrollment unusable). Exit code 0 fixed or nothing to do, 1 not fixed and nothing changed, 2 stopped partway. Security tools: it runs appcmd.exe to change IIS settings on a CA host; that is expected.
 - Parameters:        `-SiteName` (optional; default `'Default Web Site'`): The IIS web site that hosts /CertSrv. · `-BackupPath` (optional; default `(Join-Path $env:ProgramData ('MSPKI-HealthCheck\Backups\RP-16-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))`): Folder for the copy of the IIS configuration and the record of the old settings (created when needed, with access for Administrators and SYSTEM only; default under %ProgramData%\MSPKI-HealthCheck\Backups). · `-TimeoutSeconds` (optional; default `15`): Time limit in seconds for each local test request.
 - How to verify:     The script ends with "Result: fixed" only after it has read both settings back and HTTP /certsrv/ answers 403 with no sign-in offered while HTTPS still answers; a second run says "Result: nothing to do". Then run the health check: the Warning "offers Windows sign-in ... over plain HTTP: an NTLM relay target (ESC8)" is gone.
 - How to undo:       Run the line the script printed after "Undo:". It sets "Require SSL" and Extended Protection on /CertSrv back to the values they had before, without reloading the rest of IIS. The IIS configuration as it was before the change is copied in the backup folder (applicationHost.config), for reference.
 - Risk:              Medium: people and tools that use Web Enrollment over plain HTTP, or a client that cannot send Extended Protection (channel binding), can no longer sign in there; the script refuses when HTTPS does not answer.
 - Restart impact:    None: IIS applies both settings to /CertSrv by itself within a few seconds; nothing restarts.
-- Proven in lab (FIX-13): inject 2026-12-09 · detect 2026-12-09 (Warning `CONFIG_RISK`, topic `ESC8`, Confirmed with the cause (administrator and normal user; the FIX-12 build the same)) · fix 2026-12-09 · verify 2026-12-09 · undo 2026-12-09 (the printed undo line run (appcmd sslFlags and EPA back to None), the fault back, then the script again (exit 0); a second run said nothing to do (exit 0); backup only in its folder under %ProgramData% (a copy of applicationHost.config and the settings before) for Administrators and SYSTEM only; nothing new in IIS's own backup store after any run)
+- Proven in lab (FIX-4B): inject 2026-12-14 · detect 2026-12-14 (Warning `CONFIG_RISK`, topic `ESC8`, Confirmed with the cause, both accounts) · fix 2026-12-14 · verify 2026-12-14 · undo 2026-12-14 (refused with exit code 1 and nothing changed on a server without /CertSrv; the printed undo line run (appcmd sslFlags and EPA back to None, the injected state exactly), the fault back, then the script again (exit 0); a second run said nothing to do (exit 0); the IIS configuration hash-equal to the one before the fault; final runs of both accounts equal to the baseline; backup folder under %ProgramData% for Administrators and SYSTEM only)
 - Earlier sessions:
+  - Proven in lab (FIX-13): inject 2026-12-09 · detect 2026-12-09 (Warning `CONFIG_RISK`, topic `ESC8`, Confirmed with the cause (administrator and normal user; the FIX-12 build the same)) · fix 2026-12-09 · verify 2026-12-09 · undo 2026-12-09 (the printed undo line run (appcmd sslFlags and EPA back to None), the fault back, then the script again (exit 0); a second run said nothing to do (exit 0); backup only in its folder under %ProgramData% (a copy of applicationHost.config and the settings before) for Administrators and SYSTEM only; nothing new in IIS's own backup store after any run)
   - Proven in lab (FIX-8): inject 2026-12-06 · detect 2026-12-06 · fix 2026-12-06 · verify 2026-12-06 · undo 2026-12-06 (the printed undo line run (appcmd sslFlags and EPA back to None), the fault back, then the script again; a second run said nothing to do; backup folder under %ProgramData% for Administrators and SYSTEM only)
   - Proven in lab (FIX-6): inject 2026-12-05 · detect 2026-12-05 · fix 2026-12-05 · verify 2026-12-05 · undo 2026-12-05 (the printed undo line run, the fault back, then the script again; refused: a site without /CertSrv, a second run)
   - Proven in lab (FIX-4): inject 2026-12-01 · detect 2026-12-01 (Warning `CONFIG_RISK`, topic `ESC8` (administrator and normal user)) · fix 2026-12-01 · verify 2026-12-01 · undo 2026-12-01 (appcmd restore backup of the backup the script made: sslFlags None again; the script again)
@@ -1920,7 +1921,7 @@ Exit-Result 0 'Result: fixed - NDES answers SCEP requests again.'
 ```powershell
 <#
 Fix: Web Enrollment (/certsrv) accepts Windows sign-in (NTLM or Negotiate) over plain HTTP (the "ESC8" pattern): an attacker who makes a
-computer or a domain controller authenticate to it can relay that sign-in and enroll a certificate as that account (playbook RP-16).
+computer or a domain controller authenticate to it can relay that sign-in and enroll a certificate as that account (fix script RP-16).
 Run ON THE WEB ENROLLMENT HOST (often the CA host) in an elevated Windows PowerShell 5.1 window, as a local administrator. A working HTTPS
 binding with a trusted certificate must exist first.
 Example: .\Fix-WebEnrollmentRequireSsl.ps1
@@ -1930,11 +1931,14 @@ challenge over HTTP; Extended Protection is off unless someone turned it on.
 Why the fix works: with "Require SSL" IIS answers HTTP with 403.4 before any sign-in, and Extended Protection (Required) on Windows
 Authentication binds the sign-in to the TLS channel, so a relayed sign-in is refused. Microsoft's guidance (KB5005413) is HTTPS with
 Extended Protection, or removing Web Enrollment if nobody uses it.
-Safety: only /CertSrv of the site named; nothing changes when both settings are right already; refused when the site has no https binding
-or HTTPS does not answer on this host (requiring SSL then would only make Web Enrollment unusable).
+Safety: only /CertSrv of the site named; nothing changes when both settings are right already; refused when the site has no /CertSrv folder
+(Web Enrollment is not on this server), when it has no https binding, or when HTTPS does not answer on this host (requiring SSL then would
+only make Web Enrollment unusable).
 Security tools: the script runs appcmd.exe to change IIS settings on a CA host; that is expected.
 Backup: %ProgramData%\MSPKI-HealthCheck\Backups\RP-16-<time> (or -BackupPath), with access for Administrators and SYSTEM only: a copy of
 the IIS configuration (applicationHost.config) and the two old values; nothing is written to IIS's own backup store.
+Exit code: 0 = fixed, or nothing to do; 1 = not fixed, nothing was changed; 2 = stopped partway (the backup folder the script printed holds
+the IIS configuration before the change, and the printed undo line sets both settings back).
 Undo: the script prints the exact command at the end ("Undo: ..."): it sets both settings back to the values they had before.
 #>
 [CmdletBinding()]
@@ -1946,10 +1950,18 @@ param(
     # Time limit in seconds for each local test request.
     [int]$TimeoutSeconds = 15
 )
-Write-Warning 'Run this script only on the server that the health check named: it does not yet check that /CertSrv exists there.'
 $ErrorActionPreference = 'Stop'
+# Every outcome prints one "Result:" line (then the undo line, once there is one) and ends the script with its exit code: 0 = fixed or
+# nothing to do, 1 = not fixed and nothing was changed, 2 = stopped partway. An unexpected error is reported the same way.
+$changed = $false
+$undo = ''
+function Exit-Result([int]$Code, [string]$Text) { Write-Output $Text; if ($undo) { Write-Output $undo }; exit $Code }
+trap {
+    if ($changed) { Write-Output ('Result: stopped partway - an unexpected error after the change began: {0} The state before the change is in {1}.' -f $_.Exception.Message, $BackupPath); if ($undo) { Write-Output $undo }; exit 2 }
+    Write-Output ('Result: not fixed - an unexpected error: {0} Nothing was changed.' -f $_.Exception.Message); exit 1
+}
 $ac = Join-Path $env:windir 'System32\inetsrv\appcmd.exe'
-if (-not (Test-Path $ac)) { throw 'Result: not fixed - IIS (appcmd.exe) is not on this computer: run the script on the Web Enrollment host. Nothing was changed.' }
+if (-not (Test-Path $ac)) { Exit-Result 1 'Result: not fixed - IIS (appcmd.exe) is not on this computer: run the script on the Web Enrollment host. Nothing was changed.' }
 $loc = '{0}/CertSrv' -f $SiteName
 $win = 'system.webServer/security/authentication/windowsAuthentication'
 $fqdn = [Net.Dns]::GetHostEntry($env:COMPUTERNAME).HostName
@@ -1966,17 +1978,20 @@ function Get-Epa {
     return $n.GetAttribute('tokenChecking')
 }
 function Get-Literal([string]$s) { "'" + $s.Replace("'", "''") + "'" }
-# 1. Precheck (read-only): the two settings of /CertSrv (not yet whether the application exists); the site has an https binding and HTTPS answers here; what is not right yet.
+# 1. Precheck (read-only): /CertSrv exists; its two settings; the site has an https binding and HTTPS answers here; what is not right yet.
+# The whole list of IIS folders is read: asked for one folder by its name, appcmd answers for the site's root when that folder does not exist.
+$folders = @(& $ac list vdir /text:vdir.name | ForEach-Object { ([string]$_).TrimEnd('/') })
+if ($folders -notcontains $loc) { Exit-Result 1 ('Result: not fixed - the web site {0} on this server has no /CertSrv folder: Web Enrollment is not installed here. Run the script on the server that the health check named. Nothing was changed.' -f $SiteName) }
 $ssl = Get-Ssl
-if ($null -eq $ssl) { throw ('Result: not fixed - {0} does not exist on this server. Nothing was changed.' -f $loc) }
+if ($null -eq $ssl) { Exit-Result 1 ('Result: not fixed - the settings of {0} could not be read. Nothing was changed.' -f $loc) }
 $epa = Get-Epa
 Write-Output ('Before: {0}: sslFlags {1}; Extended Protection {2}; http://{3}/certsrv/ answers {4}' -f $loc, $ssl, $epa, $fqdn, (Get-Answer ('http://{0}/certsrv/' -f $fqdn)).Code)
 $needSsl = ($ssl -notmatch '\bSsl\b')
 $needEpa = ($epa -ne 'Require')
-if (-not $needSsl -and -not $needEpa) { Write-Output 'Result: nothing to do - SSL is required and Extended Protection is Required on /CertSrv.'; return }
-if ([string](& $ac list site $SiteName /text:bindings) -notmatch 'https/') { throw ('Result: not fixed - the site {0} has no https binding: add HTTPS with a trusted certificate first. Nothing was changed.' -f $SiteName) }
+if (-not $needSsl -and -not $needEpa) { Exit-Result 0 'Result: nothing to do - SSL is required and Extended Protection is Required on /CertSrv.' }
+if ([string](& $ac list site $SiteName /text:bindings) -notmatch 'https/') { Exit-Result 1 ('Result: not fixed - the site {0} has no https binding: add HTTPS with a trusted certificate first. Nothing was changed.' -f $SiteName) }
 $https = Get-Answer ('https://{0}/certsrv/' -f $fqdn)
-if ($https.Code -lt 0) { throw 'Result: not fixed - HTTPS does not answer on this host with a trusted certificate: repair the HTTPS binding first (requiring SSL now would make Web Enrollment unusable). Nothing was changed.' }
+if ($https.Code -lt 0) { Exit-Result 1 'Result: not fixed - HTTPS does not answer on this host with a trusted certificate: repair the HTTPS binding first (requiring SSL now would make Web Enrollment unusable). Nothing was changed.' }
 # 2. Backup: a copy of the IIS configuration and the two old values, in the backup folder.
 # The backup folder: created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
 # already exists is used as it is. Nothing is changed before the backup below is written and checked.
@@ -1988,24 +2003,24 @@ if (-not (Test-Path -LiteralPath $BackupPath)) {
     }
     [void][System.IO.Directory]::CreateDirectory($BackupPath, $acl)
 }
-if (-not (Test-Path -LiteralPath $BackupPath -PathType Container)) { throw ('Result: not fixed - the backup folder {0} could not be created; nothing was changed.' -f $BackupPath) }
+if (-not (Test-Path -LiteralPath $BackupPath -PathType Container)) { Exit-Result 1 ('Result: not fixed - the backup folder {0} could not be created; nothing was changed.' -f $BackupPath) }
 Write-Output ('Backup folder: {0}' -f $BackupPath)
 Copy-Item -LiteralPath (Join-Path $env:windir 'System32\inetsrv\config\applicationHost.config') -Destination $BackupPath
 ('sslFlags={0}' -f $ssl), ('extendedProtection.tokenChecking={0}' -f $epa) | Out-File (Join-Path $BackupPath 'webenroll-before.txt')
-if (-not (Test-Path (Join-Path $BackupPath 'applicationHost.config')) -or -not (Test-Path (Join-Path $BackupPath 'webenroll-before.txt'))) { throw 'Result: not fixed - the backup could not be written; nothing was changed.' }
+if (-not (Test-Path (Join-Path $BackupPath 'applicationHost.config')) -or -not (Test-Path (Join-Path $BackupPath 'webenroll-before.txt'))) { Exit-Result 1 'Result: not fixed - the backup could not be written; nothing was changed.' }
 Write-Output ('Backup written to {0}' -f $BackupPath)
+$undo = ('Undo: & {0} set config {1} /section:access /sslFlags:"{2}" /commit:apphost; & {0} set config {1} -section:{3} /extendedProtection.tokenChecking:"{4}" /commit:apphost' -f (Get-Literal $ac), (Get-Literal $loc), $ssl, $win, $epa)
 # 3. Change: Require SSL and Extended Protection (Required) on /CertSrv only.
-if ($needSsl) { & $ac set config $loc /section:access /sslFlags:"Ssl, Ssl128" /commit:apphost | Out-Null }
-if ($needEpa) { & $ac set config $loc -section:$win /extendedProtection.tokenChecking:"Require" /commit:apphost | Out-Null }
+$changed = $true
+if ($needSsl) { & $ac set config $loc /section:access /sslFlags:"Ssl, Ssl128" /commit:apphost | Out-Null; if ($LASTEXITCODE -ne 0) { Exit-Result 2 ('Result: stopped partway - IIS did not accept "Require SSL" on {0}. Put the old values back with the undo line below; the IIS configuration as it was is in {1}.' -f $loc, $BackupPath) } }
+if ($needEpa) { & $ac set config $loc -section:$win /extendedProtection.tokenChecking:"Require" /commit:apphost | Out-Null; if ($LASTEXITCODE -ne 0) { Exit-Result 2 ('Result: stopped partway - IIS did not accept Extended Protection (Required) on {0}. Put the old values back with the undo line below; the IIS configuration as it was is in {1}.' -f $loc, $BackupPath) } }
 # 4. Verify: both settings read back; HTTP answers 403 without a sign-in challenge; HTTPS still answers.
 Start-Sleep -Seconds 5
 $h = Get-Answer ('http://{0}/certsrv/' -f $fqdn); $s = Get-Answer ('https://{0}/certsrv/' -f $fqdn)
 $ssl2 = Get-Ssl; $epa2 = Get-Epa
 Write-Output ('After: sslFlags {0}; Extended Protection {1}; HTTP /certsrv/ answers {2}, sign-in offered over HTTP: {3}; HTTPS /certsrv/ answers {4}' -f $ssl2, $epa2, $h.Code, $(if ($h.Auth) { $h.Auth } else { 'none' }), $s.Code)
-$undo = ('Undo: & {0} set config {1} /section:access /sslFlags:"{2}" /commit:apphost; & {0} set config {1} -section:{3} /extendedProtection.tokenChecking:"{4}" /commit:apphost' -f (Get-Literal $ac), (Get-Literal $loc), $ssl, $win, $epa)
-if ($ssl2 -notmatch '\bSsl\b' -or $epa2 -ne 'Require' -or $h.Auth -or $h.Code -ne 403 -or $s.Code -lt 0) { Write-Output $undo; throw ('Result: not fixed - HTTP answers {0}{1}, HTTPS {2}; settings {3} / {4}. Put the old values back with the Undo line above.' -f $h.Code, $(if ($h.Auth) { ' with a sign-in challenge' } else { '' }), $s.Code, $ssl2, $epa2) }
-Write-Output 'Result: fixed - Web Enrollment no longer accepts a Windows sign-in over plain HTTP, and over HTTPS the sign-in is bound to the TLS channel.'
-Write-Output $undo
+if ($ssl2 -notmatch '\bSsl\b' -or $epa2 -ne 'Require' -or $h.Auth -or $h.Code -ne 403 -or $s.Code -lt 0) { Exit-Result 2 ('Result: stopped partway - HTTP answers {0}{1}, HTTPS {2}; settings {3} / {4}. Put the old values back with the undo line below; the IIS configuration as it was is in {5}.' -f $h.Code, $(if ($h.Auth) { ' with a sign-in challenge' } else { '' }), $s.Code, $ssl2, $epa2, $BackupPath) }
+Exit-Result 0 'Result: fixed - Web Enrollment no longer accepts a Windows sign-in over plain HTTP, and over HTTPS the sign-in is bound to the TLS channel.'
 ```
 
 ### RP-17: Publish templates that a service depends on (for example the NDES RA templates) (`Fix-PublishTemplates.ps1`)
@@ -2033,7 +2048,7 @@ Write-Output $undo
 <#
 Fix: templates that a service depends on (for example the NDES registration-authority templates: Exchange Enrollment Agent (Offline
 request) and CEP Encryption, or their copies) are not published on the CA that serves it, so the service cannot renew its certificates
-(playbook RP-17).
+(fix script RP-17).
 Run on a domain-joined computer as an Enterprise Admin (or with write rights on the CA's Enrollment Services object), in Windows PowerShell 5.1.
 Example: .\Fix-PublishTemplates.ps1 -CaName Example-Sub-CA -TemplateName Example-NDES-01,Example-NDES-02
 
@@ -2128,7 +2143,7 @@ Exit-Result 0 ('Result: fixed - {0} publishes {1} again; the CA reloads its list
 ```powershell
 <#
 Fix: the Online Responder service (OCSPSvc) is stopped on an OCSP host, so every OCSP request fails and clients fall back to CRLs
-(slower, or failing where CRLs are not reachable) (playbook RP-18).
+(slower, or failing where CRLs are not reachable) (fix script RP-18).
 Run ON THE OCSP HOST in an elevated Windows PowerShell 5.1 window, as a local administrator.
 Example: .\Fix-OcspService.ps1
 
@@ -2238,7 +2253,7 @@ Exit-Result 0 'Result: fixed - the Online Responder runs and every revocation co
 ```powershell
 <#
 Fix: the IIS application pool of the Online Responder (or its web site) is stopped on an OCSP host, so its address answers HTTP 503 or
-nothing (playbook RP-19).
+nothing (fix script RP-19).
 Run ON THE OCSP HOST in an elevated Windows PowerShell 5.1 window, as a local administrator.
 Example: .\Fix-OcspAppPool.ps1   (defaults: pool OCSPISAPIAppPool, site Default Web Site)
 
@@ -2357,15 +2372,16 @@ the AIA object with Full Control for **Cert Publishers**, while setup had given 
 - How to undo:       A published CRL is not taken back and needs no undo (the CA's previous CRL files are in the backup folder). To put the missing-file state back for a test, move the file out of the web folder again.
 - Risk:              Low: the CA publishes a new CRL with the next number, which it would do anyway at its next period; nothing else changes.
 - Restart impact:    None: no service restarts; the publication took about 4 seconds in the lab.
-- Proven in lab (NIGHT-4): inject 2026-12-10 · detect 2026-12-10 (Fail HTTP_404 with the confirmed cause, both accounts, old and new build) · fix 2026-12-10 · verify 2026-12-10 · undo 2026-12-10 (the base CRL file of `Example-Sub-CA2` moved out of the web folder on `web01`; refused with exit code 1 and nothing changed on a computer without Certificate Services, for another CA's file name and for an address that does not answer; an address that answers 200 said nothing to do (exit 0); fixed on `sub-ca02` (exit 0, the one CRL publication the owner authorised for this cycle, D78); a second run said nothing to do (exit 0); the HowToUndo (the file moved out of the web folder again, the address 404), then the same file moved back (hash-equal, 200); fixing again would publish a second CRL and was not run; final runs of both accounts equal to the baseline; backup folder for Administrators and SYSTEM only)
+- Proven in lab (FIX-4B): inject 2026-12-14 · detect 2026-12-14 (Fail `HTTP_404` with the confirmed cause, both accounts) · fix 2026-12-14 · verify 2026-12-14 · undo 2026-12-14 (the base CRL file of the modern sub CA moved out of the web folder: Fail HTTP_404 with the confirmed cause, both accounts; refused with exit code 1 and nothing changed on a computer without Certificate Services and for another CA's file name; the reworded refusal (a CA that publishes to no share or folder) seen on the legacy root CA, with the script cut off before its backup step; fixed (exit 0, the one CRL publication the owner authorised for this cycle); a second run said nothing to do (exit 0); the HowToUndo (the file moved out of the web folder again, the address 404), then the same file moved back (hash-equal, 200); fixing again would publish a second CRL and was not run; final runs of both accounts equal to the baseline; backup folder for Administrators and SYSTEM only)
 - Earlier sessions:
+  - Proven in lab (NIGHT-4): inject 2026-12-10 · detect 2026-12-10 (Fail HTTP_404 with the confirmed cause, both accounts, old and new build) · fix 2026-12-10 · verify 2026-12-10 · undo 2026-12-10 (the base CRL file of `Example-Sub-CA2` moved out of the web folder on `web01`; refused with exit code 1 and nothing changed on a computer without Certificate Services, for another CA's file name and for an address that does not answer; an address that answers 200 said nothing to do (exit 0); fixed on `sub-ca02` (exit 0, the one CRL publication the owner authorised for this cycle, D78); a second run said nothing to do (exit 0); the HowToUndo (the file moved out of the web folder again, the address 404), then the same file moved back (hash-equal, 200); fixing again would publish a second CRL and was not run; final runs of both accounts equal to the baseline; backup folder for Administrators and SYSTEM only)
   - Proven in lab (FIX-8): inject 2026-12-06 · detect 2026-12-06 · fix 2026-12-06 · verify 2026-12-06 · undo 2026-12-06 (the HowToUndo (the CRL file moved out of the web folder again), then the script again; a second run said nothing to do; backup folder under %ProgramData% for Administrators and SYSTEM only)
   - Proven in lab (FIX-4): inject 2026-12-01 · detect 2026-12-01 · fix 2026-12-01 · verify 2026-12-01 · undo 2026-12-01 (the file moved out of the web folder again (the missing-file state is back), then the script again; a published CRL itself is never taken back)
   - Proven in lab (BUILD-2): inject 2026-11-30 (base CRL file moved out of the web folder on `web01`) · detect (both accounts: Fail `HTTP_404`, first cause "never copied, or the CA writes to another folder": leads to the fix) · fix (404 -> 200, the CA rewrote base and delta) · verify (run equal to the baseline) · rollback: nothing to undo (a published CRL is a normal event) · `sub-ca02`, `web01`
 
 ```powershell
 <#
-Fix: a CRL (or delta CRL) that a CA names in its certificates is missing from the web folder: the HTTP address answers 404 (playbook RP-20).
+Fix: a CRL (or delta CRL) that a CA names in its certificates is missing from the web folder: the HTTP address answers 404 (fix script RP-20).
 Run ON THE CA HOST in an elevated Windows PowerShell 5.1 window, as a CA administrator ("Manage CA").
 Example: .\Fix-WebCrlMissing.ps1 -CrlUrl http://pki.corp.example.test/pki/Example-Sub-CA2.crl
 
@@ -2439,7 +2455,7 @@ if (-not $sanitized) { $sanitized = $active }
 if (-not $fileName.StartsWith($sanitized, [StringComparison]::OrdinalIgnoreCase)) { Exit-Result 1 ('Result: not fixed - {0} is not a CRL file of this CA ({1}): run the script on the CA that the file name belongs to. Nothing was changed.' -f $fileName, $sanitized) }
 $list = @((Get-ItemProperty $cfgKey).CRLPublicationURLs)
 $targets = @($list | Where-Object { $_ -match '^(\d+):(\\\\|file:|[A-Za-z]:\\)' -and ([int]$Matches[1] -band 1) -and $_ -notmatch 'CertSrv\\CertEnroll' })
-if ($targets.Count -eq 0) { Exit-Result 1 'Result: not fixed - the CA publishes CRLs to no share or folder besides CertEnroll: publishing will not reach the web folder. Copy the file by hand and add the location (see the playbook). Nothing was changed.' }
+if ($targets.Count -eq 0) { Exit-Result 1 'Result: not fixed - the CA publishes CRLs to no share or folder besides CertEnroll: publishing will not reach the web folder. Copy the file by hand, and add the web folder as a CRL location (properties of the CA, Extensions tab). Nothing was changed.' }
 $svcState = Wait-SvcState @('Running', 'Stopped')
 if ($svcState -ne 'Running') { Exit-Result 1 ('Result: not fixed - Certificate Services is not running ({0}): start the CA first (RP-01), then run the script again. Nothing was changed.' -f $svcState) }
 if (-not (Wait-CaAnswer)) { Exit-Result 1 'Result: not fixed - Certificate Services runs but the CA did not answer within 60 seconds, so it cannot publish: see the Application log (source CertificationAuthority). Nothing was changed.' }
@@ -2494,7 +2510,7 @@ Exit-Result 0 'Result: fixed - the CA published a new CRL and the address serves
 
 ```powershell
 <#
-Fix: a PKI publication folder on IIS serves CRL files (.crl) or CA certificates (.crt) with a wrong Content-Type (playbook RP-21).
+Fix: a PKI publication folder on IIS serves CRL files (.crl) or CA certificates (.crt) with a wrong Content-Type (fix script RP-21).
 Run ON THE WEB SERVER in an elevated Windows PowerShell 5.1 window, as a local administrator. Uses only appcmd.exe (part of IIS).
 Example: .\Fix-WebCrlMimeType.ps1 -SitePath "Default Web Site/pki" -TestUrl http://pki.corp.example.test/pki/Example-Sub-CA2.crl
 
@@ -2616,7 +2632,7 @@ Exit-Result 0 'Result: fixed - CRLs and CA certificates in that folder are serve
 ```powershell
 <#
 Fix: the delta CRL (a file name with a plus sign, such as Example-Sub-CA2+.crl) cannot be downloaded from IIS: HTTP 404
-(IIS substatus 404.11, "double escape sequence"), while the base CRL in the same folder downloads (playbook RP-22).
+(IIS substatus 404.11, "double escape sequence"), while the base CRL in the same folder downloads (fix script RP-22).
 Run ON THE WEB SERVER in an elevated Windows PowerShell 5.1 window, as a local administrator. Uses only appcmd.exe (part of IIS).
 Example: .\Fix-WebDoubleEscaping.ps1 -SitePath "Default Web Site/pki" -DeltaUrl http://pki.corp.example.test/pki/Example-Sub-CA2+.crl
 
@@ -2755,7 +2771,7 @@ Exit-Result 0 'Result: fixed - the delta CRL downloads again.'
 ```powershell
 <#
 Fix: the web copy of a CA's CRLs is stale (the web serves an older CRL number than the CA and AD) because the CA can no longer write
-to the file share it publishes to (playbook RP-23).
+to the file share it publishes to (fix script RP-23).
 Run ON THE WEB SERVER THAT HOLDS THE SHARE, in an elevated Windows PowerShell 5.1 window, as a local administrator.
 Example: .\Fix-CrlShareWrite.ps1 -ShareName 'PKI$' -CaName 'Example-Sub-CA2' -CaHost sub-ca02.corp.example.test
 
@@ -2895,7 +2911,7 @@ Exit-Result 0 'Result: fixed - the CA may write to the share again. Next: on the
 ```powershell
 <#
 Fix: the web site that serves a PKI publication folder (CRLs and CA certificates over HTTP) is stopped: the host answers, but nothing
-accepts connections on TCP 80, so every HTTP CDP and AIA address on it fails (playbook RP-24).
+accepts connections on TCP 80, so every HTTP CDP and AIA address on it fails (fix script RP-24).
 Run ON THE WEB SERVER in an elevated Windows PowerShell 5.1 window, as a local administrator.
 Example: .\Fix-PkiWebSite.ps1 -SiteName 'Default Web Site' -TestUrl http://pki.corp.example.test/pki/Example-Sub-CA2.crl
 
@@ -3065,7 +3081,7 @@ Exit-Result 0 'Result: fixed - the publication folder answers over HTTP again.'
 ```powershell
 <#
 Fix: an Online Responder keeps answering "good" for a certificate that its CA has revoked, because the IIS web proxy of the responder
-serves a response it signed and cached before the revocation (playbook RP-25).
+serves a response it signed and cached before the revocation (fix script RP-25).
 Run ON THE OCSP HOST in an elevated Windows PowerShell 5.1 window, as a local administrator.
 Example: .\Fix-OcspStaleAnswer.ps1 -CertificateFile C:\Temp\revoked.cer
 
@@ -3259,7 +3275,7 @@ Exit-Result 0 'Result: fixed - the responder answers "revoked" for the certifica
 ```powershell
 <#
 Fix: the CA leaves the security identifier (SID) extension (1.3.6.1.4.1.311.25.2) out of every certificate it issues, because the OID is
-in the policy module's DisableExtensionList (the "ESC16" pattern) (playbook RP-26).
+in the policy module's DisableExtensionList (the "ESC16" pattern) (fix script RP-26).
 Run ON THE CA HOST in an elevated Windows PowerShell 5.1 window, as a local administrator (and CA administrator). Restarts Certificate
 Services (about a second).
 Example: .\Fix-CaSidExtension.ps1
@@ -3388,7 +3404,7 @@ Proven in session BUILD-3 Part D on the build of `docs/LAB-BUILD.md` section 9 (
 <#
 Fix: the application pool of the certificate enrollment web services (WSEnrollmentServer for CES, WSEnrollmentPolicyServer for CEP) or
 the web site that hosts them is stopped, or a pool cannot start because its identity's password is out of step, so their addresses
-answer HTTP 503 or nothing and clients cannot get policies or certificates (playbook RP-28).
+answer HTTP 503 or nothing and clients cannot get policies or certificates (fix script RP-28).
 Run ON THE CES/CEP SERVER in an elevated Windows PowerShell 5.1 window, as a local administrator.
 Example: .\Fix-EnrollmentWebPools.ps1
 Example after a password change of the service account: .\Fix-EnrollmentWebPools.ps1 -PoolCredential $cred   (a credential object for CORP\svc-cepces with its new password)
@@ -3584,7 +3600,7 @@ Exit-Result 0 'Result: fixed - the enrollment web services answer again.'
 ```powershell
 <#
 Fix: the Kerberos service name HTTP/<host> of a certificate enrollment web service (CES/CEP) is missing, or registered on two accounts,
-so Kerberos sign-in to its address fails (playbook RP-29).
+so Kerberos sign-in to its address fails (fix script RP-29).
 Run on a domain-joined management computer that can reach the CES server over Windows PowerShell remoting, in Windows PowerShell 5.1,
 as a domain administrator (or an account allowed to write servicePrincipalName on both accounts) who is administrator on the CES server.
 Example (missing): .\Fix-EnrollmentWebSpn.ps1 -HostName enroll.corp.example.test -ServiceAccount svc-cepces -CesServer ces01.corp.example.test
@@ -3720,7 +3736,7 @@ Exit-Result 0 ('Result: fixed - {0} belongs to {1} only. Clients pick up the cha
 ```powershell
 <#
 Fix: the account that runs a certificate enrollment web service (CES) may not act for clients at the CA it fronts (no constrained
-delegation to HOST and rpcss of the CA host), so every new enrolment through the CES fails at the CA (playbook RP-30).
+delegation to HOST and rpcss of the CA host), so every new enrolment through the CES fails at the CA (fix script RP-30).
 Run on a domain-joined management computer in Windows PowerShell 5.1, as a domain administrator (setting delegation needs the
 "Enable computer and user accounts to be trusted for delegation" right, which domain administrators have).
 Example: .\Fix-EnrollmentWebDelegation.ps1 -ServiceAccount svc-cepces -CAHostName sub-ca02.corp.example.test -AnyProtocol
@@ -3827,9 +3843,9 @@ Exit-Result 0 'Result: fixed - the account may act for clients at the CA. On the
 ```powershell
 <#
 Fix: the account that runs the certificate enrollment web services (CES/CEP) is disabled or locked out, so their application pools
-cannot start and the addresses answer HTTP 503 (playbook RP-31).
+cannot start and the addresses answer HTTP 503 (fix script RP-31).
 Run on a domain-joined management computer in Windows PowerShell 5.1, as a domain administrator (or an account allowed to enable and
-unlock that account). Afterwards run the pool repair on the CES/CEP server (Fix-EnrollmentWebPools.ps1, playbook RP-28).
+unlock that account). Afterwards run the pool repair on the CES/CEP server (Fix-EnrollmentWebPools.ps1, fix script RP-28).
 Example: .\Enable-EnrollmentWebServiceAccount.ps1 -ServiceAccount svc-cepces
 
 Why the fault happens: the account was disabled on purpose or by a clean-up of accounts that "never sign in" (a service account signs in
@@ -3925,7 +3941,7 @@ Exit-Result 0 'Result: fixed - the account can sign in again. Now start the pool
 ```powershell
 <#
 Fix: the HTTPS binding of the certificate enrollment web services (CES/CEP) uses a certificate that no longer exists in the computer's
-store, or one that does not name the host name clients use, so the TLS handshake fails or clients reject the name (playbook RP-32).
+store, or one that does not name the host name clients use, so the TLS handshake fails or clients reject the name (fix script RP-32).
 Run ON THE CES/CEP SERVER in an elevated Windows PowerShell 5.1 window, as a local administrator. A valid certificate for the names must
 already be in the computer's Personal store (request one from the web server template first if there is none).
 Example: .\Fix-EnrollmentWebTlsBinding.ps1 -HostName enroll.corp.example.test,cepces01.corp.example.test
@@ -4085,7 +4101,7 @@ Exit-Result 0 'Result: fixed - HTTPS serves a valid certificate for every name c
 
 ```powershell
 <#
-Fix: an Enterprise CA still publishes the address of an enrollment web service (CES) whose host no longer exists (playbook RP-33).
+Fix: an Enterprise CA still publishes the address of an enrollment web service (CES) whose host no longer exists (fix script RP-33).
 Run on a domain-joined management computer in Windows PowerShell 5.1, as an Enterprise Admin (the value is in the Configuration partition).
 Example: .\Remove-StaleEnrollmentServerUrl.ps1 -CAName Example-Sub-CA -Url https://old-enroll.corp.example.test/Example-Sub-CA_CES_Kerberos/service.svc/CES
 
@@ -4207,14 +4223,15 @@ Write-Output $undo
 - Rights needed:     Local administrator on the CES/CEP server.
 - Why it happens:    "Require SSL" was cleared or Extended Protection was set to Off or Accept on the Windows sign-in application (often while troubleshooting a client), and the site also listens on HTTP.
 - Why the fix works: Microsoft's KB5005413: with "Require SSL" IIS answers HTTP with 403 before any sign-in, and Extended Protection "Required" in IIS with policyEnforcement="Always" in the service's web.config binds the Windows sign-in to the TLS channel, which a relayed sign-in cannot match. Removing the HTTP binding as well (-RemoveHttpBinding) leaves nothing on HTTP, which only a site that serves nothing else can afford.
-- Safety:            The script changes only the CES and CEP applications with Windows sign-in (*_Kerberos) of the site named, keeps every HTTP binding unless -RemoveHttpBinding is given, and refuses that switch when the site serves other applications, virtual directories or files (a CRL folder, OCSP or NDES on HTTP would stop). It refuses when HTTPS does not answer here, changes nothing when all is right already, and copies the IIS configuration and every web.config into its backup folder first. The HTTP firewall rule is found by its name and turned off only when no site on the server keeps an HTTP binding. Security tools: it changes IIS settings and web.config files on a PKI server; that is expected.
+- Safety:            The script changes only the CES and CEP applications with Windows sign-in (*_Kerberos) of the site named, keeps every HTTP binding unless -RemoveHttpBinding is given, and refuses that switch when the site serves other applications, virtual directories or files (a CRL folder, OCSP or NDES on HTTP would stop). It refuses when HTTPS does not answer here, changes nothing when all is right already, and copies the IIS configuration and every web.config into its backup folder first. The HTTP firewall rule is found by its name and turned off only when no site on the server keeps an HTTP binding. Exit code 0 fixed or nothing to do, 1 not fixed and nothing changed, 2 stopped partway. Security tools: it changes IIS settings and web.config files on a PKI server; that is expected.
 - Parameters:        `-HostName` (optional; default `([Net.Dns]::GetHostEntry([string]$env:COMPUTERNAME).HostName)`): The name in the CES/CEP addresses that the TLS certificate covers (used for the local checks), from the finding. · `-SiteName` (optional; default `'Default Web Site'`): The IIS web site that hosts CES and CEP. · `-RemoveHttpBinding` (optional): Switch: also remove the HTTP bindings of the site (refused when the site serves anything besides CES and CEP). · `-BackupPath` (optional; default `(Join-Path $env:ProgramData ('MSPKI-HealthCheck\Backups\RP-34-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))`): Folder for copies of the IIS configuration, the web.config files and the state before the change. Under ProgramData, not TEMP: the undo needs these copies. Delete it when the undo is no longer needed (created when needed, with access for Administrators and SYSTEM only; default under %ProgramData%\MSPKI-HealthCheck\Backups). · `-TimeoutSeconds` (optional; default `15`): Time limit in seconds for each local test request.
 - How to verify:     The script ends with "Result: fixed" only after it has read the settings back on every Windows sign-in application (Require SSL, Extended Protection Required, web.config Always) and HTTP offers no Windows sign-in there while HTTPS answers; a second run says "Result: nothing to do". Then run the health check: the Warning "served over HTTP, not HTTPS, as well ... offers Windows sign-in" is gone.
 - How to undo:       Run the line the script printed after "Undo:". It sets Require SSL and Extended Protection back to the old values, copies the saved web.config files back, and (after -RemoveHttpBinding) adds the HTTP bindings back and turns the firewall rule on again if the script turned it off.
 - Risk:              Medium: clients that reach CES or CEP over plain HTTP, or that cannot send Extended Protection (channel binding), can no longer sign in there. With -RemoveHttpBinding everything else on that site stops answering over HTTP (CRL and CA certificate downloads, OCSP, NDES), so the script refuses it when the site serves anything besides CES and CEP.
 - Restart impact:    Restarts the CES and CEP applications it changes: about 1 second (a settings or web.config change makes IIS start that application again; an application already right is not touched); a request in that second fails and the client retries.
-- Proven in lab (FIX-13): inject 2026-12-09 · detect 2026-12-09 (Warning `CONFIG_RISK`, topic `ESC8`, Confirmed with the cause (administrator and normal user; the FIX-12 build the same)) · fix 2026-12-09 · verify 2026-12-09 · undo 2026-12-09 (the printed undo line run (appcmd sslFlags and EPA back, web.config copied back from the backup folder; the injected state exactly), then the script again (exit 0); a second run said nothing to do (exit 0); backup only in its folder under %ProgramData% (a copy of applicationHost.config, each web.config it changes and the old values) for Administrators and SYSTEM only; nothing new in IIS's own backup store after any run)
+- Proven in lab (FIX-4B): inject 2026-12-14 · detect 2026-12-09 (FIX-13: Warning `CONFIG_RISK`, topic `ESC8`, Confirmed with the cause, both accounts; not visible in this cycle, see below) · fix 2026-12-14 · verify 2026-12-14 · undo 2026-12-14 (the Windows sign-in application of the CES without Require SSL and Extended Protection; refused with exit code 1 and nothing changed on a server without CES or CEP and for a name that HTTPS does not answer for; fixed (exit 0); a second run said nothing to do (exit 0); the printed undo line run (the injected state exactly), then the script again (exit 0); the IIS configuration and the web.config hash-equal to those before the fault; final runs of both accounts equal to the baseline; backup folder under %ProgramData% for Administrators and SYSTEM only. The site has no HTTP binding and none was added (outside the authorisation), so the health check could not see the fault in this cycle: its detection is the one of FIX-13, and -RemoveHttpBinding was not run live)
 - Earlier sessions:
+  - Proven in lab (FIX-13): inject 2026-12-09 · detect 2026-12-09 (Warning `CONFIG_RISK`, topic `ESC8`, Confirmed with the cause (administrator and normal user; the FIX-12 build the same)) · fix 2026-12-09 · verify 2026-12-09 · undo 2026-12-09 (the printed undo line run (appcmd sslFlags and EPA back, web.config copied back from the backup folder; the injected state exactly), then the script again (exit 0); a second run said nothing to do (exit 0); backup only in its folder under %ProgramData% (a copy of applicationHost.config, each web.config it changes and the old values) for Administrators and SYSTEM only; nothing new in IIS's own backup store after any run)
   - Proven in lab (FIX-8): inject 2026-12-06 · detect 2026-12-06 · fix 2026-12-06 · verify 2026-12-06 · undo 2026-12-06 (the printed undo line run (appcmd sslFlags and EPA back, web.config copied back), the fault back, then the script again; a second run said nothing to do; backup folder under %ProgramData% for Administrators and SYSTEM only)
   - Proven in lab (FIX-6): inject 2026-12-05 · detect 2026-12-05 · fix 2026-12-05 · verify 2026-12-05 · undo 2026-12-05 (the printed undo line run, the fault back, then the script again; -RemoveHttpBinding proven on the CES/CEP server and refused on a CA host whose site also serves CertEnroll, OCSP and NDES; refused: a host without IIS, a second run)
   - Proven in lab (BUILD-3): inject 2026-12-02 · detect 2026-12-02 (Warning `CONFIG_RISK`, topic `ESC8` (administrator and normal user)) · fix 2026-12-02 · verify 2026-12-02 · undo 2026-12-02 (Extended Protection, Require SSL and the HTTP binding undone again (the same action as the inject), then the script again)
@@ -4223,7 +4240,7 @@ Write-Output $undo
 <#
 Fix: a certificate enrollment web service (CES/CEP) with Windows sign-in accepts that sign-in over plain HTTP (no "Require SSL", no
 Extended Protection), so a captured Windows sign-in can be relayed to it and used to enrol a certificate as the victim (the ESC8
-pattern, KB5005413) (playbook RP-34).
+pattern, KB5005413) (fix script RP-34).
 Run ON THE CES/CEP SERVER in an elevated Windows PowerShell 5.1 window, as a local administrator. A working HTTPS binding must exist.
 Example: .\Fix-EnrollmentWebEpa.ps1 -HostName enroll.corp.example.test
 
@@ -4240,6 +4257,8 @@ Security tools: the script changes IIS settings and web.config files on a PKI se
 Backup: %ProgramData%\MSPKI-HealthCheck\Backups\RP-34-<time> (or -BackupPath), with access for Administrators and SYSTEM only: a copy of
 the IIS configuration (applicationHost.config), of every web.config it changes and the old values (the undo needs them);
 nothing is written to IIS's own backup store.
+Exit code: 0 = fixed, or nothing to do; 1 = not fixed, nothing was changed; 2 = stopped partway (the backup folder the script printed holds
+the state before the change, and the printed undo line puts it back).
 Undo: the script prints the exact command at the end ("Undo: ...").
 #>
 [CmdletBinding()]
@@ -4256,8 +4275,17 @@ param(
     [int]$TimeoutSeconds = 15
 )
 $ErrorActionPreference = 'Stop'
+# Every outcome prints one "Result:" line (then the undo line, once there is one) and ends the script with its exit code: 0 = fixed or
+# nothing to do, 1 = not fixed and nothing was changed, 2 = stopped partway. An unexpected error is reported the same way.
+$changed = $false
+$undo = ''
+function Exit-Result([int]$Code, [string]$Text) { Write-Output $Text; if ($undo) { Write-Output $undo }; exit $Code }
+trap {
+    if ($changed) { Write-Output ('Result: stopped partway - an unexpected error after the change began: {0} The state before the change is in {1}.' -f $_.Exception.Message, $BackupPath); if ($undo) { Write-Output $undo }; exit 2 }
+    Write-Output ('Result: not fixed - an unexpected error: {0} Nothing was changed.' -f $_.Exception.Message); exit 1
+}
 $appcmd = Join-Path $env:windir 'System32\inetsrv\appcmd.exe'
-if (-not (Test-Path $appcmd)) { throw 'Result: not fixed - IIS (appcmd.exe) is not on this computer: run the script on the CES/CEP server named in the finding. Nothing was changed.' }
+if (-not (Test-Path $appcmd)) { Exit-Result 1 'Result: not fixed - IIS (appcmd.exe) is not on this computer: run the script on the CES/CEP server named in the finding. Nothing was changed.' }
 Import-Module WebAdministration
 $win = 'system.webServer/security/authentication/windowsAuthentication'
 $fwName = 'IIS-WebServerRole-HTTP-In-TCP'
@@ -4271,17 +4299,17 @@ function Get-Epa([string]$loc) { [string](Get-WebConfigurationProperty -PSPath I
 function Get-Pe([string]$path) { $x = [xml](Get-Content (Join-Path $path 'web.config') -Raw); @($x.SelectNodes('//extendedProtectionPolicy') | ForEach-Object { $_.policyEnforcement }) }
 function Get-Literal([string]$s) { "'" + $s.Replace("'", "''") + "'" }
 # 1. Precheck (read-only): the Windows sign-in applications; with -RemoveHttpBinding, nothing else on the site; what is not right; HTTPS answers.
-if ($null -eq (Get-Website -Name $SiteName)) { throw ('Result: not fixed - there is no web site {0} on this server. Nothing was changed.' -f $SiteName) }
+if ($null -eq (Get-Website -Name $SiteName)) { Exit-Result 1 ('Result: not fixed - there is no web site {0} on this server. Nothing was changed.' -f $SiteName) }
 $all = @(Get-WebApplication -Site $SiteName)
 $apps = @($all | Where-Object { $_.path -match '_(CES|CEP)_Kerberos$' })
-if ($apps.Count -eq 0) { throw ('Result: not fixed - no CES or CEP application with Windows sign-in (*_Kerberos) on site {0}: run the script on the server named in the finding. Nothing was changed.' -f $SiteName) }
+if ($apps.Count -eq 0) { Exit-Result 1 ('Result: not fixed - no CES or CEP application with Windows sign-in (*_Kerberos) on site {0}: run the script on the server named in the finding. Nothing was changed.' -f $SiteName) }
 $http = @(Get-WebBinding -Name $SiteName -Protocol http)
 if ($RemoveHttpBinding -and $http.Count -gt 0) {
     $other = @($all | Where-Object { $_.path -notmatch '_(CES|CEP)_(Kerberos|UsernamePassword|Certificate)$' } | ForEach-Object { 'application ' + $_.path })
     $other += @(Get-WebVirtualDirectory -Site $SiteName | ForEach-Object { 'virtual directory ' + $_.path })
     $root = [Environment]::ExpandEnvironmentVariables((Get-Item ('IIS:\Sites\{0}' -f $SiteName)).physicalPath)
     $other += @(Get-ChildItem -LiteralPath $root -Force -ErrorAction SilentlyContinue | Where-Object { $_.Name -notin @('iisstart.htm', 'iisstart.png', 'aspnet_client', 'web.config') } | ForEach-Object { 'file ' + $_.Name })
-    if ($other.Count -gt 0) { throw ('Result: not fixed - the site {0} serves other content as well ({1}): removing its HTTP binding would stop that too. Run the script without -RemoveHttpBinding (CES and CEP then require SSL while HTTP stays for the rest). Nothing was changed.' -f $SiteName, ($other -join ', ')) }
+    if ($other.Count -gt 0) { Exit-Result 1 ('Result: not fixed - the site {0} serves other content as well ({1}): removing its HTTP binding would stop that too. Run the script without -RemoveHttpBinding (CES and CEP then require SSL while HTTP stays for the rest). Nothing was changed.' -f $SiteName, ($other -join ', ')) }
 }
 $state = @(); $wrong = 0
 foreach ($a in $apps) {
@@ -4292,9 +4320,9 @@ foreach ($a in $apps) {
     if ($bad1) { $wrong++ }
 }
 Write-Output ('Before: HTTP bindings on {0}: {1}' -f $SiteName, $(if ($http.Count) { ($http | ForEach-Object { $_.bindingInformation }) -join ', ' } else { 'none' }))
-if ($wrong -eq 0 -and ($http.Count -eq 0 -or -not $RemoveHttpBinding)) { Write-Output 'Result: nothing to do - Require SSL, Extended Protection Required and web.config Always on every Windows sign-in application.'; return }
+if ($wrong -eq 0 -and ($http.Count -eq 0 -or -not $RemoveHttpBinding)) { Exit-Result 0 'Result: nothing to do - Require SSL, Extended Protection Required and web.config Always on every Windows sign-in application.' }
 $probe = 'https://{0}{1}/service.svc' -f $HostName, $apps[0].path
-if ((Get-Answer $probe).Code -lt 0) { throw ('Result: not fixed - HTTPS does not answer at {0} with a trusted certificate: repair HTTPS first (or give -HostName the name the certificate covers). Nothing was changed.' -f $probe) }
+if ((Get-Answer $probe).Code -lt 0) { Exit-Result 1 ('Result: not fixed - HTTPS does not answer at {0} with a trusted certificate: repair HTTPS first (or give -HostName the name the certificate covers). Nothing was changed.' -f $probe) }
 # 2. Backup: a copy of the IIS configuration, every web.config, the old values.
 # The backup folder: created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
 # already exists is used as it is. Nothing is changed before the backup below is written and checked.
@@ -4306,43 +4334,45 @@ if (-not (Test-Path -LiteralPath $BackupPath)) {
     }
     [void][System.IO.Directory]::CreateDirectory($BackupPath, $acl)
 }
-if (-not (Test-Path -LiteralPath $BackupPath -PathType Container)) { throw ('Result: not fixed - the backup folder {0} could not be created; nothing was changed.' -f $BackupPath) }
+if (-not (Test-Path -LiteralPath $BackupPath -PathType Container)) { Exit-Result 1 ('Result: not fixed - the backup folder {0} could not be created; nothing was changed.' -f $BackupPath) }
 Write-Output ('Backup folder: {0}' -f $BackupPath)
 Copy-Item -LiteralPath (Join-Path $env:windir 'System32\inetsrv\config\applicationHost.config') -Destination $BackupPath
-if (-not (Test-Path (Join-Path $BackupPath 'applicationHost.config'))) { throw 'Result: not fixed - the backup could not be written; nothing was changed.' }
-$undo = New-Object System.Collections.Generic.List[string]
+if (-not (Test-Path (Join-Path $BackupPath 'applicationHost.config'))) { Exit-Result 1 'Result: not fixed - the backup could not be written; nothing was changed.' }
+$undoSteps = New-Object System.Collections.Generic.List[string]
 foreach ($s in @($state | Where-Object { $_.Wrong })) {
     $copy = Join-Path $BackupPath ($s.Path.Trim('/') + '.web.config')
     Copy-Item -LiteralPath (Join-Path $s.Dir 'web.config') -Destination $copy
-    if (-not (Test-Path -LiteralPath $copy)) { throw 'Result: not fixed - the backup could not be written; nothing was changed.' }
-    $undo.Add(('& {0} set config {1} /section:system.webServer/security/access /sslFlags:"{2}" /commit:apphost' -f (Get-Literal $appcmd), (Get-Literal $s.Loc), $s.Ssl))
-    $undo.Add(('& {0} set config {1} -section:{2} /extendedProtection.tokenChecking:"{3}" /commit:apphost' -f (Get-Literal $appcmd), (Get-Literal $s.Loc), $win, $s.Epa))
-    $undo.Add(('Copy-Item -LiteralPath {0} -Destination {1} -Force' -f (Get-Literal $copy), (Get-Literal (Join-Path $s.Dir 'web.config'))))
+    if (-not (Test-Path -LiteralPath $copy)) { Exit-Result 1 'Result: not fixed - the backup could not be written; nothing was changed.' }
+    $undoSteps.Add(('& {0} set config {1} /section:system.webServer/security/access /sslFlags:"{2}" /commit:apphost' -f (Get-Literal $appcmd), (Get-Literal $s.Loc), $s.Ssl))
+    $undoSteps.Add(('& {0} set config {1} -section:{2} /extendedProtection.tokenChecking:"{3}" /commit:apphost' -f (Get-Literal $appcmd), (Get-Literal $s.Loc), $win, $s.Epa))
+    $undoSteps.Add(('Copy-Item -LiteralPath {0} -Destination {1} -Force' -f (Get-Literal $copy), (Get-Literal (Join-Path $s.Dir 'web.config'))))
 }
 $state | Format-List | Out-File (Join-Path $BackupPath 'state-before.txt')
 Write-Output ('Backup written to {0}' -f $BackupPath)
 # 3. Change, only where it is not right yet: Require SSL, Extended Protection Required and web.config Always on each Windows sign-in
 # application (an application already right is not touched, so it does not restart); HTTP only with -RemoveHttpBinding.
+if ($undoSteps.Count -gt 0) { $undo = 'Undo: ' + ($undoSteps -join '; ') }
+$changed = $true
 foreach ($s in @($state | Where-Object { $_.Wrong })) {
-    if ($s.Ssl -notmatch '\bSsl\b') { & $appcmd set config $s.Loc -section:system.webServer/security/access /sslFlags:'Ssl, Ssl128' /commit:apphost | Out-Null }
-    if ($s.Epa -ne 'Require') { & $appcmd set config $s.Loc -section:$win /extendedProtection.tokenChecking:Require /commit:apphost | Out-Null }
+    if ($s.Ssl -notmatch '\bSsl\b') { & $appcmd set config $s.Loc -section:system.webServer/security/access /sslFlags:'Ssl, Ssl128' /commit:apphost | Out-Null; if ($LASTEXITCODE -ne 0) { Exit-Result 2 ('Result: stopped partway - IIS did not accept "Require SSL" on {0}: put the old state back with the undo line below; its copy is in {1}.' -f $s.Path, $BackupPath) } }
+    if ($s.Epa -ne 'Require') { & $appcmd set config $s.Loc -section:$win /extendedProtection.tokenChecking:Require /commit:apphost | Out-Null; if ($LASTEXITCODE -ne 0) { Exit-Result 2 ('Result: stopped partway - IIS did not accept Extended Protection (Required) on {0}: put the old state back with the undo line below; its copy is in {1}.' -f $s.Path, $BackupPath) } }
     $f = Join-Path $s.Dir 'web.config'
-    $x = [xml](Get-Content $f -Raw); $changed = $false
+    $x = [xml](Get-Content $f -Raw); $edited = $false
     foreach ($t in @($x.SelectNodes("//binding[security/transport/@clientCredentialType='Windows']/security/transport"))) {
         $n = $t.SelectSingleNode('extendedProtectionPolicy')
         if ($null -eq $n) { $n = $x.CreateElement('extendedProtectionPolicy'); [void]$t.AppendChild($n) }
-        if ($n.GetAttribute('policyEnforcement') -ne 'Always') { $n.SetAttribute('policyEnforcement', 'Always'); $changed = $true }
+        if ($n.GetAttribute('policyEnforcement') -ne 'Always') { $n.SetAttribute('policyEnforcement', 'Always'); $edited = $true }
     }
-    if ($changed) { $x.Save($f) }
+    if ($edited) { $x.Save($f) }
     Write-Output ('{0}: Require SSL, Extended Protection Required, web.config Always' -f $s.Path)
 }
 if ($RemoveHttpBinding) {
-    foreach ($b in $http) { Remove-WebBinding -Name $SiteName -Protocol http -BindingInformation $b.bindingInformation; $undo.Add(('New-WebBinding -Name {0} -Protocol http -IPAddress {1} -Port {2} -HostHeader {3}' -f (Get-Literal $SiteName), (Get-Literal ($b.bindingInformation.Split(':')[0])), $b.bindingInformation.Split(':')[1], (Get-Literal ($b.bindingInformation.Split(':')[2])))); Write-Output ('Removed HTTP binding {0}' -f $b.bindingInformation) }
+    foreach ($b in $http) { Remove-WebBinding -Name $SiteName -Protocol http -BindingInformation $b.bindingInformation; $undoSteps.Add(('New-WebBinding -Name {0} -Protocol http -IPAddress {1} -Port {2} -HostHeader {3}' -f (Get-Literal $SiteName), (Get-Literal ($b.bindingInformation.Split(':')[0])), $b.bindingInformation.Split(':')[1], (Get-Literal ($b.bindingInformation.Split(':')[2])))); $undo = 'Undo: ' + ($undoSteps -join '; '); Write-Output ('Removed HTTP binding {0}' -f $b.bindingInformation) }
     $fw = @(Get-NetFirewallRule -Name 'IIS-WebServerRole-HTTP-In-TCP' -ErrorAction SilentlyContinue | Where-Object { $_.Enabled -eq 'True' })
-    if ($fw.Count -gt 0 -and @(Get-WebBinding -Protocol http).Count -eq 0) { $fw | Disable-NetFirewallRule; $undo.Add(('Enable-NetFirewallRule -Name {0}' -f (Get-Literal $fwName))); Write-Output ('Windows Firewall: rule {0} turned off (no site on this server keeps an HTTP binding)' -f $fwName) }
+    if ($fw.Count -gt 0 -and @(Get-WebBinding -Protocol http).Count -eq 0) { $fw | Disable-NetFirewallRule; $undoSteps.Add(('Enable-NetFirewallRule -Name {0}' -f (Get-Literal $fwName))); Write-Output ('Windows Firewall: rule {0} turned off (no site on this server keeps an HTTP binding)' -f $fwName) }
     elseif ($fw.Count -gt 0) { Write-Output ('Windows Firewall: rule {0} left on: another site on this server still uses HTTP' -f $fwName) }
 }
-$undoLine = 'Undo: ' + ($undo -join '; ')
+if ($undoSteps.Count -gt 0) { $undo = 'Undo: ' + ($undoSteps -join '; ') }
 Start-Sleep -Seconds 3
 # 4. Verify: settings read back; no Windows sign-in over HTTP; HTTPS answers.
 $bad = 0
@@ -4353,9 +4383,8 @@ foreach ($s in $state) {
     if ($ssl2 -notmatch '\bSsl\b' -or $ep2 -ne 'Require' -or $pe2.Count -eq 0 -or @($pe2 | Where-Object { $_ -ne 'Always' }).Count -gt 0 -or ($h.Code -eq 401 -and $h.Auth) -or $sa.Code -lt 0) { $bad++ }
 }
 if ($RemoveHttpBinding -and @(Get-WebBinding -Name $SiteName -Protocol http).Count -gt 0) { $bad++ }
-if ($bad -gt 0) { Write-Output $undoLine; throw 'Result: not fixed - an application still offers Windows sign-in over HTTP, lacks a setting, or HTTPS stopped answering: put the old state back with the Undo line above.' }
-Write-Output ('Result: fixed - Windows sign-in to the enrollment web services needs HTTPS with Extended Protection{0}.' -f $(if ($RemoveHttpBinding) { '; the site has no HTTP binding' } else { '; HTTP bindings were kept' }))
-Write-Output $undoLine
+if ($bad -gt 0) { Exit-Result 2 ('Result: stopped partway - an application still offers Windows sign-in over HTTP, lacks a setting, or HTTPS stopped answering: put the old state back with the undo line below; its copy is in {0}.' -f $BackupPath) }
+Exit-Result 0 ('Result: fixed - Windows sign-in to the enrollment web services needs HTTPS with Extended Protection{0}.' -f $(if ($RemoveHttpBinding) { '; the site has no HTTP binding' } else { '; HTTP bindings were kept' }))
 ```
 
 ### RP-35: Publish a template on its CA again (`Publish-TemplateOnCa.ps1`)
@@ -4381,7 +4410,7 @@ Write-Output $undoLine
 ```powershell
 <#
 Fix: a certificate template that certificates in use come from is published by no Enterprise CA (it was taken off the CA's list), so those
-certificates cannot be renewed and new requests for it fail (playbook RP-35).
+certificates cannot be renewed and new requests for it fail (fix script RP-35).
 Run on a domain-joined management computer in Windows PowerShell 5.1, as an Enterprise Admin (or an account allowed to write the CA's
 Enrollment Services object in the Configuration partition).
 Example: .\Publish-TemplateOnCa.ps1 -CAName Example-Sub-CA2 -TemplateName Example-CrossForestAuth
@@ -4518,7 +4547,7 @@ Exit-Result 0 ('Result: fixed - {0} publishes {1} again. The CA picks the change
 ```powershell
 <#
 Fix: a CES is published for key-based renewal, but its CA does not accept renewals on behalf of another subject (policy module flag
-EDITF_ENABLERENEWONBEHALFOF), so every key-based renewal fails (playbook RP-36).
+EDITF_ENABLERENEWONBEHALFOF), so every key-based renewal fails (fix script RP-36).
 Run ON THE CA HOST in an elevated Windows PowerShell 5.1 window, as a local administrator (CA administrator).
 Example: .\Fix-CaRenewOnBehalfFlag.ps1
 
@@ -4640,7 +4669,7 @@ Exit-Result 0 'Result: fixed - the CA accepts key-based renewals again. On the C
 ```powershell
 <#
 Fix: the Enrollment Services object of a retired CA (its host no longer exists) is still in Active Directory: clients still see it as an
-Enterprise CA (playbook RP-37).
+Enterprise CA (fix script RP-37).
 Run on a domain-joined management computer in Windows PowerShell 5.1, as an Enterprise Admin (the object is in the Configuration partition).
 Example: .\Remove-RetiredCaEnrollmentObject.ps1 -CAName Example-Old-CA
 
@@ -4675,7 +4704,7 @@ trap {
 }
 $cfg = [string]([ADSI]'LDAP://RootDSE').Properties['configurationNamingContext'][0]
 $pks = 'CN=Public Key Services,CN=Services,{0}' -f $cfg
-# Proof of retirement: the same two facts the health check reads (docs/FIX-MODE.md 12.6), never "this computer cannot resolve or reach
+# Proof of retirement: the same two facts the health check reads, never "this computer cannot resolve or reach
 # it". 1. The DNS servers of the host's own domain (its domain controllers, at most three), asked directly, each one that answers says
 # the name does not exist (DNS error 9003, the same in every display language), and at least one answers. 2. The global catalog holds
 # no computer account with that DNS host name or HOST/ name, and the same search finds a domain controller's own account (an account
@@ -4858,7 +4887,7 @@ Exit-Result 0 'Result: fixed - the Enrollment Services object of the retired CA 
 
 ```powershell
 <#
-Fix: the AIA object of a retired CA (its host no longer exists) is still in Active Directory (playbook RP-38).
+Fix: the AIA object of a retired CA (its host no longer exists) is still in Active Directory (fix script RP-38).
 Run on a domain-joined management computer in Windows PowerShell 5.1, as an Enterprise Admin (the object is in the Configuration partition).
 Example: .\Remove-RetiredCaAiaObject.ps1 -CAName Example-Old-CA
 
@@ -4898,7 +4927,7 @@ trap {
 }
 $cfg = [string]([ADSI]'LDAP://RootDSE').Properties['configurationNamingContext'][0]
 $pks = 'CN=Public Key Services,CN=Services,{0}' -f $cfg
-# Proof of retirement: the same two facts the health check reads (docs/FIX-MODE.md 12.6), never "this computer cannot resolve or reach
+# Proof of retirement: the same two facts the health check reads, never "this computer cannot resolve or reach
 # it". 1. The DNS servers of the host's own domain (its domain controllers, at most three), asked directly, each one that answers says
 # the name does not exist (DNS error 9003, the same in every display language), and at least one answers. 2. The global catalog holds
 # no computer account with that DNS host name or HOST/ name, and the same search finds a domain controller's own account (an account
@@ -5077,7 +5106,7 @@ Exit-Result 0 'Result: fixed - the AIA object of the retired CA is removed.'
 ```powershell
 <#
 Fix: the CDP object of a retired CA (its host no longer exists) is still in Active Directory; nobody publishes a new CRL there
-(playbook RP-39).
+(fix script RP-39).
 Run on a domain-joined management computer in Windows PowerShell 5.1, as an Enterprise Admin (the object is in the Configuration partition).
 Example: .\Remove-RetiredCaCdpObject.ps1 -CAName Example-Old-CA -HostName OLD-CA01
 
@@ -5122,7 +5151,7 @@ trap {
 }
 $cfg = [string]([ADSI]'LDAP://RootDSE').Properties['configurationNamingContext'][0]
 $pks = 'CN=Public Key Services,CN=Services,{0}' -f $cfg
-# Proof of retirement: the same two facts the health check reads (docs/FIX-MODE.md 12.6), never "this computer cannot resolve or reach
+# Proof of retirement: the same two facts the health check reads, never "this computer cannot resolve or reach
 # it". 1. The DNS servers of the host's own domain (its domain controllers, at most three), asked directly, each one that answers says
 # the name does not exist (DNS error 9003, the same in every display language), and at least one answers. 2. The global catalog holds
 # no computer account with that DNS host name or HOST/ name, and the same search finds a domain controller's own account (an account
@@ -5324,7 +5353,7 @@ Exit-Result 0 'Result: fixed - every CDP object of the retired CA in that host c
 
 ```powershell
 <#
-Fix: the KRA object of a retired CA (its host no longer exists) is still in Active Directory (playbook RP-40).
+Fix: the KRA object of a retired CA (its host no longer exists) is still in Active Directory (fix script RP-40).
 Run on a domain-joined management computer in Windows PowerShell 5.1, as an Enterprise Admin (the object is in the Configuration partition).
 Example: .\Remove-RetiredCaKraObject.ps1 -CAName Example-Old-CA
 
@@ -5359,7 +5388,7 @@ trap {
 }
 $cfg = [string]([ADSI]'LDAP://RootDSE').Properties['configurationNamingContext'][0]
 $pks = 'CN=Public Key Services,CN=Services,{0}' -f $cfg
-# Proof of retirement: the same two facts the health check reads (docs/FIX-MODE.md 12.6), never "this computer cannot resolve or reach
+# Proof of retirement: the same two facts the health check reads, never "this computer cannot resolve or reach
 # it". 1. The DNS servers of the host's own domain (its domain controllers, at most three), asked directly, each one that answers says
 # the name does not exist (DNS error 9003, the same in every display language), and at least one answers. 2. The global catalog holds
 # no computer account with that DNS host name or HOST/ name, and the same search finds a domain controller's own account (an account
@@ -5531,7 +5560,7 @@ Exit-Result 0 'Result: fixed - the KRA object of the retired CA is removed.'
 ```powershell
 <#
 Fix: NTAuth still trusts the CA certificate of a retired CA (its host no longer exists) for smart card and certificate logon
-(playbook RP-41).
+(fix script RP-41).
 Run on a domain-joined management computer in Windows PowerShell 5.1, as an Enterprise Admin (NTAuth is in the Configuration partition).
 Example: .\Remove-RetiredCaNtAuthCertificate.ps1 -Thumbprint 0123456789ABCDEF0123456789ABCDEF01234567
 
@@ -5567,7 +5596,7 @@ trap {
 }
 $cfg = [string]([ADSI]'LDAP://RootDSE').Properties['configurationNamingContext'][0]
 $pks = 'CN=Public Key Services,CN=Services,{0}' -f $cfg
-# Proof of retirement: the same two facts the health check reads (docs/FIX-MODE.md 12.6), never "this computer cannot resolve or reach
+# Proof of retirement: the same two facts the health check reads, never "this computer cannot resolve or reach
 # it". 1. The DNS servers of the host's own domain (its domain controllers, at most three), asked directly, each one that answers says
 # the name does not exist (DNS error 9003, the same in every display language), and at least one answers. 2. The global catalog holds
 # no computer account with that DNS host name or HOST/ name, and the same search finds a domain controller's own account (an account
@@ -5687,7 +5716,7 @@ device template unpublished). RP-45 is not offered yet: the product does not det
 <#
 Fix: the computer account of an Enterprise CA is not a member of the Cert Publishers group of a domain of the forest, so the CA cannot
 publish certificates to the user and computer objects of that domain (it issues them, but the directory copy is missing; event 80 on
-the CA) (playbook RP-42). Setup adds the CA only to the Cert Publishers group of its own domain.
+the CA) (fix script RP-42). Setup adds the CA only to the Cert Publishers group of its own domain.
 Run on a domain-joined management computer in Windows PowerShell 5.1, as an account that may change the group in the target domain
 (a Domain Admin of that domain).
 Example: .\Add-CaToCertPublishers.ps1 -CAName Example-Sub-CA3 -Domain corp.example.test
@@ -5811,7 +5840,7 @@ Exit-Result 0 ('Result: fixed - {0} may publish certificates to the objects of {
 ```powershell
 <#
 Fix: a Windows Firewall rule on the CA host blocks the CA's RPC/DCOM ports (TCP 135 and the dynamic RPC ports) for some computers, so
-they cannot enrol, ping or manage the CA ("The RPC server is unavailable"), while computers elsewhere still can (playbook RP-43).
+they cannot enrol, ping or manage the CA ("The RPC server is unavailable"), while computers elsewhere still can (fix script RP-43).
 Run on the CA host named in the finding, in an elevated Windows PowerShell 5.1 window.
 First run (lists only): .\Fix-CaFirewallBlock.ps1 -FromAddress 192.0.2.25
 Then, for a rule you have checked: .\Fix-CaFirewallBlock.ps1 -FromAddress 192.0.2.25 -RuleName '<rule name from the list>'
@@ -5992,7 +6021,7 @@ Exit-Result 0 ('Result: fixed - this CA host no longer blocks {0} on the CA port
 <#
 Fix: a PKI name (a CDP/AIA alias, a CA host) does not resolve, or resolves differently, on THIS computer, while the domain's DNS server
 answers it correctly: this computer asks the wrong DNS server for it (a Name Resolution Policy Table rule that sends the name or its
-domain to another server, a DNS server on a network adapter that forwards elsewhere, or a hosts file entry) (playbook RP-44).
+domain to another server, a DNS server on a network adapter that forwards elsewhere, or a hosts file entry) (fix script RP-44).
 Run on the computer where the name fails, in an elevated Windows PowerShell 5.1 window.
 Example: .\Fix-DnsClientView.ps1 -Name pki.corp.example.test
 
@@ -6157,7 +6186,7 @@ Exit-Result 0 ('Result: fixed - {0} resolves on this computer as the domain''s D
 <#
 Fix: a domain member (here a CA host or another PKI server) takes its time from a manually set NTP server instead of the domain
 hierarchy, so its clock can drift away from the domain controllers': Kerberos fails beyond 5 minutes, and a CA stamps certificates and
-CRLs with a wrong time (playbook RP-45).
+CRLs with a wrong time (fix script RP-45).
 Run on the member computer named in the finding (never on a domain controller), in an elevated Windows PowerShell 5.1 window.
 Example: .\Fix-MemberTimeSource.ps1
 

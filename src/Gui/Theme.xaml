@@ -254,6 +254,26 @@
       </Setter.Value>
     </Setter>
   </Style>
+  <!-- C4-01: the same ring for a choice in an open drop-down. The highlight of a choice is 4 px narrower than the row on each side, so the
+       ring lies inside the highlight, where its colour is right for a chosen row. -->
+  <Style x:Key="FocusRingChoice">
+    <Setter Property="Control.Template">
+      <Setter.Value>
+        <ControlTemplate>
+          <Rectangle Margin="5,2" StrokeThickness="2" RadiusX="4" RadiusY="4" SnapsToDevicePixels="True">
+            <Rectangle.Style>
+              <Style TargetType="Rectangle">
+                <Setter Property="Stroke" Value="{DynamicResource B.FocusRing}"/>
+                <Style.Triggers>
+                  <DataTrigger Binding="{Binding AdornedElement.(Selector.IsSelected), RelativeSource={RelativeSource AncestorType=Adorner}}" Value="True"><Setter Property="Stroke" Value="{DynamicResource B.FocusRingSelected}"/></DataTrigger>
+                </Style.Triggers>
+              </Style>
+            </Rectangle.Style>
+          </Rectangle>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
   <Style x:Key="FocusRingLight">
     <Setter Property="Control.Template">
       <Setter.Value>
@@ -854,7 +874,7 @@
     <Setter Property="Padding" Value="10,0"/>
     <Setter Property="Height" Value="32"/>
     <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
-    <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+    <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRingChoice}"/>
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="ComboBoxItem">
@@ -1115,16 +1135,21 @@
   </Style>
   <Style TargetType="DataGridCell">
     <Setter Property="Foreground" Value="{DynamicResource B.Text}"/>
-    <Setter Property="Padding" Value="12,0,8,0"/>
+    <!-- FIX-4 of 2026-12-14 (C4-01): the cell the keyboard is on has a ring, as in the tables of "CAs and templates". The ring's 2 px come
+         out of the padding, so no text moves. -->
+    <Setter Property="Padding" Value="10,0,6,0"/>
     <Setter Property="BorderThickness" Value="0"/>
     <Setter Property="Background" Value="Transparent"/>
     <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="DataGridCell">
-          <Border Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}" SnapsToDevicePixels="True">
+          <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="Transparent" BorderThickness="2" Padding="{TemplateBinding Padding}" SnapsToDevicePixels="True">
             <ContentPresenter VerticalAlignment="Center"/>
           </Border>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource B.Accent}"/></Trigger>
+          </ControlTemplate.Triggers>
         </ControlTemplate>
       </Setter.Value>
     </Setter>
@@ -1190,10 +1215,12 @@
   </Style>
 
   <!-- ===== ListBox (log) ===== -->
+  <!-- FIX-4 of 2026-12-14 (C4-01): every row of a list shows the keyboard with a ring. The colour of a selected row shows what is chosen,
+       not where the keyboard is, and Tab can land on a row that is not selected. -->
   <Style TargetType="ListBoxItem">
     <Setter Property="Foreground" Value="{DynamicResource B.Text}"/>
     <Setter Property="Padding" Value="16,2"/>
-    <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+    <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRingRow}"/>
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="ListBoxItem">
@@ -1253,6 +1280,8 @@
               <Grid>
                 <Border x:Name="Mark" Width="3" Height="16" CornerRadius="1.5" Background="{DynamicResource B.Accent}" HorizontalAlignment="Left" Margin="-6,0,0,0" Visibility="Collapsed"/>
                 <ContentPresenter x:Name="PART_Header" ContentSource="Header" VerticalAlignment="Center"/>
+                <!-- C4-01: the ring of the line the keyboard is on (a focus visual would go round all the lines under it too). -->
+                <Border x:Name="Ring" Margin="-6,0" BorderBrush="{DynamicResource B.FocusRing}" BorderThickness="2" CornerRadius="4" IsHitTestVisible="False" Visibility="Collapsed"/>
               </Grid>
             </Border>
             <ItemsPresenter x:Name="Items" Grid.Row="1" Grid.Column="1" Visibility="Collapsed"/>
@@ -1262,10 +1291,7 @@
             <Trigger Property="HasItems" Value="False"><Setter TargetName="Exp" Property="Visibility" Value="Hidden"/></Trigger>
             <Trigger SourceName="Bd" Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource B.Hover}"/></Trigger>
             <Trigger Property="IsSelected" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource B.Select}"/><Setter TargetName="Mark" Property="Visibility" Value="Visible"/></Trigger>
-            <MultiTrigger>
-              <MultiTrigger.Conditions><Condition Property="IsSelected" Value="True"/><Condition Property="IsKeyboardFocused" Value="True"/></MultiTrigger.Conditions>
-              <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource B.FocusRing}"/><Setter TargetName="Bd" Property="BorderThickness" Value="1"/>
-            </MultiTrigger>
+            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Ring" Property="Visibility" Value="Visible"/></Trigger>
           </ControlTemplate.Triggers>
         </ControlTemplate>
       </Setter.Value>

@@ -34,10 +34,10 @@
             RiskLevel      = 'High: it removes a CA certificate from forest-wide sign-in trust; if certificates of that old key were still used to sign in, those sign-ins would fail. The script removes it only when it has the name of an Enterprise CA of this forest and no Enterprise CA object and no AIA object carries it.'
             RestartImpact  = 'None: no service restarts; computers drop the value at their next policy refresh (about 8 hours, or certutil -pulse).'
             ProvenOn       = '2026-12-10'
-            Proof          = @{ Session = 'NIGHT-3'; Injected = '2026-12-10'; Detected = '2026-12-10'; Fixed = '2026-12-10'; Verified = '2026-12-10'; Undone = '2026-12-10'; UndoHow = 'the leftover put back from its saved copy; both accounts Warning CONFIG_MISMATCH with the cause, old and new build; refused with exit code 1 and nothing changed: a current CA certificate; fixed (exit 0), the health check then equal to the baseline; the printed undo line run (the leftover back), then the script again (exit 0); a second run said nothing to do (exit 0); NTAuth ordered and sorted hashes equal to before; final runs of both accounts equal to the baseline; backup folders for Administrators and SYSTEM only'; Commit = '203b35a524285fd8147b9b8ccb99e457b7ed5d32'; ProvenHash = 'f56dfcc865411330e348959d0d4fe8d1eda2d414c94e17ab6d49a9d6f09af621'; TextHash = '4695eb582d6be0b89737b8ae12425c29d4dc171c5a8f027e9512d8a702d81e2d' }
+            Proof          = @{ Session = 'NIGHT-3'; Injected = '2026-12-10'; Detected = '2026-12-10'; Fixed = '2026-12-10'; Verified = '2026-12-10'; Undone = '2026-12-10'; UndoHow = 'the leftover put back from its saved copy; both accounts Warning CONFIG_MISMATCH with the cause, old and new build; refused with exit code 1 and nothing changed: a current CA certificate; fixed (exit 0), the health check then equal to the baseline; the printed undo line run (the leftover back), then the script again (exit 0); a second run said nothing to do (exit 0); NTAuth ordered and sorted hashes equal to before; final runs of both accounts equal to the baseline; backup folders for Administrators and SYSTEM only'; Commit = '203b35a524285fd8147b9b8ccb99e457b7ed5d32'; ProvenHash = 'f56dfcc865411330e348959d0d4fe8d1eda2d414c94e17ab6d49a9d6f09af621'; TextHash = 'aca90feb43558d9f1df6ea3fa81327aefe0b4e06d0b2edf7b81d2b41b46e940f' }
             Script         = @'
 <#
-Fix: NTAuthCertificates holds a CA certificate of an earlier installation that no CA uses any more (playbook RP-04).
+Fix: NTAuthCertificates holds a CA certificate of an earlier installation that no CA uses any more (fix script RP-04).
 Run on a domain-joined computer as an Enterprise Admin, in Windows PowerShell 5.1. Changes one forest-wide AD object.
 Example: .\Fix-NtAuthLeftover.ps1 -Thumbprint 0123456789ABCDEF0123456789ABCDEF01234567
 
@@ -149,11 +149,11 @@ Exit-Result 0 'Result: fixed - the leftover certificate is no longer in NTAuthCe
             RiskLevel      = 'Medium: domain controllers then accept sign-in certificates from that CA forest-wide; the script adds only the current certificate of an Enterprise CA of this forest that has not expired.'
             RestartImpact  = 'None: no service restarts; domain controllers pick the value up at their next policy refresh (about 8 hours, or gpupdate /force).'
             ProvenOn       = '2026-12-10'
-            Proof          = @{ Session = 'NIGHT-3'; Injected = '2026-12-10'; Detected = '2026-12-10'; Fixed = '2026-12-10'; Verified = '2026-12-10'; Undone = '2026-12-10'; UndoHow = 'the value removed again (the HowToUndo, the same action as the inject), the fault back; refused with exit code 1 and nothing changed for a certificate that no Enterprise CA carries (the offline root); fixed (exit 0, 4 to 5 values); fixed again (exit 0); a second run said nothing to do (exit 0); the same five values as before (sorted hash equal; the directory returns them in another order, which carries no meaning); final runs of both accounts equal to the baseline; backup folders for Administrators and SYSTEM only'; Commit = '477849b373b19a971cdc8406dcb18922739665b5'; ProvenHash = '22573581f807a3bffaa19872a82b3cdf5c0e59c6d7666815474e00ed957dab60'; TextHash = '07ebf559d08976b37cbc5467ce89980c3299ce813b51018a050cc822cfab0a5f' }
+            Proof          = @{ Session = 'NIGHT-3'; Injected = '2026-12-10'; Detected = '2026-12-10'; Fixed = '2026-12-10'; Verified = '2026-12-10'; Undone = '2026-12-10'; UndoHow = 'the value removed again (the HowToUndo, the same action as the inject), the fault back; refused with exit code 1 and nothing changed for a certificate that no Enterprise CA carries (the offline root); fixed (exit 0, 4 to 5 values); fixed again (exit 0); a second run said nothing to do (exit 0); the same five values as before (sorted hash equal; the directory returns them in another order, which carries no meaning); final runs of both accounts equal to the baseline; backup folders for Administrators and SYSTEM only'; Commit = '477849b373b19a971cdc8406dcb18922739665b5'; ProvenHash = '22573581f807a3bffaa19872a82b3cdf5c0e59c6d7666815474e00ed957dab60'; TextHash = '93c6aeaa6a3381b1bf45aaa57e1225866a581059ae7b4fab9c27a864f08f1b2f' }
             Script         = @'
 <#
 Fix: the current certificate of an Enterprise CA is missing from NTAuthCertificates, so domain controllers reject sign-in with
-certificates it issues (smart card, PKINIT, Windows Hello for Business certificate trust, 802.1X with certificate mapping) (playbook RP-10).
+certificates it issues (smart card, PKINIT, Windows Hello for Business certificate trust, 802.1X with certificate mapping) (fix script RP-10).
 Run on a domain-joined computer as an Enterprise Admin, in Windows PowerShell 5.1. Adds one value to a forest-wide AD object.
 Example: .\Fix-NtAuthMissing.ps1 -CertificateFile C:\Temp\Example-Sub-CA.cer
 (Export the CA certificate first, for example: certutil -ca.cert C:\Temp\Example-Sub-CA.cer on the CA host, or from the CA's AIA object.)
@@ -259,12 +259,12 @@ Exit-Result 0 ('Result: fixed - the certificate of {0} is in NTAuthCertificates;
             RiskLevel      = 'Medium: it writes to a forest-wide directory object that every client reads when it builds chains over LDAP; it adds only the current, unexpired certificate of an Enterprise subordinate CA of this forest, as that CA''s own object carries it, and never a root.'
             RestartImpact  = 'None: no service restarts.'
             ProvenOn       = '2026-12-10'
-            Proof          = @{ Session = 'NIGHT-3'; Injected = '2026-12-10'; Detected = '2026-12-10'; Fixed = '2026-12-10'; Verified = '2026-12-10'; Undone = '2026-12-10'; UndoHow = 'the printed undo line run (exit 0, PutEx delete of the added value), the fault back; refused with exit code 1 and nothing changed for a CA name that does not exist and for a root CA; fixed (exit 0); fixed again (exit 0); a second run said nothing to do (exit 0); the object restored, every value and the security descriptor equal to the state before the cycle; final runs of both accounts equal to the baseline; backup folders for Administrators and SYSTEM only'; Commit = 'eefe06b46d126f096a096e12b61489564babb11d'; ProvenHash = '417798bd3a24f15f8afe9838eadaf634f5db8d228913676aa86d2a89d4a96797'; TextHash = 'a3d61cd2de31dcc2ba3d264637e69004d68586cd08ce5d8b1b9448f89cc100f2' }
+            Proof          = @{ Session = 'NIGHT-3'; Injected = '2026-12-10'; Detected = '2026-12-10'; Fixed = '2026-12-10'; Verified = '2026-12-10'; Undone = '2026-12-10'; UndoHow = 'the printed undo line run (exit 0, PutEx delete of the added value), the fault back; refused with exit code 1 and nothing changed for a CA name that does not exist and for a root CA; fixed (exit 0); fixed again (exit 0); a second run said nothing to do (exit 0); the object restored, every value and the security descriptor equal to the state before the cycle; final runs of both accounts equal to the baseline; backup folders for Administrators and SYSTEM only'; Commit = 'eefe06b46d126f096a096e12b61489564babb11d'; ProvenHash = '417798bd3a24f15f8afe9838eadaf634f5db8d228913676aa86d2a89d4a96797'; TextHash = '83ce457719cf4dbac9b811b8415683f60a44b69fc48273cf141ff2ccd62b1286' }
             Script         = @'
 <#
 Fix: the current certificate of an Enterprise subordinate CA is missing from its object in the AIA container
 (CN=<CA>,CN=AIA,CN=Public Key Services), so clients that build chains from LDAP (and the CA's own ldap:///...CN=AIA... addresses)
-cannot find the issuer certificate (playbook RP-11).
+cannot find the issuer certificate (fix script RP-11).
 Run on a domain-joined computer as an Enterprise Admin (or with write rights on that AIA object), in Windows PowerShell 5.1.
 Example: .\Fix-AiaMissing.ps1 -CAName 'Example-Sub-CA'
 The certificate is taken from the CA's own Enrollment Services object; -CertificateFile is accepted only when it is that same certificate.
@@ -387,11 +387,11 @@ Exit-Result 0 ('Result: fixed - the certificate is in the AIA object of {0}.' -f
             RiskLevel      = 'Low: the name points at nothing that can be issued; a name whose template object exists is refused.'
             RestartImpact  = 'None: no service restarts; the CA reloads its list within minutes.'
             ProvenOn       = '2026-12-10'
-            Proof          = @{ Session = 'NIGHT-3'; Injected = '2026-12-10'; Detected = '2026-12-10'; Fixed = '2026-12-10'; Verified = '2026-12-10'; Undone = '2026-12-10'; UndoHow = 'the name added back (the HowToUndo, the same action as the inject), the fault back; refused with exit code 1 and nothing changed for a name that has a template object and for a CA that does not exist; fixed (exit 0, 24 to 23 names); fixed again (exit 0); a second run said nothing to do (exit 0); the list equal to the saved one (23 names); final runs of both accounts equal to the baseline except the legacy root CRL crossing 75 percent of its lifetime (time); backup folder for Administrators and SYSTEM only'; Commit = '5ad86613a1e49242d3f748ac1ddbff725cf95c81'; ProvenHash = '6ba41e7ee510fd66d5346d1ec9d3e97e5635d78f9662ac5c543dc1cc910b0744'; TextHash = 'ae2c0db215bcd543d1fbd26e6ab6b75c5183e89b02f6b94365215309ee9f8bd5' }
+            Proof          = @{ Session = 'NIGHT-3'; Injected = '2026-12-10'; Detected = '2026-12-10'; Fixed = '2026-12-10'; Verified = '2026-12-10'; Undone = '2026-12-10'; UndoHow = 'the name added back (the HowToUndo, the same action as the inject), the fault back; refused with exit code 1 and nothing changed for a name that has a template object and for a CA that does not exist; fixed (exit 0, 24 to 23 names); fixed again (exit 0); a second run said nothing to do (exit 0); the list equal to the saved one (23 names); final runs of both accounts equal to the baseline except the legacy root CRL crossing 75 percent of its lifetime (time); backup folder for Administrators and SYSTEM only'; Commit = '5ad86613a1e49242d3f748ac1ddbff725cf95c81'; ProvenHash = '6ba41e7ee510fd66d5346d1ec9d3e97e5635d78f9662ac5c543dc1cc910b0744'; TextHash = 'b360af41d41fa4e96c02f6f110f86fcd15699c71744c1e4c1e26eeea0660e9b3' }
             Script         = @'
 <#
 Fix: an Enterprise CA's list of templates to issue (certificateTemplates on its Enrollment Services object) names a template that has no
-template object in AD. Clients cannot enroll for it and the CA cannot issue it; it is noise that hides real changes (playbook RP-12).
+template object in AD. Clients cannot enroll for it and the CA cannot issue it; it is noise that hides real changes (fix script RP-12).
 Run on a domain-joined computer as an Enterprise Admin (or with write rights on that Enrollment Services object), in Windows PowerShell 5.1.
 Example: .\Fix-TemplateNameWithoutObject.ps1 -CaName Example-Sub-CA -TemplateName OldTemplate
 
@@ -485,11 +485,11 @@ Exit-Result 0 ('Result: fixed - {0} no longer lists {1}; the CA reloads its list
             RiskLevel      = 'Low: it writes the CA''s own signed CRL into its CDP object and never replaces a newer CRL with an older one.'
             RestartImpact  = 'None: no service restarts and no new CRL is made.'
             ProvenOn       = '2026-12-10'
-            Proof          = @{ Session = 'NIGHT-3'; Injected = '2026-12-10'; Detected = '2026-12-10'; Fixed = '2026-12-10'; Verified = '2026-12-10'; Undone = '2026-12-10'; UndoHow = 'the fault made in AD only (an older, still valid delta CRL of the CA written into its CDP object; no CRL made on the CA); the HowToUndo (certutil -dspublish -f of the saved older delta, exit 0) put the fault back; refused with exit code 1 and nothing changed for a CDP object that does not exist; fixed (exit 0, delta 1D to 1E); fixed again (exit 0); a second run said nothing to do (exit 0); base, delta and security descriptor equal to the state before the cycle; final runs of both accounts equal to the baseline; backup folders for Administrators and SYSTEM only'; Commit = '20ddceb96d47bb6e3fc6e1c1406a90419f42b9a3'; ProvenHash = '1b8058f43ec7a66b236bc5916485c5e226f27b52bc353605a979c0f7d63eaf2d'; TextHash = '9c0a6df65e26f2a08a732071d1212bba275d611384fcb590514caedffe4dec51' }
+            Proof          = @{ Session = 'NIGHT-3'; Injected = '2026-12-10'; Detected = '2026-12-10'; Fixed = '2026-12-10'; Verified = '2026-12-10'; Undone = '2026-12-10'; UndoHow = 'the fault made in AD only (an older, still valid delta CRL of the CA written into its CDP object; no CRL made on the CA); the HowToUndo (certutil -dspublish -f of the saved older delta, exit 0) put the fault back; refused with exit code 1 and nothing changed for a CDP object that does not exist; fixed (exit 0, delta 1D to 1E); fixed again (exit 0); a second run said nothing to do (exit 0); base, delta and security descriptor equal to the state before the cycle; final runs of both accounts equal to the baseline; backup folders for Administrators and SYSTEM only'; Commit = '20ddceb96d47bb6e3fc6e1c1406a90419f42b9a3'; ProvenHash = '1b8058f43ec7a66b236bc5916485c5e226f27b52bc353605a979c0f7d63eaf2d'; TextHash = '4a6a00be36671d8de403c038a9de0bc4d9717a2b494428e1f3dd77be1aa55068' }
             Script         = @'
 <#
 Fix: the CRL that Active Directory serves for a CA (its CDP object, certificateRevocationList or deltaRevocationList) is older than the CRL
-the CA itself holds: LDAP clients get stale revocation data, and once its next-update time passes, revocation checks fail (playbook RP-13).
+the CA itself holds: LDAP clients get stale revocation data, and once its next-update time passes, revocation checks fail (fix script RP-13).
 Run on an admin workstation or the CA host, in Windows PowerShell 5.1, as an account that is local administrator on the CA host (it reads
 the CertEnroll folder over the admin share) and may write the CA's CDP object in AD (Enterprise Admins).
 Example: .\Fix-StaleCrlInAd.ps1 -CaHost sub-ca01.corp.example.test -CaName Example-Sub-CA
@@ -615,7 +615,7 @@ Exit-Result 0 'Result: fixed - AD serves the same CRLs as the CA.'
 <#
 Fix: a certificate template gives Enroll, AutoEnroll or a write right to a broad group (Everyone, Users, Authenticated Users, Domain Users,
 Domain Computers), which together with the template's other settings forms an escalation pattern (ESC1, ESC2, ESC3, ESC9, ESC13, ESC15:
-broad Enroll; ESC4: broad write) (playbook RP-14).
+broad Enroll; ESC4: broad write) (fix script RP-14).
 Run on a domain-joined computer as an Enterprise Admin (or an account with write rights on the template's security), in Windows PowerShell 5.1.
 Example: .\Fix-TemplateBroadRights.ps1 -TemplateName ExampleWebServerCopy
 
@@ -754,12 +754,12 @@ Exit-Result 0 ('Result: fixed - {0} broad grant(s) removed from {1}. Give the ac
             RiskLevel      = 'Medium: the CA can issue these templates again; check their enroll rights first (an enrollment agent template must never be open to a broad group).'
             RestartImpact  = 'None: no service restarts; the CA reloads its list within minutes.'
             ProvenOn       = '2026-12-10'
-            Proof          = @{ Session = 'NIGHT-3'; Injected = '2026-12-10'; Detected = '2026-12-10'; Fixed = '2026-12-10'; Verified = '2026-12-10'; Undone = '2026-12-10'; UndoHow = 'the added name removed again (the same action as the inject), the fault back; refused with exit code 1, no backup and nothing changed for an unknown CA and an unknown template; fixed (exit 0); fixed again (exit 0); a second run said nothing to do (exit 0); the list equal to the copy taken before; the CA reloaded its own list within about two minutes (a reading taken before that showed the expected AD-versus-CA difference); final runs of both accounts equal to the baseline; backup folders for Administrators and SYSTEM only'; Commit = 'c4bb35b5d1a244285765fa03015dfeb4a1e1e2e2'; ProvenHash = '1c0844f6acd6e4c300ccfe605a1fde676665807bc40d2271cc88c86db54a54c9'; TextHash = 'c2ce8942b0d4fb516c001341ce3224f75fe8a567c2169f58f9c7a86ed3ac0014' }
+            Proof          = @{ Session = 'NIGHT-3'; Injected = '2026-12-10'; Detected = '2026-12-10'; Fixed = '2026-12-10'; Verified = '2026-12-10'; Undone = '2026-12-10'; UndoHow = 'the added name removed again (the same action as the inject), the fault back; refused with exit code 1, no backup and nothing changed for an unknown CA and an unknown template; fixed (exit 0); fixed again (exit 0); a second run said nothing to do (exit 0); the list equal to the copy taken before; the CA reloaded its own list within about two minutes (a reading taken before that showed the expected AD-versus-CA difference); final runs of both accounts equal to the baseline; backup folders for Administrators and SYSTEM only'; Commit = 'c4bb35b5d1a244285765fa03015dfeb4a1e1e2e2'; ProvenHash = '1c0844f6acd6e4c300ccfe605a1fde676665807bc40d2271cc88c86db54a54c9'; TextHash = 'da591586cc9ce1d1f539ecdeafcbfe7d24895d477bc909bb309f9e5d9e1fc4b9' }
             Script         = @'
 <#
 Fix: templates that a service depends on (for example the NDES registration-authority templates: Exchange Enrollment Agent (Offline
 request) and CEP Encryption, or their copies) are not published on the CA that serves it, so the service cannot renew its certificates
-(playbook RP-17).
+(fix script RP-17).
 Run on a domain-joined computer as an Enterprise Admin (or with write rights on the CA's Enrollment Services object), in Windows PowerShell 5.1.
 Example: .\Fix-PublishTemplates.ps1 -CaName Example-Sub-CA -TemplateName Example-NDES-01,Example-NDES-02
 
@@ -854,11 +854,11 @@ Exit-Result 0 ('Result: fixed - {0} publishes {1} again; the CA reloads its list
             RiskLevel      = 'High: it deletes the object that makes clients see an Enterprise CA. It acts only when the host is proven gone; a CA that is only switched off, behind a firewall or missing from DNS is refused.'
             RestartImpact  = 'None: nothing restarts; clients read the directory again at their next refresh.'
             ProvenOn       = '2026-12-10'
-            Proof          = @{ Session = 'NIGHT-3'; Injected = '2026-12-10'; Detected = '2026-12-10'; Fixed = '2026-12-10'; Verified = '2026-12-10'; Undone = '2026-12-10'; UndoHow = 'ghost CA (test objects only); refused with exit code 1 while its AIA, CDP and KRA objects remained and while its host name pointed at a live computer; both accounts saw the cause confirmed; fixed (exit 0); the printed undo re-created the Enrollment Services object hash-equal (eight values, owner, access list, audit list); fixed again (exit 0); a second run said nothing to do (exit 0); test objects removed, the Public Key Services subtree equal to before; the refusal while its certificate is in NTAuthCertificates was not part of the cycle'; History = 'FIX-12 (owner decision D44): moved from Withdrawn to Under revision; not offerable until a passed live cycle and an owner decision. History: AUDIT-6B A6B-01 (Blocker): withdrawn (owner decision D26). Its only test of "retired" is that the host does not resolve or answer from the computer that runs it, so it can delete the object of a running CA. Not offerable until rebuilt with a positive proof of retirement, a full export and an undo that is a command, and proven again. Rebuilt in FIX-6 (Part B): the script proves in itself, as the health check does (docs/FIX-MODE.md 12.6), that the host is gone (the DNS servers of its own domain and the directory), never from "this computer cannot resolve or reach it"; it writes every value to files and prints an undo command. Rebuilt again in FIX-8 for VERIFY-1 V1-02: it refuses while the CA''s AIA, CDP or KRA objects or its NTAuth entry remain, so it runs last. Stays withdrawn until verified by another session and an owner decision (D26, D33). NIGHT-3 (owner decision F15-2, D60): rebuilt so that the printed undo gives back every value the script removed (the object''s whole record and its owner, group, access list and audit list; what the directory sets itself is named before the change), the CA name is escaped in every directory path, and every ending follows the exit-code convention; one ghost-CA cycle passed on this build (the undo re-created the object hash-equal). The state is decided by the next independent check (F15-2), whatever this result.'; Commit = 'a59cb036ac5d97771f6ca01e792f1b2bba2fd94e'; ProvenHash = '790f86effc586fef885a10ae04c1168b54c2c9ac7b3ec4b94a9c85afe6a9b630'; TextHash = '789403b57e9d6b1008f1a3bf6aae3bd10f98cfc6945931993f23c468bd6cca10' }
+            Proof          = @{ Session = 'NIGHT-3'; Injected = '2026-12-10'; Detected = '2026-12-10'; Fixed = '2026-12-10'; Verified = '2026-12-10'; Undone = '2026-12-10'; UndoHow = 'ghost CA (test objects only); refused with exit code 1 while its AIA, CDP and KRA objects remained and while its host name pointed at a live computer; both accounts saw the cause confirmed; fixed (exit 0); the printed undo re-created the Enrollment Services object hash-equal (eight values, owner, access list, audit list); fixed again (exit 0); a second run said nothing to do (exit 0); test objects removed, the Public Key Services subtree equal to before; the refusal while its certificate is in NTAuthCertificates was not part of the cycle'; History = 'FIX-12 (owner decision D44): moved from Withdrawn to Under revision; not offerable until a passed live cycle and an owner decision. History: AUDIT-6B A6B-01 (Blocker): withdrawn (owner decision D26). Its only test of "retired" is that the host does not resolve or answer from the computer that runs it, so it can delete the object of a running CA. Not offerable until rebuilt with a positive proof of retirement, a full export and an undo that is a command, and proven again. Rebuilt in FIX-6 (Part B): the script proves in itself, as the health check does (docs/FIX-MODE.md 12.6), that the host is gone (the DNS servers of its own domain and the directory), never from "this computer cannot resolve or reach it"; it writes every value to files and prints an undo command. Rebuilt again in FIX-8 for VERIFY-1 V1-02: it refuses while the CA''s AIA, CDP or KRA objects or its NTAuth entry remain, so it runs last. Stays withdrawn until verified by another session and an owner decision (D26, D33). NIGHT-3 (owner decision F15-2, D60): rebuilt so that the printed undo gives back every value the script removed (the object''s whole record and its owner, group, access list and audit list; what the directory sets itself is named before the change), the CA name is escaped in every directory path, and every ending follows the exit-code convention; one ghost-CA cycle passed on this build (the undo re-created the object hash-equal). The state is decided by the next independent check (F15-2), whatever this result.'; Commit = 'a59cb036ac5d97771f6ca01e792f1b2bba2fd94e'; ProvenHash = '790f86effc586fef885a10ae04c1168b54c2c9ac7b3ec4b94a9c85afe6a9b630'; TextHash = 'ee163ba5ee25940a9525a8d46201dd05ce2ff15f87789997a72d6d0399487e0c' }
             Script         = @'
 <#
 Fix: the Enrollment Services object of a retired CA (its host no longer exists) is still in Active Directory: clients still see it as an
-Enterprise CA (playbook RP-37).
+Enterprise CA (fix script RP-37).
 Run on a domain-joined management computer in Windows PowerShell 5.1, as an Enterprise Admin (the object is in the Configuration partition).
 Example: .\Remove-RetiredCaEnrollmentObject.ps1 -CAName Example-Old-CA
 
@@ -893,7 +893,7 @@ trap {
 }
 $cfg = [string]([ADSI]'LDAP://RootDSE').Properties['configurationNamingContext'][0]
 $pks = 'CN=Public Key Services,CN=Services,{0}' -f $cfg
-# Proof of retirement: the same two facts the health check reads (docs/FIX-MODE.md 12.6), never "this computer cannot resolve or reach
+# Proof of retirement: the same two facts the health check reads, never "this computer cannot resolve or reach
 # it". 1. The DNS servers of the host's own domain (its domain controllers, at most three), asked directly, each one that answers says
 # the name does not exist (DNS error 9003, the same in every display language), and at least one answers. 2. The global catalog holds
 # no computer account with that DNS host name or HOST/ name, and the same search finds a domain controller's own account (an account
@@ -1077,10 +1077,10 @@ Exit-Result 0 'Result: fixed - the Enrollment Services object of the retired CA 
             RiskLevel      = 'Low: it refuses while a CA certificate of the CA is valid unless you confirm that no certificate it issued is still valid (before that, clients could fail to build their chains).'
             RestartImpact  = 'None: nothing restarts; clients read the directory again at their next refresh.'
             ProvenOn       = '2026-12-10'
-            Proof          = @{ Session = 'NIGHT-3'; Injected = '2026-12-10'; Detected = '2026-12-10'; Fixed = '2026-12-10'; Verified = '2026-12-10'; Undone = '2026-12-10'; UndoHow = 'ghost-CA cycle with test objects only (a CA name with a comma and a plus sign, its host gone): both accounts Warning or Information STALE_REFERENCE, Confirmed with the cause, old and new build; refused with exit code 1, nothing changed and no backup while the host was pointed at a live computer; fixed (exit 0), the leftover gone in the health check; the printed undo line run (exit 0), every object hash-equal to the injected state (values, owner, access list, audit list); fixed again (exit 0); a second run said nothing to do (exit 0); test objects removed, the Public Key Services subtree hash-equal to before (147 objects); final runs of both accounts equal to the baseline; backup folders for Administrators and SYSTEM only'; Commit = '7b9d54db43d9751437238dabcf935357e950dbdd'; ProvenHash = 'bb6a5a42525bc157c6f279329daa61ecae07dfa33b7d30bac47f280b1b951e5a'; TextHash = '7626e260082721476e6429311c314c99c3155f08a1373e58ce32ab186c50d335' }
+            Proof          = @{ Session = 'NIGHT-3'; Injected = '2026-12-10'; Detected = '2026-12-10'; Fixed = '2026-12-10'; Verified = '2026-12-10'; Undone = '2026-12-10'; UndoHow = 'ghost-CA cycle with test objects only (a CA name with a comma and a plus sign, its host gone): both accounts Warning or Information STALE_REFERENCE, Confirmed with the cause, old and new build; refused with exit code 1, nothing changed and no backup while the host was pointed at a live computer; fixed (exit 0), the leftover gone in the health check; the printed undo line run (exit 0), every object hash-equal to the injected state (values, owner, access list, audit list); fixed again (exit 0); a second run said nothing to do (exit 0); test objects removed, the Public Key Services subtree hash-equal to before (147 objects); final runs of both accounts equal to the baseline; backup folders for Administrators and SYSTEM only'; Commit = '7b9d54db43d9751437238dabcf935357e950dbdd'; ProvenHash = 'bb6a5a42525bc157c6f279329daa61ecae07dfa33b7d30bac47f280b1b951e5a'; TextHash = '5915a89ad902cfbc2a1596fe3715ce0317a63e8d08ec3a706715b710fcda2e8b' }
             Script         = @'
 <#
-Fix: the AIA object of a retired CA (its host no longer exists) is still in Active Directory (playbook RP-38).
+Fix: the AIA object of a retired CA (its host no longer exists) is still in Active Directory (fix script RP-38).
 Run on a domain-joined management computer in Windows PowerShell 5.1, as an Enterprise Admin (the object is in the Configuration partition).
 Example: .\Remove-RetiredCaAiaObject.ps1 -CAName Example-Old-CA
 
@@ -1120,7 +1120,7 @@ trap {
 }
 $cfg = [string]([ADSI]'LDAP://RootDSE').Properties['configurationNamingContext'][0]
 $pks = 'CN=Public Key Services,CN=Services,{0}' -f $cfg
-# Proof of retirement: the same two facts the health check reads (docs/FIX-MODE.md 12.6), never "this computer cannot resolve or reach
+# Proof of retirement: the same two facts the health check reads, never "this computer cannot resolve or reach
 # it". 1. The DNS servers of the host's own domain (its domain controllers, at most three), asked directly, each one that answers says
 # the name does not exist (DNS error 9003, the same in every display language), and at least one answers. 2. The global catalog holds
 # no computer account with that DNS host name or HOST/ name, and the same search finds a domain controller's own account (an account
@@ -1299,11 +1299,11 @@ Exit-Result 0 'Result: fixed - the AIA object of the retired CA is removed.'
             RiskLevel      = 'Low: it refuses while a CA certificate of the CA is valid unless you confirm that no certificate it issued is still valid (before that, revocation checks through LDAP could fail).'
             RestartImpact  = 'None: nothing restarts; clients read the directory again at their next refresh.'
             ProvenOn       = '2026-12-10'
-            Proof          = @{ Session = 'NIGHT-3'; Injected = '2026-12-10'; Detected = '2026-12-10'; Fixed = '2026-12-10'; Verified = '2026-12-10'; Undone = '2026-12-10'; UndoHow = 'ghost-CA cycle with test objects only (a CA name with a comma and a plus sign, its host gone): both accounts Warning or Information STALE_REFERENCE, Confirmed with the cause, old and new build; refused with exit code 1, nothing changed and no backup while the host was pointed at a live computer; fixed (exit 0), the leftover gone in the health check; the printed undo line run (exit 0), every object hash-equal to the injected state (values, owner, access list, audit list); fixed again (exit 0); a second run said nothing to do (exit 0); test objects removed, the Public Key Services subtree hash-equal to before (147 objects); final runs of both accounts equal to the baseline; backup folders for Administrators and SYSTEM only'; Commit = '7b9d54db43d9751437238dabcf935357e950dbdd'; ProvenHash = '17f7dd0bb32ac0fa85c6478f13591c4e2ee336e3f314e68da33d75f14568b1e1'; TextHash = 'ac79fc1e39f7a03b00e122cb1aeb4883659b21296e8c99ec21dfed2f3ea2c759' }
+            Proof          = @{ Session = 'NIGHT-3'; Injected = '2026-12-10'; Detected = '2026-12-10'; Fixed = '2026-12-10'; Verified = '2026-12-10'; Undone = '2026-12-10'; UndoHow = 'ghost-CA cycle with test objects only (a CA name with a comma and a plus sign, its host gone): both accounts Warning or Information STALE_REFERENCE, Confirmed with the cause, old and new build; refused with exit code 1, nothing changed and no backup while the host was pointed at a live computer; fixed (exit 0), the leftover gone in the health check; the printed undo line run (exit 0), every object hash-equal to the injected state (values, owner, access list, audit list); fixed again (exit 0); a second run said nothing to do (exit 0); test objects removed, the Public Key Services subtree hash-equal to before (147 objects); final runs of both accounts equal to the baseline; backup folders for Administrators and SYSTEM only'; Commit = '7b9d54db43d9751437238dabcf935357e950dbdd'; ProvenHash = '17f7dd0bb32ac0fa85c6478f13591c4e2ee336e3f314e68da33d75f14568b1e1'; TextHash = '27016abb06e930b85b24b9e4a79f6aca87b8fef49c65f1465f184ffce7d8aa44' }
             Script         = @'
 <#
 Fix: the CDP object of a retired CA (its host no longer exists) is still in Active Directory; nobody publishes a new CRL there
-(playbook RP-39).
+(fix script RP-39).
 Run on a domain-joined management computer in Windows PowerShell 5.1, as an Enterprise Admin (the object is in the Configuration partition).
 Example: .\Remove-RetiredCaCdpObject.ps1 -CAName Example-Old-CA -HostName OLD-CA01
 
@@ -1348,7 +1348,7 @@ trap {
 }
 $cfg = [string]([ADSI]'LDAP://RootDSE').Properties['configurationNamingContext'][0]
 $pks = 'CN=Public Key Services,CN=Services,{0}' -f $cfg
-# Proof of retirement: the same two facts the health check reads (docs/FIX-MODE.md 12.6), never "this computer cannot resolve or reach
+# Proof of retirement: the same two facts the health check reads, never "this computer cannot resolve or reach
 # it". 1. The DNS servers of the host's own domain (its domain controllers, at most three), asked directly, each one that answers says
 # the name does not exist (DNS error 9003, the same in every display language), and at least one answers. 2. The global catalog holds
 # no computer account with that DNS host name or HOST/ name, and the same search finds a domain controller's own account (an account
@@ -1550,10 +1550,10 @@ Exit-Result 0 'Result: fixed - every CDP object of the retired CA in that host c
             RiskLevel      = 'Low: a retired CA cannot use it.'
             RestartImpact  = 'None: nothing restarts; clients read the directory again at their next refresh.'
             ProvenOn       = '2026-12-10'
-            Proof          = @{ Session = 'NIGHT-3'; Injected = '2026-12-10'; Detected = '2026-12-10'; Fixed = '2026-12-10'; Verified = '2026-12-10'; Undone = '2026-12-10'; UndoHow = 'ghost-CA cycle with test objects only (a CA name with a comma and a plus sign, its host gone): both accounts Warning or Information STALE_REFERENCE, Confirmed with the cause, old and new build; refused with exit code 1, nothing changed and no backup while the host was pointed at a live computer; fixed (exit 0), the leftover gone in the health check; the printed undo line run (exit 0), every object hash-equal to the injected state (values, owner, access list, audit list); fixed again (exit 0); a second run said nothing to do (exit 0); test objects removed, the Public Key Services subtree hash-equal to before (147 objects); final runs of both accounts equal to the baseline; backup folders for Administrators and SYSTEM only'; Commit = '7b9d54db43d9751437238dabcf935357e950dbdd'; ProvenHash = '58c946703ad84c4ca1e6c84953c3adbcaed0315cb63ba8e036e7bd0355350ae0'; TextHash = '8081e780d53cdadb098bec5f3482b7f5728c12b6abeb5e9beba6925f4c7a5ac4' }
+            Proof          = @{ Session = 'NIGHT-3'; Injected = '2026-12-10'; Detected = '2026-12-10'; Fixed = '2026-12-10'; Verified = '2026-12-10'; Undone = '2026-12-10'; UndoHow = 'ghost-CA cycle with test objects only (a CA name with a comma and a plus sign, its host gone): both accounts Warning or Information STALE_REFERENCE, Confirmed with the cause, old and new build; refused with exit code 1, nothing changed and no backup while the host was pointed at a live computer; fixed (exit 0), the leftover gone in the health check; the printed undo line run (exit 0), every object hash-equal to the injected state (values, owner, access list, audit list); fixed again (exit 0); a second run said nothing to do (exit 0); test objects removed, the Public Key Services subtree hash-equal to before (147 objects); final runs of both accounts equal to the baseline; backup folders for Administrators and SYSTEM only'; Commit = '7b9d54db43d9751437238dabcf935357e950dbdd'; ProvenHash = '58c946703ad84c4ca1e6c84953c3adbcaed0315cb63ba8e036e7bd0355350ae0'; TextHash = '79a4923ac7850b1278493884aa7e306c0954d64e20489283b716a6ac1c2cbc58' }
             Script         = @'
 <#
-Fix: the KRA object of a retired CA (its host no longer exists) is still in Active Directory (playbook RP-40).
+Fix: the KRA object of a retired CA (its host no longer exists) is still in Active Directory (fix script RP-40).
 Run on a domain-joined management computer in Windows PowerShell 5.1, as an Enterprise Admin (the object is in the Configuration partition).
 Example: .\Remove-RetiredCaKraObject.ps1 -CAName Example-Old-CA
 
@@ -1588,7 +1588,7 @@ trap {
 }
 $cfg = [string]([ADSI]'LDAP://RootDSE').Properties['configurationNamingContext'][0]
 $pks = 'CN=Public Key Services,CN=Services,{0}' -f $cfg
-# Proof of retirement: the same two facts the health check reads (docs/FIX-MODE.md 12.6), never "this computer cannot resolve or reach
+# Proof of retirement: the same two facts the health check reads, never "this computer cannot resolve or reach
 # it". 1. The DNS servers of the host's own domain (its domain controllers, at most three), asked directly, each one that answers says
 # the name does not exist (DNS error 9003, the same in every display language), and at least one answers. 2. The global catalog holds
 # no computer account with that DNS host name or HOST/ name, and the same search finds a domain controller's own account (an account
@@ -1767,7 +1767,7 @@ Exit-Result 0 'Result: fixed - the KRA object of the retired CA is removed.'
             Script         = @'
 <#
 Fix: NTAuth still trusts the CA certificate of a retired CA (its host no longer exists) for smart card and certificate logon
-(playbook RP-41).
+(fix script RP-41).
 Run on a domain-joined management computer in Windows PowerShell 5.1, as an Enterprise Admin (NTAuth is in the Configuration partition).
 Example: .\Remove-RetiredCaNtAuthCertificate.ps1 -Thumbprint 0123456789ABCDEF0123456789ABCDEF01234567
 
@@ -1803,7 +1803,7 @@ trap {
 }
 $cfg = [string]([ADSI]'LDAP://RootDSE').Properties['configurationNamingContext'][0]
 $pks = 'CN=Public Key Services,CN=Services,{0}' -f $cfg
-# Proof of retirement: the same two facts the health check reads (docs/FIX-MODE.md 12.6), never "this computer cannot resolve or reach
+# Proof of retirement: the same two facts the health check reads, never "this computer cannot resolve or reach
 # it". 1. The DNS servers of the host's own domain (its domain controllers, at most three), asked directly, each one that answers says
 # the name does not exist (DNS error 9003, the same in every display language), and at least one answers. 2. The global catalog holds
 # no computer account with that DNS host name or HOST/ name, and the same search finds a domain controller's own account (an account
@@ -1916,12 +1916,12 @@ Exit-Result 0 'Result: fixed - NTAuth no longer trusts the retired CA for logon.
             RiskLevel      = 'Low: the CA gets only the publishing right that every Enterprise CA is meant to have in each domain of the forest.'
             RestartImpact  = 'None: nothing restarts; the CA uses the membership at its next sign-in to the directory (a restart of Certificate Services applies it at once).'
             ProvenOn       = '2026-12-10'
-            Proof          = @{ Session = 'NIGHT-3'; Injected = '2026-12-10'; Detected = '2026-12-10'; Fixed = '2026-12-10'; Verified = '2026-12-10'; Undone = '2026-12-10'; UndoHow = 'the fault is the lab baseline (the CA not a member); refused with exit code 1 and nothing changed: a CA name and a domain that do not exist; fixed (exit 0), the health check then showed Pass; the printed undo line run, then the script again (exit 0); a second run said nothing to do (exit 0); restored with the undo line, the member list hash-equal to before; final runs of both accounts equal to the baseline; backup folders for Administrators and SYSTEM only'; Commit = '836d6e87691601dad3128904c42eabf279873e31'; ProvenHash = '546b2334205f556b494ba973556c9e4015a8557409363f5e9cd1d68a8b0215f4'; TextHash = '6572306b88e9a6c4bdb5af74002ce9d2bfc751582baaf1092629e24b062b7369' }
+            Proof          = @{ Session = 'NIGHT-3'; Injected = '2026-12-10'; Detected = '2026-12-10'; Fixed = '2026-12-10'; Verified = '2026-12-10'; Undone = '2026-12-10'; UndoHow = 'the fault is the lab baseline (the CA not a member); refused with exit code 1 and nothing changed: a CA name and a domain that do not exist; fixed (exit 0), the health check then showed Pass; the printed undo line run, then the script again (exit 0); a second run said nothing to do (exit 0); restored with the undo line, the member list hash-equal to before; final runs of both accounts equal to the baseline; backup folders for Administrators and SYSTEM only'; Commit = '836d6e87691601dad3128904c42eabf279873e31'; ProvenHash = '546b2334205f556b494ba973556c9e4015a8557409363f5e9cd1d68a8b0215f4'; TextHash = '7e560ba6ab8ec74b21a8bc2f32b399866ba9a85d47e0536e57d19280f6fbc5e0' }
             Script         = @'
 <#
 Fix: the computer account of an Enterprise CA is not a member of the Cert Publishers group of a domain of the forest, so the CA cannot
 publish certificates to the user and computer objects of that domain (it issues them, but the directory copy is missing; event 80 on
-the CA) (playbook RP-42). Setup adds the CA only to the Cert Publishers group of its own domain.
+the CA) (fix script RP-42). Setup adds the CA only to the Cert Publishers group of its own domain.
 Run on a domain-joined management computer in Windows PowerShell 5.1, as an account that may change the group in the target domain
 (a Domain Admin of that domain).
 Example: .\Add-CaToCertPublishers.ps1 -CAName Example-Sub-CA3 -Domain corp.example.test
@@ -2052,7 +2052,7 @@ Exit-Result 0 ('Result: fixed - {0} may publish certificates to the objects of {
 <#
 Fix: a domain member (here a CA host or another PKI server) takes its time from a manually set NTP server instead of the domain
 hierarchy, so its clock can drift away from the domain controllers': Kerberos fails beyond 5 minutes, and a CA stamps certificates and
-CRLs with a wrong time (playbook RP-45).
+CRLs with a wrong time (fix script RP-45).
 Run on the member computer named in the finding (never on a domain controller), in an elevated Windows PowerShell 5.1 window.
 Example: .\Fix-MemberTimeSource.ps1
 

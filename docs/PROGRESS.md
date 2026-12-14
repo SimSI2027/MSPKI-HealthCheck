@@ -1790,3 +1790,36 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
 - Lab proof repeated on the merged code, read-only, one run per account: exit 3 for both, 276 and 283 findings, scores 88 and 85, stage 3;
   no difference from NIGHT-5's runs and no new real finding.
 - Full suite on the merge: S; leftover check clean. Next: CHECK-4.
+
+## 2026-12-14: REL-2D finished (main; both feature branches brought up to main, neither merged into it)
+- Main, full suite on `3aa3b10`: 5210 run, 5206 passed, 0 failed, 4 skipped, 36 min 40 s, leftover check clean. (The first try does not
+  count: it was started without git on the path, so 14 release-zip tests could not build a zip.)
+- Final runs: normal user exit 3, 274 findings, score 89 (the release's run had 273: the OCSP response-cache note is back, information
+  only); administrator exit 3, 281 findings, score 86, as after FIX-3C.
+- `feature/quantum-readiness-2` (`5968857`): main merged in, lab proof repeated, suite 5264 of 5268, 0 failed.
+  `feature/migration-planner` (`a91794b`): main merged in, suite 5393 of 5397, 0 failed. No timing failure in any of the three.
+- Next: CHECK-4 on both branches; the owner's decision on the script texts (C3C-09).
+
+## 2026-12-14: CHECK-4, independent check (nothing fixed, nothing merged; record: `docs/CHECK-4.md`)
+- Focus ring with real keys in the Night sky theme: `main` 7.96:1 (passes), the published release 1.78:1 (known). The theme is off again.
+- `main`'s after-release work: sound, one finding for later (C4-01). `feature/quantum-readiness-2`: ready after three small fixes (C4-02 to C4-04).
+  `feature/migration-planner`: not ready; two merge blockers (C4-05 a runbook step against Microsoft's guide, C4-08 the import refuses genuine files) and
+  seven small fixes (C4-06, C4-07, C4-09 to C4-13).
+- Lab proof, one read-only run per account and branch: the quantum branch adds exactly its two new findings, the migration branch adds none.
+- `feature/catalog-hardening` deleted (every commit is in `main`). Next: the owner's decision sheet, then a fix session per branch.
+
+## 2026-12-14: FIX-4 (second session of that name), part 1 on `main` (decisions D98 to D105; every item red first, one commit each)
+- Closed: C3C-09 `7a74881` (51 places in 28 scripts; plain words), F3B-8 and F3B-9 `73202b1` (RP-16, RP-34), their proofs and RP-20's `4b72be3`,
+  C4-01 and R2D-1 `2082bfa`, the count of the exit-code convention `ccd0f65`: 43 of 44 entries, all but RP-33 (withdrawn).
+  Entry states unchanged: 27 Offerable, 16 Under revision, 1 Withdrawn.
+- Three live cycles, each restored and checked (IIS configuration hash-equal, runs of both accounts equal to the baseline): RP-16 on the legacy
+  root CA, RP-34 on the CEP/CES server, RP-20 on the modern sub CA (one CRL publication). The proof records name this session FIX-4B, because
+  FIX-4 in a record means the session of 2026-12-01.
+- RP-34's finding was not seen in its cycle: the site has no HTTP binding and adding one was outside the authorisation. Detection is proven by
+  FIX-13. Its `-RemoveHttpBinding` path and the "stopped partway" endings run against stand-ins only (`tests/Fix4b.Rp34.Tests.ps1`).
+- C4-01: a test can send WPF a real key stroke after all (its own message path), so the rings are measured as WPF draws them:
+  198 rows in six palettes, 4.8 to 1 or better, red first in 12 places. The page list and the Timeline give CHECK-4's numbers again (7.96 to 1).
+- Seen, not changed: a Timeline row carries two more values that nothing reads (`LabelWidth`, `Entity`).
+- First full suite (`d5aefad`): 13 of 5242 failed. Twelve were one GUI-9 test that still asked for RP-16's removed warning (test corrected). One
+  was a 50 ms timing of the template matrix: the new C4-01 test ran before it and opens a drop-down, after which the window is slower
+  (29 to 58 ms; the same before and after this session's change). The test now stands after that timing; the limit is unchanged; ROADMAP F4B-1.

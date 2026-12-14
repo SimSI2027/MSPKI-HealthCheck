@@ -168,8 +168,7 @@ restore and what it cannot (values Active Directory sets itself, such as the obj
 | 1 | Not fixed, nothing was changed |
 | 2 | Stopped partway: use the backup the script printed |
 
-41 of the 44 entries use these codes. The other three are **RP-16** and **RP-34**, which are offered, and **RP-33**, which is withdrawn and
-not offered. Those can stop with a PowerShell error or just print their result: read the **Result:** line and any error, not the exit code.
+43 of the 44 entries use these codes. The other one is **RP-33**, which is withdrawn and not offered.
 
 Some scripts ask you to confirm a fact the tool cannot know (for example `-NoValidCertificateLeft` when removing a retired CA's AIA or
 CDP object: only you can say that no certificate it issued is still in use). Give such a switch only when you know it is true.
