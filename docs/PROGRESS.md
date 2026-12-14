@@ -1839,3 +1839,4 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
   signatures (Warning, true in the lab), and no CA signs with SHA-1 or MD5 (Pass). Stage 3 with the new rule, as before.
 - CHECK-4B, on this branch: C4-02 (cap, cancel, coverage); C4-03 (small curves, also an unnamed one); C4-04 (texts); D100 (no jump, the fact kept,
   the stage that holds); D101 (the four lines at the minimum size, in the report, read by a screen reader).
+- Full suite on `c7906c7`: 5343 run, 5339 passed, 0 failed, 4 skipped, 39 min 22 s; no timing failure; leftover check clean.
