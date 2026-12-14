@@ -103,6 +103,16 @@ Describe 'The lifecycle model (scenario expired-crl)' {
         $z.Tone | Should -Be 'Admin'
         $z.CrlSummary | Should -Be 'CRLs not checked'
     }
+    It 'gives a row no icon size of its own: every icon of the list is drawn at the one size the page sets (R2D-1)' {
+        foreach ($view in 'Certificates', 'Crls') {
+            $rows = Get-MspkiGuiTimelineItemList -Model $script:M -View $view -Range $null
+            $rows.Count | Should -BeGreaterThan 1
+            @($rows | Where-Object { $null -ne $_.PSObject.Properties['GlyphSize'] }).Count | Should -Be 0
+        }
+        $xaml = [System.IO.File]::ReadAllText((Join-Path $script:RepoRoot 'src\Gui\MainWindow.xaml'))
+        $row = $xaml.Substring($xaml.IndexOf('x:Key="TlRow"'), 1800)
+        $row | Should -Match 'Style="\{StaticResource ToneIcon\}" UnicodeString="\{Binding Glyph\}" FontRenderingEmSize="12"'
+    }
     It 'gives each view its own CA status: the CRL fails, the certificates do not' {
         $script:Mer.CrlTone | Should -Be 'Bad'
         $script:Mer.CertTone | Should -Not -Be 'Bad'
