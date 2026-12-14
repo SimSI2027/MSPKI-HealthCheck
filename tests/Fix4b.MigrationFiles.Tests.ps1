@@ -111,6 +111,11 @@ Describe 'C4-10: a bad "before" file never costs the finished plan, and is never
         $x = & $script:Before (& $script:Write -Mutate { param($r) $r.Inventory = [pscustomobject]@{} })
         $x.Out.Comparison | Should -BeNullOrEmpty; $x.Out.Note.Reason | Should -Match 'no comparison was made'
     }
+    It 'a good file with a plan for a server without a CA: said as "not compared", not as an unreadable file' {
+        $p = & $script:Write
+        $n = InModuleScope MspkiHealthCheck -Parameters @{ P = $p; R = (& $script:NewRun); N = $script:Now } { param($P, $R, $N) (Compare-MspkiMigrationBeforeFile -Path $P -Plan (New-MspkiMigrationPlan -Results $R -Server 'web01.corp.example.test' -Now $N) -Results $R).Note }
+        $n.State | Should -Be 'NotCompared'; $n.Reason | Should -Match 'without a certification authority'
+    }
     It 'a good file is compared, and the note says which file and run' {
         $x = & $script:Before (& $script:Write -Computer 'WS01')
         $x.Out.Note.State | Should -Be 'Read'; $x.Out.Comparison.CA | Should -Be 'Example Issuing CA'; @($x.Out.Comparison.Items).Count | Should -BeGreaterThan 5

@@ -290,7 +290,7 @@
             What = 'Run this health check again and compare it with the "before" run.'
             Why = 'The comparison shows the CA identity unchanged, every address answering from its new place, CRLs current, directory objects updated and what disappeared.'
             Command = '.\Invoke-MspkiHealthCheck.ps1 -OutputPath .\migration-after -NoOpen -MigrationPlan "{PlanSubject}" -MigrationBefore .\migration-before\<RUN FOLDER>\results.json'
-            Expected = 'The comparison says "same CA" and lists no address that stopped answering.'; Check = 'migration-compare files in the output folder.'; Rollback = '{if:R-02|R-02|R-21}{if:R-03| or R-03, by what failed|}.' }
+            Expected = '{if:X-09|The comparison says "same CA" and lists no address that stopped answering.|Every address that named the old server answers from the target.}'; Check = '{if:X-09|migration-compare files in the output folder.|Both reports side by side: each role of the old server is found on the new one.}'; Rollback = '{if:R-02|R-02|R-21}{if:R-03| or R-03, by what failed|}.' }
         @{ Id = 'V-20'; Scope = 'Role'; Phase = 'Validate'; When = 'Role:Any'; Machine = 'Client'; Right = @('AnyUser'); Context = 'Not elevated'; Touches = @('Role:Any')
             What = 'Check each role on the target: {RoleList}.'
             Why = 'Each role answers from its new place before the source is decommissioned.'

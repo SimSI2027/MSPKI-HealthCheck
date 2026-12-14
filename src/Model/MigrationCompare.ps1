@@ -100,19 +100,19 @@ function Compare-MspkiMigrationBeforeFile {
     <#
     .SYNOPSIS
     Compares the results file saved before the move with this run, for every CA of a plan: { Comparison; Note }. Never throws, so a bad file
-    never costs the plan (FIX-4 of 2026-12-14, C4-10). Note is the plan's BeforeFile line: { State (Read, Unreadable); File; Reason }; without
+    never costs the plan (FIX-4 of 2026-12-14, C4-10). Note is the plan's BeforeFile line: { State (Read, Unreadable, NotCompared); File; Reason }; without
     a usable file Comparison is $null and the reason says so in one plain sentence.
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory = $true)][string]$Path, [Parameter(Mandatory = $true)]$Plan, [Parameter(Mandatory = $true)]$Results, [long]$MaxBytes = $script:MspkiMigrationFileMaxBytes)
     $read = Read-MspkiMigrationFile -Path $Path -MaxBytes $MaxBytes
-    $no = { param([string]$Why) [pscustomobject]@{ Comparison = $null; Note = [pscustomobject][ordered]@{ State = 'Unreadable'; File = $read.File; Reason = ('{0} The plan is complete, but no comparison was made.' -f $Why) } } }
+    $no = { param([string]$Why, [string]$State = 'Unreadable') [pscustomobject]@{ Comparison = $null; Note = [pscustomobject][ordered]@{ State = $State; File = $read.File; Reason = ('{0} The plan is complete, but no comparison was made.' -f $Why) } } }
     if (-not $read.Ok) { return (& $no $read.Reason) }
     $cas = @(Get-MspkiMigrationProp (Get-MspkiMigrationProp $read.Doc 'Inventory') 'EnterpriseCAs' | Where-Object { $null -ne $_ })
     $nodes = @(Get-MspkiMigrationProp (Get-MspkiMigrationProp (Get-MspkiMigrationProp $read.Doc 'Inventory') 'Hierarchy') 'Hierarchies' | Where-Object { $null -ne $_ })
     if ($cas.Count -eq 0 -and $nodes.Count -eq 0) { return (& $no ('The results file {0} lists no certification authority, so there is nothing to compare with.' -f $read.File)) }
     $names = @($Plan.Plans | ForEach-Object { [string]$_.CA } | Where-Object { $_ })
-    if ($names.Count -eq 0) { return (& $no 'This plan is for a server without a certification authority, and the comparison covers certification authorities only.') }
+    if ($names.Count -eq 0) { return (& $no 'This plan is for a server without a certification authority, and the comparison covers certification authorities only.' 'NotCompared') }
     $cmp = $null
     try { $cmp = @(foreach ($n in $names) { Compare-MspkiMigrationRun -Before $read.Doc -After $Results -CAName $n }) }
     catch { return (& $no ('The results file {0} could be read, but parts that the comparison needs are missing or changed.' -f $read.File)) }
