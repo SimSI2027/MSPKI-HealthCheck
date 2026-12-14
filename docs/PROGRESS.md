@@ -1732,3 +1732,25 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
 - Next: a check of two window places and two texts (as CHECK-3C proposes), then release preparation by the owner.
 
 - REL-2A (2026-12-13): test release 2 prepared, not published (no tag, no release). Version v0.1.0-test2, CHANGELOG section, `docs/RELEASE-NOTES-0.1.0-test2.md`; zip built from `8038755` (164 files, check clean); normal-user run from the unzipped folder equals FIX-3C's (exit 3, 274 findings, score 89). Harness areas 713 run, 712 passed, 1 skipped. Next: owner publishes.
+
+## 2026-12-13: NIGHT-5, test release 2 not published; both feature branches brought up to main (recorded here by REL-2D)
+- Main: reports, result files, exports and the run log name the full version (D96); tester documents for round 2; D94 to D96. The full
+  suite on the build commit `0c17536`: 5138 run, 5132 passed, 2 failed, 4 skipped. Both failures were page-switch times (map 163 ms,
+  Timeline 160 ms, limit 150), so nothing was published and the after-release items for main were left.
+- `feature/quantum-readiness-2` (`db18019`, not merged): main merged in; D83 built (DSA keys, the hash each CA signs with); one lab run per
+  account, exit 3 as before. `feature/migration-planner` (`45e2765`, not merged): main merged in; D84 built, proven by tests only. Their
+  suites ended with only page-switch times over the limit. What an independent check must judge: ROADMAP, "Left for CHECK-4".
+
+## 2026-12-14: REL-2D, the Timeline and the Discovery map are shown faster (main; owner decision D97; no lab change)
+- Cause: the first list, menu or tooltip that opens connects Windows' accessibility service. From then on WPF reports every text, button and
+  scroll bar of each page it shows, hidden and empty ones too (about 0.2 ms each). Every user is in that state within seconds; in the suite
+  a GUI-9 test opened a list before the two timings ran. The commits since FIX-3C were not slower.
+- Fix, with fewer and lighter parts: icons of rows, badges, panes and the map are drawn only; a map label is one text; parts a row does not
+  show are not made; the hidden tree is not rebuilt; the Timeline axis is drawn once, not twice; selectable values have no scroll viewer.
+- Medians in a used window: Timeline 149 to 90 ms, map 145 to 70 ms. Alone (five runs each, `13ca78c` / `0c17536` / fix): Timeline
+  70 / 71 / 58 ms, map 49 / 50 / 46 ms. New checks at 120 ms, red first: `tests/Rel2d.PageSpeed.Tests.ps1`. The 150 ms tests are unchanged.
+- Proof of no visible change: 90 frames before and after (both accounts, three palettes, minimum size, 150 %, standard size). All 36 of the
+  Timeline and the map are identical pixel for pixel; 14 of other pages differ by 1 of 255 in a few pixels.
+- Found on the way and fixed, red first: on History, when the runs were read in more than one step, the forest of the first run read was
+  kept as if the user had chosen it, and the forest box could not go back to the first forest.
+- Seen, not changed: the Timeline's rows ask for icon sizes of 16, 14 and 11, but always showed 12 (a whole number does not bind there).

@@ -771,3 +771,18 @@ C3C-01, 02, 03, 04 and 06 were closed in FIX-3C. Everything below is for after t
 | C3C-12 | window, small | The Hierarchy list shows three CAs at the minimum window size. | After the release |
 | C3C-13 | window, small | The details pane shows the raw value "QuantumVulnerable"; one date column is 2 px too narrow. | After the release |
 | F3C-1 | script, lab | RP-37: a live proof that it refuses while the retired CA's certificate is still in NTAuth, made together with RP-41 (see F3B-10). | After the release; needs the owner's lab authorisation |
+
+## Left for CHECK-4 (2026-12-14; from sessions NIGHT-5 and REL-2D)
+An independent check of both feature branches before either is merged into main. Each branch's own ROADMAP has the details.
+- `feature/migration-planner`: the plain-words rule was narrowed there. It now accepts the runbook's own step numbers in the planner's files;
+  judge whether the narrowing lets a real internal label through, and whether the rule numbers the runbook shows ("MR-01") are wanted.
+- `feature/migration-planner`: D84 (the local CA's settings on a standalone root) is proven by tests with a faked registry only.
+- `feature/quantum-readiness-2`: the first D83 tests used a data shape different from the real one, and passed while the product read
+  nothing; a lab run showed it. Judge whether the tests now use the live shape everywhere.
+- `feature/quantum-readiness-2`: the weak-today check on a CA that really signs with SHA-1 (the lab has none), and whether Quantum Readiness
+  stage 4 should say "could not check" in a normal run.
+
+## REL-2D follow-ups (2026-12-14)
+| # | Item | State |
+|---|---|---|
+| R2D-1 | window, small. The rows of the Timeline ask for icon sizes of 16, 14 and 11 (`GlyphSize`), but the old template always showed 12. REL-2D kept 12 on purpose. Use the sizes, or remove the unused value. | After the release (a visible choice) |
