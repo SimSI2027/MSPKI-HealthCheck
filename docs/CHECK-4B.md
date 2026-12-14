@@ -85,7 +85,7 @@ and this page is not one of them. CHECK-4 had classed this same omission "Fix be
 | C4-09 Refusals in plain words, size limit | **Closed** | Every refusal is one plain sentence without the file's text; a 101 MB file is refused in 2 ms | 12 of 12 fail (one file for C4-09 to C4-11) |
 | C4-10 A bad "before" file | **Closed** | A real run with both files cut short wrote the whole plan and said twice, in plain words, what it could not use | with C4-09; the later addition: 1 of 13 |
 | C4-11 A date in the future | **Closed** | Stale, the host only "Inferred", no negative age | with C4-09 |
-| C4-12 Steps that a plan does not have | **Closed** | From this check's own lab run, plans for every PKI server, every CA and both offline roots were built: 18 plans, 545 steps, no unknown step number, no mark left over | with C4-06 |
+| C4-12 Steps that a plan does not have | **Closed** | From this check's own lab run, plans for every PKI server, every CA and both offline roots were built: 18 plans (13 of a CA; some servers under two names), 545 steps, no unknown step number, no mark left over | with C4-06 |
 | C4-13 Internal papers in texts | **Closed** | The same 18 plans name none | with C4-06 |
 
 ### 4a. C4-05 against Microsoft's page
@@ -95,7 +95,7 @@ The page was opened by this check: [Migrate a Certification Authority](https://l
 | What the page says (in our words) | What the plan does | Agrees |
 |---|---|---|
 | Recommended: after the back-ups and before the installation on the new server, remove the CA role from the old one. That also takes the CA's configuration out of the directory, so it must not be done later | X-05 says so, says that the plan's own way is "not the recommended way", and how to take the recommended one and what is lost with it (the quick way back) | Yes |
-| Possible, though not advised: leave the role on the old server for a quick return. Then Certificate Services must be disabled and the server shut down before the new installation | X-04 stops and disables the service, X-05 switches the server off, X-06 installs, in this order in all 18 plans | Yes |
+| Possible, though not advised: leave the role on the old server for a quick return. Then Certificate Services must be disabled and the server shut down before the new installation | X-04 stops and disables the service, X-05 switches the server off, X-06 (X-07 for an offline root) installs, in this order in all 13 plans of a CA | Yes |
 | In that case "Don't remove the CA role service" from the old server once the move is complete | D-02 retires the server with its role: never on the network again, disks wiped. No step after the installation removes a role from a server that had a CA | Yes |
 | The directory entry is needed by the new CA | No step removes it. D-03 removes only the old server's group membership and computer account | Yes |
 | CRL with a longer validity first; old period set back afterwards; template list; rights on the AIA and CDP objects when the name changes | X-01, P-11 and X-18, X-12 and X-15 | Yes |
@@ -134,3 +134,55 @@ all, X-06's command cannot take it: on the [cmdlet's page](https://learn.microso
 command (import the certificate first, then install with the existing key).
 
 **Verdict: the two merge blockers of CHECK-4 are repaired. Two small repairs remain before a merge: C4B-05 and C4B-06.**
+
+## 5. Decision paper: RP-41, a retired CA that is still trusted for sign-in
+
+**What it is.** Windows keeps one list, NTAuth, of the CAs whose certificates may be used to sign in (smart cards, Windows Hello with certificates, some Wi-Fi and device
+sign-ins). When a CA is retired, its certificate stays on that list until somebody takes it off. RP-41 takes off exactly one certificate: that of a CA whose server is
+proven gone. It first saves every certificate of the list to files and prints the line that puts the removed one back.
+
+**Why it matters.** Whoever has an old backup of the retired CA's key can make sign-in certificates that the forest still accepts.
+
+**What a user notices today.** The health check shows the warning "The NTAuth store still trusts the CA certificate ..." with guided steps, but no script. RP-38, RP-39 and RP-40 (the CA's
+other entries) are offered. RP-37 (its main entry) is not offered, and it would refuse as long as the certificate is in NTAuth. So the clean-up of a lost CA cannot be finished with scripts.
+
+**What this check found when reading it** (the independent reading that CHECK-4 asked for)
+
+- *The safety is sound.* It acts only when an Enterprise CA entry of this forest holds the certificate **and** the server named there is proven gone: its own domain's DNS servers say so and the
+  directory has no computer account for it. "I cannot reach it" is never enough. It refuses while the CA certificate is valid, unless the user states that nothing it issued is still valid. It removes one value, checks
+  the result, and the window asks the user to type the CA's name first.
+- *The present text was never run live.* It was proven on 2026-12-05; the backup folder and the endings were changed after that. A live cycle is needed in any case (D98).
+- *It covers one case only: a server that was lost or wiped without uninstalling the CA.* According to Microsoft, [a proper uninstall removes the CA's main entry and keeps the others](https://learn.microsoft.com/en-us/troubleshoot/windows-server/certificates-and-public-key-infrastructure-pki/decommission-enterprise-certification-authority-and-remove-objects).
+  Then RP-41 has no proof and refuses, rightly. But its text says "Uninstalling a CA does not remove its certificate from NTAuth" as the reason for the fault, which is the case it cannot repair (C4B-07).
+- *Two rare cases end badly, though without harm* (read in the script and in the forest's schema, not tried). If the retired CA's certificate is the **only** one on the list, the directory will refuse to empty it, and
+  the script would say "stopped partway" although nothing changed. If the retired CA had been **renewed**, its older certificates get the same warning, but its main entry normally holds
+  only the current one, so the script refuses them (C4B-07).
+- *The gap beside it is larger than the script.* After a proper uninstall the product gives **no** warning: on a copy of the lab's results with one CA's main entry taken away, the NTAuth check still
+  says Pass ("Every CA certificate in NTAuth that has not expired (5) is also in AIA"). The two checks that could speak of it only look at CAs that still have a main entry (C4B-08).
+
+**The options**
+
+| | Option | For | Against |
+|---|---|---|---|
+| a | Leave it: guided steps only | No risk, no work | RP-37 stays useless for a CA that could issue sign-in certificates; F3B-10 and F3C-1 are closed as "will not do" |
+| b | Repair C4B-07, then one live cycle together with RP-37, then offer both | The clean-up of a lost CA works from the first to the last entry, each step with an undo | It is the removal script with the widest effect: one wrong certificate ends sign-in for everything that CA issued |
+| c | Withdraw it | One script less to keep | As (a), and the work already proven is lost |
+
+**Recommendation: (b), after test release 2**, in this order:
+
+1. A builder session repairs C4B-07 (the wrong reason in the text, the only certificate on the list, a renewed CA). No lab.
+2. One directory session of its own, with the cycle below.
+3. If it passes, RP-41 and RP-37 become Offerable by an owner decision. The typed name stays, and neither ever becomes a one-click fix (D25).
+
+C4B-08 (say that an uninstalled CA is still trusted) is a health check of its own. It is worth more to most users than the script, and it does not have to wait for it.
+
+**Lab: yes, but no server.** Only the forest's directory, Configuration partition, container `Public Key Services`, from the dev VM as Enterprise Admin:
+
+- `CN=Enrollment Services`: one test entry of an invented CA on a server name that does not exist.
+- `CN=NTAuthCertificates`: one test certificate of that invented CA. Its key is made for the test and thrown away at once, so nobody can sign in with it.
+
+The cycle: save the container and its hash; plant both; the health check shows the warning from both accounts; **RP-37 refuses** (this is F3C-1); RP-41 refuses without the user's statement, then fixes; its undo line; RP-41 again; RP-37 now
+finishes; its undo line; RP-37 again; a second run of each says "nothing to do"; the container's hash equals the one from before. About an hour. The owner must allow this directory change by name, because
+every session's order forbids it otherwise.
+
+**What it unblocks.** F3B-10 is this decision. F3C-1 is the third step of the same cycle, so it needs no session of its own. With both done, RP-37's state can be decided on a full proof (D76, D91).
