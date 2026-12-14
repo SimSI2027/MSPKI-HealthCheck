@@ -1784,3 +1784,16 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
   seven small fixes (C4-06, C4-07, C4-09 to C4-13).
 - Lab proof, one read-only run per account and branch: the quantum branch adds exactly its two new findings, the migration branch adds none.
 - `feature/catalog-hardening` deleted (every commit is in `main`). Next: the owner's decision sheet, then a fix session per branch.
+
+## 2026-12-14: FIX-4 (second session of that name), part 1 on `main` (decisions D98 to D105; every item red first, one commit each)
+- Closed: C3C-09 `7a74881` (51 places in 28 scripts; plain words), F3B-8 and F3B-9 `73202b1` (RP-16, RP-34), their proofs and RP-20's `4b72be3`,
+  C4-01 and R2D-1 `2082bfa`, the count of the exit-code convention `ccd0f65`: 43 of 44 entries, all but RP-33 (withdrawn).
+  Entry states unchanged: 27 Offerable, 16 Under revision, 1 Withdrawn.
+- Three live cycles, each restored and checked (IIS configuration hash-equal, runs of both accounts equal to the baseline): RP-16 on the legacy
+  root CA, RP-34 on the CEP/CES server, RP-20 on the modern sub CA (one CRL publication). The proof records name this session FIX-4B, because
+  FIX-4 in a record means the session of 2026-12-01.
+- RP-34's finding was not seen in its cycle: the site has no HTTP binding and adding one was outside the authorisation. Detection is proven by
+  FIX-13. Its `-RemoveHttpBinding` path and the "stopped partway" endings run against stand-ins only (`tests/Fix4b.Rp34.Tests.ps1`).
+- C4-01: a test can send WPF a real key stroke after all (its own message path), so the rings are measured as WPF draws them:
+  198 rows in six palettes, 4.8 to 1 or better, red first in 12 places. The page list and the Timeline give CHECK-4's numbers again (7.96 to 1).
+- Seen, not changed: a Timeline row carries two more values that nothing reads (`LabelWidth`, `Entity`).
