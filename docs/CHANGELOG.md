@@ -6,7 +6,8 @@
 - **Weak today**, a health check that counts in the score: a Warning for a CA certificate, a CA's signatures or a published template with
   SHA-1 or MD5 signatures, RSA keys under 2048 bits, elliptic curves under 256 bits (whatever the curve is called) or DSA keys.
 - Quantum Readiness counts the certificates each CA issued per algorithm and level, when the run reads them (the option *Also read what
-  each CA has issued*, which now also reads the key algorithm and length). Stage 4 uses these counts.
+  each CA has issued*, which now also reads the key algorithm and length). Stage 4 uses these counts; they are in the finding of that CA and
+  in `QuantumInventory.json`.
 - One plain line under each of the four stage names on the Quantum Readiness page and in the report.
 
 ### Fixed

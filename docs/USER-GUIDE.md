@@ -186,7 +186,7 @@ The views of the estate:
 - **Issued certificates** (only when the run option *Also read what each CA has issued* was on). For each CA: totals by status, what
   expires within 30, 60 and 90 days, the templates and requesters with the most certificates, certificates from templates the CA no longer
   publishes, and a searchable table (also `issued-certificates.csv`). It reads request id, template, requester, common name, validity,
-  serial number, status, and the key algorithm and length (counted per algorithm on the Quantum Readiness page), never a certificate
+  serial number, status, and the key algorithm and length (counted per algorithm for Quantum Readiness; the counts are in the finding of that CA and in `QuantumInventory.json`), never a certificate
   itself. It needs the CA administration view component (part of the AD CS management tools) on the computer that runs the tool and Read permission on the CA; otherwise each CA says which is missing. A CA database can be
   large: the read is paged, capped at 50,000 rows per CA (`-IssuedCertificateMaxRows`), time-limited and can be cancelled.
 - **Addresses.** Every address the run found, with what each layer (DNS, TCP, HTTP, TLS, content) saw.
