@@ -132,8 +132,8 @@ Describe 'RP-16 (Web Enrollment over HTTPS with Extended Protection): AUDIT-6B A
         [string]$e.WhyTheFixWorks | Should -Match 'sets Extended Protection'
         [string]$e.HowToUndo | Should -Match 'Undo:'
         [string]$e.Repairs | Should -Be 'web-enrollment-windows-signin-http'
-        # FIX-13 re-proved it (D56: backup only in the D32 folder), so its proof record names FIX-13.
-        (& $script:Repaired $e) | Should -Match 'FIX-6|FIX-8|FIX-13'
+        # FIX-13 re-proved it (D56: backup only in the D32 folder), and the FIX-4 session of 2026-12-14 ("FIX-4B" in the records) proved its present text.
+        (& $script:Repaired $e) | Should -Match 'FIX-6|FIX-8|FIX-13|FIX-4B'
         $t = & $script:Shape $e
         $t.Offerable | Should -BeTrue -Because (@($t.Missing) -join ', ')
     }
