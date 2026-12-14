@@ -93,3 +93,54 @@ Night sky agrees with the screen pixels of section 2 in both builds (7.96:1 on `
 1 failed, 13 min 28 s, leftover check clean.** The failure is a timing limit: filtering the large template matrix took 58.7 ms where 50 ms is the
 limit (`tests/Gui1.PkiWindow.Tests.ps1`). It is not a slowdown: the same file alone, run in turn on the release's source and on `main`, passed
 every time (release 30.2 and 28.9 ms, `main` 31.6 and 31.7 ms).
+
+## 4. `feature/quantum-readiness-2` (`5968857`)
+
+**Verdict: Ready after fixes. Not merged.** The design is followed, the lab proof is exact, and nothing is broken that worked before. Three
+findings stand before a merge, all small: C4-02, C4-03 and C4-04. C4-02 and C4-03 are the same kind of fault: the product says it knows something
+it did not read.
+
+| Asked | Judgement |
+|---|---|
+| Issued certificates per algorithm, Stage 4 | The counts are right, keys are named by level and never by a guessed size, and the split between pilot and other requesters is right. A cut-short read is the gap: C4-02 |
+| Weak-today check: DSA | Right. A DSS provider counts only with a minimum key size of 1024 bits or less, which matches what those providers can make |
+| Weak-today check: the hash a CA signs with | Right, and strict: only objects whose signature verifies with the CA's current certificate count, the newest decides, watched addresses never count |
+| Weak-today check: template key size | Right for RSA, DSA, curves and post-quantum levels |
+| Weak-today check: CA certificates | RSA and SHA-1 right, proven here on real certificates made in memory. Small curves are missed: C4-03 |
+| "Not met" only with evidence | Right in every case but the cut-short read (C4-02). That Stage 4 now says "could not check" in a normal run is **right**: without the issued certificates nobody can know that none is in use. On `main` the same lab run still says "not met" |
+| Rights principle | Kept. "Could not check" names the Read permission on that CA when the CA refused, and only then |
+| Score and exit code | Quantum Readiness changes neither. The weak-today check is a health check of its own and counts |
+| `main`'s test adapted to the stricter rule (`tests/Fix3b.QuantumCriteria.Tests.ps1`) | **The adaptation is right; the test is not weaker.** It now says the issued certificates were read, so "could not check" can only come from the silent address it is about. Without that line it would pass for the wrong reason |
+| Sources S59, S60, S61 | All three pages were opened. The CA/Browser Forum text has the key sizes of section 6.1.5 and the SHA-1 end date of 2026-09-15; SP 800-131A Rev. 2 and FIPS 186-5 say what is claimed about SHA-1, short keys and DSA |
+
+**C4-02, shown with the branch's own reader and a made-up CA of 12 certificates.** With the row cap at 5, the one post-quantum certificate (the last)
+was never read. The result was Stage 4 "not met" with "0 valid post-quantum certificate(s) issued to other requesters", and the coverage line said
+"Read". With the cap at 50 the same CA gave "met". The reader returns the lowest request numbers first, so a large CA loses its newest
+certificates, which are the ones that matter here. A cancelled read behaves the same. `src/Analyzers/QuantumReadiness.ps1` counts any CA with a
+summary as read; the rest of the product (decommission readiness, the window's counts) already tells "capped" apart.
+
+**C4-03, shown with real certificates.** A CA certificate on P-192 or brainpoolP224r1 gives "Pass: No weak-today cryptography (..., elliptic
+curves under 256 bits, ...) in 1 CA certificate(s) checked". The product names only P-256, P-384 and P-521, so the size of any other curve is
+empty, the check finds nothing to compare and still counts the certificate as checked. The branch's test passes because its certificate
+is a hand-made object with a size of 192 that the product's reader never produces. (`main` shows the same certificate as quantum-vulnerable
+instead of weak today on the Quantum page; the same table is the cause.)
+
+**Tests without the real data shape.** `tests/Pqc2.QuantumReadiness.Tests.ps1`: the helper `FakeCa` (four tests: small curve, no double report,
+expired, Pass), `Tpl` (hand-made templates without their key purpose), `Row` (issued rows) and `Estate` (its CA entries still carry the live
+certificate, which the real export removes). `tests/Night5.WeakToday.Tests.ps1`: CA certificates go through the product's own export, as they
+should; its templates (`Tpl`) and CA properties are hand-made. `tests/Fix3b.QuantumCriteria.Tests.ps1`: the issued counts are a hand-made object of
+four numbers, with no room for "capped". The field names of all of them were compared with a real run and exist there. Only `FakeCa` and the
+four numbers hide a fault.
+
+**Lab proof** (read-only, one run per account on the branch HEAD, against `main`'s final runs):
+
+| Account | `main` | Branch | Difference |
+|---|---|---|---|
+| Standard account | exit 3, 274 findings, score 89 | exit 3, 276 findings, score 88 | The two lines below, nothing else |
+| Administrator | exit 3, 281 findings, score 86 | exit 3, 283 findings, score 85 | The same two lines, nothing else |
+
+- New Warning: the published OCSP signing template asks for SHA-1 request signatures. True: the template's hash setting in AD is SHA1. It costs one
+  point.
+- New Pass: none of the seven CAs signs with SHA-1 or MD5, each with the CRL it was read from.
+- Not proven in the lab, because the lab has neither: a CA that really signs with SHA-1, and a full run with issued certificates (the dev VM
+  has no CA database reader by owner decision).
