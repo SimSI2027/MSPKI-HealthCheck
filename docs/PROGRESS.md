@@ -1812,3 +1812,8 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
   (lab authorisation).
 - Limit of C3C-11's test: WPF draws a focus ring only after a real key stroke, which a test cannot send. The ring's own template is
   measured on the row in another in-box adorner instead; a look with a real keyboard in a contrast theme is still worth a minute.
+
+## 2026-12-14: REL-2D part 4 on `feature/migration-planner` (not merged into main)
+- Main merged in (`9c0fcd9`: v0.1.0-test2 and its after-release items). Only PROGRESS and ROADMAP conflicted; both sides kept. The runbook's own
+  step numbers still pass main's stricter plain-words scan.
+- Full suite on the merge: S; leftover check clean. No branch feature was changed. Next: CHECK-4.
