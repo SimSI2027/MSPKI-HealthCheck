@@ -1189,7 +1189,7 @@
               <TextBlock Grid.Row="4" Text="Issued certificates" FontWeight="SemiBold" VerticalAlignment="Top" Margin="0,5,0,12"/>
               <StackPanel Grid.Row="4" Grid.Column="1" Margin="0,0,0,12">
                 <CheckBox x:Name="ChkIssued" Style="{StaticResource Switch}" Content="Also read what each CA has issued (opt-in)" ToolTip="Reads the list of issued and revoked certificates from each CA's database. Read-only; never a certificate or a key."/>
-                <TextBlock Style="{StaticResource Small}" Margin="52,0,0,0" TextWrapping="Wrap" Text="Reads the request id, template, requester, common name, validity, serial number and status of every issued or revoked certificate (never a certificate or a key), up to 50,000 rows per CA. Off by default: a CA database can be very large, the read can take minutes, and it needs the CA administration component on this computer and the right to read the CA."/>
+                <TextBlock Style="{StaticResource Small}" Margin="52,0,0,0" TextWrapping="Wrap" Text="Reads the request id, template, requester, common name, validity, serial number, status, key algorithm and length of every issued or revoked certificate (never a certificate or a key), up to 50,000 rows per CA. Off by default: a CA database can be very large, the read can take minutes, and it needs the CA administration component on this computer and the right to read the CA."/>
               </StackPanel>
               <!-- GUI-7 Priority 3f: when the run warns. The values live in this window only (never saved); the sheet edits them. -->
               <TextBlock Grid.Row="5" Text="Thresholds" FontWeight="SemiBold" VerticalAlignment="Top" Margin="0,7,0,12"/>

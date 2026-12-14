@@ -2,7 +2,16 @@
 
 ## Unreleased
 
+### Added
+- **Weak today**, a health check that counts in the score: a Warning for a CA certificate, a CA's signatures or a published template with
+  SHA-1 or MD5 signatures, RSA keys under 2048 bits, elliptic curves under 256 bits (whatever the curve is called) or DSA keys.
+- Quantum Readiness counts the certificates each CA issued per algorithm and level, when the run reads them (the option *Also read what
+  each CA has issued*, which now also reads the key algorithm and length). Stage 4 uses these counts.
+- One plain line under each of the four stage names on the Quantum Readiness page and in the report.
+
 ### Fixed
+- A read of issued certificates that was cut short (the row limit, or a cancelled run) is "partly read", with the CA, the number and the
+  reason, and stage 4 says "could not check".
 - With an earlier results file open, the blue read-only bar keeps its height while the run options are open, at every window size.
 - Windows contrast themes: the focus ring on a selected row (the page list, the Timeline) stands out clearly from the row.
 - "CAs and templates": the Hierarchy list shows four CAs at the smallest window size (it showed three), and the rounded corners of the
@@ -15,6 +24,8 @@
 - The fix scripts and their guide no longer name documents that are not part of the product.
 
 ### Changed
+- A Quantum Readiness stage counts only when every stage before it is met. One certificate no longer lifts a PKI to stage 4; that it is
+  already in use stays on the page as its own sentence.
 - RP-16 (Web Enrollment sign-in) checks that `/CertSrv` exists on this server and stops, with nothing changed, where it does not.
 - RP-16 and RP-34 end with the exit codes 0, 1 and 2 like the other scripts (43 of the 44; RP-33 is withdrawn).
 

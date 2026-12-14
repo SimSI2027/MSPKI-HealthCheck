@@ -48,7 +48,8 @@ CRL the finding is STALE_DATA (publication may be in progress); after that it is
 
 .PARAMETER IncludeIssuedCertificates
 Also reads, read-only, the certificates each Enterprise CA issued (request id, template, requester, common name, validity,
-serial number, status; never a certificate blob) and writes issued-certificates.csv with summaries in results.json. Off by default:
+serial number, status, key algorithm and length; never a certificate or a key) and writes issued-certificates.csv with summaries in
+results.json; Quantum Readiness counts the certificates per algorithm. Off by default:
 a CA database can be very large. Needs the CA administration view component (AD CS management tools) on this computer and Read
 permission on the CA; otherwise each CA gets a status that says which one is missing.
 

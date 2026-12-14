@@ -18,6 +18,7 @@ certificates, CRLs and local policy, then checks:
 - Certificate Enrollment Policy / Enrollment Web Services (CEP/CES) with their service account, SPN and delegation, NDES/SCEP, Web Enrollment, and relay risk (ESC8: Windows sign-in offered over plain HTTP)
 - The certificates this computer holds from the company PKI, and the Intune Certificate Connector (local computer only)
 - Leftovers of retired CAs, certificates that only copy a CA's name (lookalikes), and what still depends on each CA before it can be retired (decommission readiness)
+- Cryptography that is weak today, in a CA certificate, a CA's signatures or a published template: SHA-1 or MD5 signatures, RSA keys under 2048 bits, elliptic curves under 256 bits, DSA keys
 - How ready the PKI is for post-quantum cryptography ([Quantum Readiness](#quantum-readiness))
 - Optionally, the certificates each CA issued (read-only, see `-IncludeIssuedCertificates`)
 

@@ -27,7 +27,11 @@ post-quantum pilot under `Example-PQC-Root-CA`.
 | 1 | Know | every CA certificate the run found has a key and signature algorithm the product can name |
 | 2 | Prepare | at least one CA platform can issue ML-DSA; at least one template can issue post-quantum certificates; a capable CA publishes its CA certificate and CRL over HTTP |
 | 3 | Pilot | a post-quantum hierarchy with a complete, verified chain from a post-quantum root; its CRLs fetched over HTTP in this run; a post-quantum template published on its issuing CA |
-| 4 | Transition | post-quantum or composite certificates in use outside the pilot: presented by an address on the watch-list or by a PKI service |
+| 4 | Transition | post-quantum or composite certificates in use outside the pilot: presented by an address on the watch-list or by a PKI service, or (with `-IncludeIssuedCertificates`) still valid and issued by a CA to a requester other than this computer and the running account |
+
+The page shows one plain line under each stage name. A stage counts only when every stage before it is met. What a later stage already
+shows is kept as a sentence of its own ("1 post-quantum certificate is already in use."), with the stage that holds the PKI back and why:
+it is not met yet, or it could not be checked in full. The next step then asks for that stage first.
 
 Each criterion is met, not met or could not check, always with the evidence. **Not met** is said only when the run looked. What it could not
 read is **could not check**, and the line says why: the exact right and the host or CA it applies to (for example "local Administrators on
@@ -37,6 +41,10 @@ then says **partial** and names what is missing. It is never raised by what was 
 **Why a post-quantum certificate on this computer does not make Stage 4.** A certificate enrolled from the pilot's template into this
 computer's store proves that enrolment works, which is pilot work. Use outside the pilot means a service presents it: add such services to
 the watch-list (`docs/HOWTO/watch-list.md`) and the next run counts them.
+
+**Issued certificates.** With `-IncludeIssuedCertificates` the run counts what each CA issued per algorithm and level. A read that was cut
+short, by the row limit or because the run was cancelled, misses the newest certificates: the coverage then says "partly read", with the CA
+and the number, and stage 4 says "could not check", not "not met".
 
 ## The classes
 | Class | Meaning |
@@ -87,8 +95,7 @@ One row per item. Columns: `Touchpoint` (AD, CA, AIA, CDP, OCSP, TLS, NDES, Watc
 The JSON adds the stage, the counts, the hierarchy facts and the coverage. Both can feed a wider cryptographic bill of materials.
 
 ## Limits
-What is not read yet is listed in `docs/PQC-COVERAGE.md`: issued-certificate counts per algorithm, the forest's other computers (the
-product never enumerates them), verification of an ML-DSA OCSP answer signature, and TLS key exchange (hybrid ML-KEM).
+What is not read yet is listed in `docs/PQC-COVERAGE.md`: the forest's other computers (the product never enumerates them), verification of an ML-DSA OCSP answer signature, and TLS key exchange (hybrid ML-KEM).
 
 ## Sources
 NIST IR 8547 (final, October 2026); FIPS 203, 204 and 205; RFC 10073; Microsoft Learn: "What is ML-DSA support in AD CS?", "Configure a

@@ -1789,7 +1789,7 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
   certificates, because "not met" needs them read on this branch.
 - Lab proof repeated on the merged code, read-only, one run per account: exit 3 for both, 276 and 283 findings, scores 88 and 85, stage 3;
   no difference from NIGHT-5's runs and no new real finding.
-- Full suite on the merge: S; leftover check clean. Next: CHECK-4.
+- Full suite on the merge (run in REL-2D): 5268 run, 5264 passed, 0 failed; leftover check clean. Next: CHECK-4.
 
 ## 2026-12-14: REL-2D finished (main; both feature branches brought up to main, neither merged into it)
 - Main, full suite on `3aa3b10`: 5210 run, 5206 passed, 0 failed, 4 skipped, 36 min 40 s, leftover check clean. (The first try does not
