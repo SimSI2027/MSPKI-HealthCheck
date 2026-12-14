@@ -1782,3 +1782,11 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
   (lab authorisation).
 - Limit of C3C-11's test: WPF draws a focus ring only after a real key stroke, which a test cannot send. The ring's own template is
   measured on the row in another in-box adorner instead; a look with a real keyboard in a contrast theme is still worth a minute.
+
+## 2026-12-14: REL-2D part 4 on `feature/quantum-readiness-2` (not merged into main)
+- Main merged in (`d7bcf38`: v0.1.0-test2 and its after-release items), both sides kept. Quantum Readiness stage 4 now has the branch's
+  rule (issued certificates) and main's (a watched address that gave no certificate). One of main's tests now gives the issued
+  certificates, because "not met" needs them read on this branch.
+- Lab proof repeated on the merged code, read-only, one run per account: exit 3 for both, 276 and 283 findings, scores 88 and 85, stage 3;
+  no difference from NIGHT-5's runs and no new real finding.
+- Full suite on the merge: S; leftover check clean. Next: CHECK-4.
