@@ -101,14 +101,15 @@ function Show-MspkiGuiHistoryList {
         $ui.TxtHistCount.Text = ''
         return
     }
-    # The forest choice: keep the user's, else the forest of the run on show.
+    # The forest choice: keep the user's, else the forest of the run on show. Only the box below sets HistForest: the runs are read in
+    # steps, and the first step may hold only a run of another forest (REL-2D: it used to be kept like a choice of the user).
     $want = [string]$g.HistForest
     if (-not $want -or -not @($forests | Where-Object { $_.Forest -eq $want })) { $want = [string]$forests[0].Forest }
     $g.HistSilent = $true
     $ui.FltHistForest.ItemsSource = @($forests | ForEach-Object { $_.Text })
     $ui.FltHistForest.SelectedIndex = [array]::IndexOf([string[]]@($forests | ForEach-Object { $_.Forest }), $want)
     $g.HistSilent = $false
-    $g.HistForest = $want
+    $g.HistForests = [string[]]@($forests | ForEach-Object { $_.Forest })
     $view = Get-MspkiGuiHistoryRow -Runs $runs -Forest $want -CurrentPath $cur
     $g.HistView = $view
     $rows = @($view.Rows)
@@ -299,15 +300,16 @@ function Initialize-MspkiGuiHistoryPage {
     param()
     $g = $script:MspkiGui
     $ui = $g.Ui
-    $g.HistRuns = $null; $g.HistView = $null; $g.HistPending = 0; $g.HistForest = ''; $g.HistSilent = $false
+    $g.HistRuns = $null; $g.HistView = $null; $g.HistPending = 0; $g.HistForest = ''; $g.HistForests = @(); $g.HistSilent = $false
     Reset-MspkiGuiHistoryPage
     $ui.BtnHistRefresh.Add_Click({ Update-MspkiGuiHistoryPage -Force })
     $ui.FltHistForest.Add_SelectionChanged({
             $s = $script:MspkiGui
             if ($s.HistSilent -or $null -eq $s.HistRuns) { return }
             $i = $s.Ui.FltHistForest.SelectedIndex
-            $fs = @(Get-MspkiGuiHistoryForest -Runs @($s.HistRuns) -Prefer $s.HistForest)
-            if ($i -ge 0 -and $i -lt $fs.Count) { $s.HistForest = [string]$fs[$i].Forest; $s.HistUserPick = ''; $s.HistCmp = $null; $s.HistCmpKey = ''; Show-MspkiGuiHistoryList }
+            # The forests in the order the box shows them (REL-2D: another order was used, so the way back to the first forest was lost).
+            $fs = @($s.HistForests)
+            if ($i -ge 0 -and $i -lt $fs.Count) { $s.HistForest = [string]$fs[$i]; $s.HistUserPick = ''; $s.HistCmp = $null; $s.HistCmpKey = ''; Show-MspkiGuiHistoryList }
         })
     $btnClick = [System.Windows.Controls.Primitives.ButtonBase]::ClickEvent
     $ui.HistList.AddHandler($btnClick, [System.Windows.RoutedEventHandler]{ param($s, $e) Invoke-MspkiGuiHistoryTag -Tag ([string]$e.OriginalSource.Tag) })
