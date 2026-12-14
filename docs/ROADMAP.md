@@ -762,7 +762,7 @@ C3C-01, 02, 03, 04 and 06 were closed in FIX-3C. Everything below is for after t
 
 | # | Kind | Item | State |
 |---|---|---|---|
-| C3C-05 | engine, small | Quantum Readiness: three uncommon ways to "Not met" without evidence; the stage is not raised by them (`docs/CHECK-3C.md` section 2a). | After the release |
+| C3C-05 | engine, small | Quantum Readiness: three uncommon ways to "Not met" without evidence; the stage is not raised by them (`docs/CHECK-3C.md` section 2a). | **Done in REL-2D:** all three say "could not check" and why |
 | C3C-07 | mechanical, small | The cut-text audit (`tests/Gui9.CutText.Tests.ps1`) covers five of nine size and theme pairs, and not the welcome page, the run options, the tour or the toasts; a name shrunk to nothing passes when it has a tooltip. | After the release. FIX-3C added rows to its two certificate lists and checks their width; the rest stands |
 | C3C-08 | mechanical, small | The text-only rule for proven fix scripts accepts three kinds of change that alter what a script does; none is in the catalog (`tests/ScriptTokens.ps1`). | After the release |
 | C3C-09 | mechanical, small | The plain-words scan does not know labels like "F12-1", decisions from D100 on or the names of project papers; script headers and one message of RP-20 still say "playbook". | After the release (a change of script text) |
