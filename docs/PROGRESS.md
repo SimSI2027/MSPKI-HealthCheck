@@ -1767,3 +1767,12 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
   (lab authorisation).
 - Limit of C3C-11's test: WPF draws a focus ring only after a real key stroke, which a test cannot send. The ring's own template is
   measured on the row in another in-box adorner instead; a look with a real keyboard in a contrast theme is still worth a minute.
+
+## 2026-12-14: REL-2D finished (main; both feature branches brought up to main, neither merged into it)
+- Main, full suite on `3aa3b10`: 5210 run, 5206 passed, 0 failed, 4 skipped, 36 min 40 s, leftover check clean. (The first try does not
+  count: it was started without git on the path, so 14 release-zip tests could not build a zip.)
+- Final runs: normal user exit 3, 274 findings, score 89 (the release's run had 273: the OCSP response-cache note is back, information
+  only); administrator exit 3, 281 findings, score 86, as after FIX-3C.
+- `feature/quantum-readiness-2` (`5968857`): main merged in, lab proof repeated, suite 5264 of 5268, 0 failed.
+  `feature/migration-planner` (`a91794b`): main merged in, suite 5393 of 5397, 0 failed. No timing failure in any of the three.
+- Next: CHECK-4 on both branches; the owner's decision on the script texts (C3C-09).
