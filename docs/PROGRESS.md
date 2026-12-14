@@ -1756,3 +1756,14 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
 - Seen, not changed: the Timeline's rows ask for icon sizes of 16, 14 and 11, but always showed 12 (a whole number does not bind there).
 
 - **Released (2026-12-14): v0.1.0-test2, test release 2, a pre-release on GitHub.** Tag on `8d3552f`; 165 files; full suite on that commit 5148 run, 5144 passed, 0 failed, 4 skipped, 36 min 29 s; normal-user run from the unpacked zip: exit 3, 273 findings, score 89 (one information note fewer than before: the OCSP answer was fresh).
+
+## 2026-12-14: REL-2D part 3, after-release items on main (no lab change; every item red then green, one commit each)
+- Closed: F3B-1 `d0a7a3b`, F3B-2 `ba96dba`, F3B-6 `12168f3`, C3C-05 `b8098cd`, C3C-08 `f8483e2`, C3C-09 the scan `a415550`, C3C-10
+  `a18cfbc`, C3C-11 `f5c47c0`, the card corners (R2D-2) `289315e`, C3C-12 `dceb005`, C3C-13 `8cffb9d`, C3C-07 `8dd7338`. The window
+  items were measured in frames of the released window and of the new one; details per item in `docs/ROADMAP.md`.
+- Doubt, smaller change taken (C3C-09): the words "playbook" and "FIX-MODE.md" inside fix scripts stay. The text-only rule allows the
+  change, but it writes a new text hash into 28 proof records, which this session may not change. The scan pins the 51 known places.
+- Not done, with the reason in ROADMAP: F3B-3, F3B-5, F3B-10 (owner), F3B-4 and R2D-1 (a visible design choice), F3B-8, F3B-9 and F3C-1
+  (lab authorisation).
+- Limit of C3C-11's test: WPF draws a focus ring only after a real key stroke, which a test cannot send. The ring's own template is
+  measured on the row in another in-box adorner instead; a look with a real keyboard in a contrast theme is still worth a minute.
