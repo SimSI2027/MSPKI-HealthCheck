@@ -43,3 +43,53 @@ contrast theme's system colours equal the product's own Night sky table. Pass is
 
 **Back to normal.** The contrast theme was turned off again for the standard account (confirmed: high contrast off, 100 %, 3840 x 1080) before
 any suite, frame or timing work.
+
+## 3. Main's after-release work (`8d3552f..87ea892`)
+
+**Verdict: sound.** No Merge blocker and nothing to fix before the next build. One finding, for later: C4-01.
+
+### 3a. Every change and its test
+
+Each change was read together with its test, and the question asked was: would this test fail if the fault came back?
+
+| Closed item | The change does what it says | The test would catch the fault again |
+|---|---|---|
+| C3B-02 A browser tab with the project page counted as a leftover | Yes | Yes |
+| C3B-09 Five frames of the removal confirmation skipped in silence | Yes | Yes: a frame that cannot be drawn fails the run |
+| C3B-16 A certificate with only a CA's common name called that CA's current one | Yes; the advice and the missing removal script are right too | Yes |
+| C3C-05 "Not met" without evidence, three cases | Yes, and the discovery really writes the values it looks at | Yes. Remark: a CA property that is simply absent reads as "the CA did not give it", not as "not met": the careful side |
+| C3C-07 Cut-text audit | Yes: nine size and theme pairs, and the places that were missing | Yes |
+| C3C-08 Text-only rule | Yes: the three kinds of change are refused | Yes |
+| C3C-09 Plain-words scan | Yes: it sees the labels it missed. 51 known places in the script texts are pinned as "at most" | Yes: a 52nd place fails |
+| C3C-10 Read-only bar squeezed | Yes: 28 px in all eight looks of section 3b | Yes |
+| C3C-11 Faint focus ring | Yes: sections 2 and 3c | For the page list and the Timeline, yes. It looks at no other list, so C4-01 passed unseen |
+| C3C-12 Three CAs at the minimum size | Yes: four stand there whole on real lab data, for both accounts | Yes |
+| C3C-13 Raw class word; narrow date column | Yes: "Quantum-vulnerable" on a real CA certificate, no raw word on the pane; the dates fit | Yes |
+| R2D-2 Corners of the card | Yes | Yes, pixel by pixel in six palettes |
+
+### 3b. Frames
+
+48 frames were drawn through the harness from the last lab runs of both accounts: six places (run options open, Hierarchy, Watch-list,
+details pane, Quantum inventory, Timeline), in light, dark and the four contrast themes, at the minimum size and at 150 %. 14 of them were
+opened, plus three of the screen pictures of section 2. Nothing is cut, covered or squeezed that should not be. The "New here?" notice lies over
+part of the page in them; it is the one-time offer of the tour and leaves after 15 seconds.
+
+### 3c. The ring in all four contrast themes
+
+Colours as the window draws them, ratio computed with a formula of this check's own:
+
+| Theme | Ring on the highlight | Highlight on the background | The old ring, for comparison |
+|---|---|---|---|
+| Aquatic | 7.89:1 | 11.17:1 | 1.46:1 |
+| Desert | 7.00:1 | 7.27:1 | 1.44:1 |
+| Dusk | 7.33:1 | 6.80:1 | 1.91:1 |
+| Night sky | 7.96:1 | 11.81:1 | 1.78:1 |
+
+Night sky agrees with the screen pixels of section 2 in both builds (7.96:1 on `main`, 1.78:1 in the release), so the other three can be trusted.
+
+### 3d. Area runs
+
+`Rel2d.*`, `Fix3b.*`, `Gui9.*` and every file that uses the shared timing helper (31 files), once, machine quiet: **619 run, 618 passed,
+1 failed, 13 min 28 s, leftover check clean.** The failure is a timing limit: filtering the large template matrix took 58.7 ms where 50 ms is the
+limit (`tests/Gui1.PkiWindow.Tests.ps1`). It is not a slowdown: the same file alone, run in turn on the release's source and on `main`, passed
+every time (release 30.2 and 28.9 ms, `main` 31.6 and 31.7 ms).
