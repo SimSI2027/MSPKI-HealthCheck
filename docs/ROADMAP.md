@@ -769,7 +769,7 @@ C3C-01, 02, 03, 04 and 06 were closed in FIX-3C. Everything below is for after t
 | C3C-10 | window, small | An open results file with the run options open at the minimum size: the read-only bar is squeezed to a strip until the options close. | **Done in REL-2D:** the bar keeps its full height at every size; the options scroll in what is left |
 | C3C-11 | window, small | Windows contrast themes: the focus ring on a selected row, and on the page on show in the page list, is weak (1.4:1 to 1.9:1; 3:1 is the recommended floor). It needs a palette colour of its own. | **Done in REL-2D:** the ring has the highlight's own text colour on a selected row: 7.89, 7.00, 7.33 and 7.96:1 |
 | C3C-12 | window, small | The Hierarchy list shows three CAs at the minimum window size. | **Done in REL-2D:** four CAs stand there whole, for an administrator and for a normal user, with a results file open; taller windows are unchanged |
-| C3C-13 | window, small | The details pane shows the raw value "QuantumVulnerable"; one date column is 2 px too narrow. | After the release |
+| C3C-13 | window, small | The details pane shows the raw value "QuantumVulnerable"; one date column is 2 px too narrow. | **Done in REL-2D** |
 | F3C-1 | script, lab | RP-37: a live proof that it refuses while the retired CA's certificate is still in NTAuth, made together with RP-41 (see F3B-10). | After the release; needs the owner's lab authorisation |
 
 ## Left for CHECK-4 (2026-12-14; from sessions NIGHT-5 and REL-2D)

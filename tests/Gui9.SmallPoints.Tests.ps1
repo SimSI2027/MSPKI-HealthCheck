@@ -309,6 +309,22 @@ Describe 'GUI-9 item 3: column plans keep room for what the audit found cut' {
         . (Join-Path $script:GuiFolder 'GuiQuantum.ps1')
         foreach ($w in 974, 998, 1180, 1254, 1640) { (Get-MspkiGuiQuantumColumnPlan -Width $w).ClassOrder | Should -BeGreaterOrEqual 160 -Because "width $w" }
     }
+    It 'the date column of the Quantum inventory holds its widest date at every width (REL-2D, C3C-13)' {
+        . (Join-Path $script:GuiFolder 'GuiQuantum.ps1')
+        Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
+        # Two digits, the widest month name and the widest digits: measured over every month of 30 years, as the table draws it (13 px).
+        $face = New-Object System.Windows.Media.Typeface('Segoe UI'); $en = [System.Globalization.CultureInfo]::InvariantCulture; $widest = 0.0
+        foreach ($year in 2026..2055) {
+            foreach ($month in 1..12) {
+                $text = Format-MspkiGuiQuantumDay -Value ('{0}-{1:00}-20T00:00:00Z' -f $year, $month)
+                $ft = New-Object System.Windows.Media.FormattedText($text, $en, [System.Windows.FlowDirection]::LeftToRight, $face, 13, [System.Windows.Media.Brushes]::Black, (New-Object System.Windows.Media.NumberSubstitution), [System.Windows.Media.TextFormattingMode]::Display)
+                if ($ft.Width -gt $widest) { $widest = $ft.Width }
+            }
+        }
+        $widest | Should -BeGreaterThan 60
+        # A cell's padding is 12 px before and 8 px after its text.
+        foreach ($w in 974, 998, 1180, 1254, 1640) { (Get-MspkiGuiQuantumColumnPlan -Width $w).ValidTo | Should -BeGreaterOrEqual ($widest + 20) -Because "width $w" }
+    }
     It 'the requester column of the issued table is as wide as its header, which names the shared domain' {
         . (Join-Path $script:GuiFolder 'GuiPki.ps1')
         foreach ($w in 640, 1080, 1400) {

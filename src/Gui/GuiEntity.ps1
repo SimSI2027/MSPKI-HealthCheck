@@ -122,6 +122,18 @@ function Get-MspkiGuiKindWord {
     $s = [regex]::Replace($s, '\bFreshestCRL\b', 'Delta CRL (freshest CRL)')
     return [regex]::Replace($s, '\bIntuneConnector\b', 'Intune connector')
 }
+# REL-2D (C3C-13): the class of a key or a signature, in the words the rest of the window uses (the engine's table in CryptoAlgorithm.ps1).
+$script:MspkiGuiCryptoClassWord = @{ PostQuantum = 'Post-quantum'; Composite = 'Composite'; QuantumVulnerable = 'Quantum-vulnerable'; WeakToday = 'Weak today'; Unknown = 'Unknown' }
+
+function Get-MspkiGuiPropertyValue {
+    # The value of one property of an object as the details pane and the copied text show it. Pure.
+    param([Parameter(Mandatory = $true)][string]$Name, $Value)
+    $text = ConvertTo-MspkiGuiValueText $Value
+    if ($Name -in @('Kind', 'Kinds')) { return (Get-MspkiGuiKindWord -Text $text) }
+    if ($Name -in @('KeyClass', 'SignatureClass') -and $script:MspkiGuiCryptoClassWord.ContainsKey([string]$text)) { return $script:MspkiGuiCryptoClassWord[[string]$text] }
+    return $text
+}
+
 function Get-MspkiGuiEntityName {
     param($Index, [string]$Id)
     if ($null -ne $Index -and $Index.Entities.ContainsKey($Id)) {
@@ -210,7 +222,7 @@ function Get-MspkiGuiEntityPane {
         # that answers 403 or 401 would read as a confirmation, so the flag is shown only when it is false ("Usable: No").
         if ([string]$e.Type -eq 'Service' -and $null -ne $e.Properties.PSObject.Properties['Usable'] -and (ConvertTo-MspkiGuiFlag -Value $e.Properties.Usable)) { $skip += 'Usable' }
         if ([string]$e.Type -eq 'Host') { $skip = @('A', 'AAAA', 'Ptr', 'AliasChain', 'CanonicalName', 'QueryName', 'DnsMethod', 'DnsLookup', 'TlsCertificates', 'HttpServer', 'Addresses') }
-        $props = @($e.Properties.PSObject.Properties | Where-Object { $null -ne $_.Value -and [string]$_.Value -ne '' -and $skip -notcontains $_.Name } | Sort-Object Name | ForEach-Object { [pscustomobject]@{ Name = (Get-MspkiGuiPropertyLabel -Name $_.Name); Value = $(if ($_.Name -in @('Kind', 'Kinds')) { Get-MspkiGuiKindWord -Text (ConvertTo-MspkiGuiValueText $_.Value) } else { ConvertTo-MspkiGuiValueText $_.Value }) } } | Where-Object { $_.Value })
+        $props = @($e.Properties.PSObject.Properties | Where-Object { $null -ne $_.Value -and [string]$_.Value -ne '' -and $skip -notcontains $_.Name } | Sort-Object Name | ForEach-Object { [pscustomobject]@{ Name = (Get-MspkiGuiPropertyLabel -Name $_.Name); Value = (Get-MspkiGuiPropertyValue -Name $_.Name -Value $_.Value) } } | Where-Object { $_.Value })
     }
     # D-31: a CRL number is always written as hexadecimal (0x2B), as on the Timeline.
     foreach ($p in @($props)) { if ($p.Name -eq 'CRL number' -and $p.Value -and $p.Value -notmatch '^0x') { $p.Value = '0x' + ([string]$p.Value).ToUpperInvariant() } }
