@@ -745,7 +745,7 @@ work of GUI-9; the list with files and places is in `docs/FIX-3B.md`, "For GUI-9
 
 | # | Item | State |
 |---|---|---|
-| F3B-1 | C3B-02, tests. The leftover check matches window titles, so a browser tab that shows the project page counts as a leftover (`tests/TestHelpers.ps1`). | After the release |
+| F3B-1 | C3B-02, tests. The leftover check matches window titles, so a browser tab that shows the project page counts as a leftover (`tests/TestHelpers.ps1`). | **Done in REL-2D:** only titles of pages the product or a test opens count. |
 | F3B-2 | C3B-09, developer tool. `tools/dev/Render-MspkiFixFrames.ps1` skips its five frames of the removal confirmation without a word, because its staged message no longer matches the entry. | After the release |
 | F3B-3 | C3B-12, engine. One post-quantum certificate on a watched address sets Quantum Readiness to stage 4 although stages 2 and 3 are not met; decide whether a stage needs the ones before it. | After the release (owner decides the rule) |
 | F3B-4 | C3B-14, window. The four stage names are not explained on the Quantum Readiness page itself. | After the release |
