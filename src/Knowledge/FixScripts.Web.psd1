@@ -150,9 +150,9 @@ Exit-Result 0 'Result: fixed - NDES answers SCEP requests again.'
             HostFrom       = @{ Field = 'Target'; Pattern = '^https?://([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)[:/]' }
             WhyItHappens   = '"Require SSL" was cleared on /certsrv (often because HTTPS was broken), so the site answers with a Windows sign-in challenge over HTTP; Extended Protection is off unless someone turned it on.'
             WhyTheFixWorks = 'With "Require SSL" IIS answers HTTP with 403.4 before any sign-in, and the script sets Extended Protection to Required for Windows Authentication on /CertSrv, which binds the sign-in to the TLS channel so a relayed sign-in is refused. That is Microsoft''s guidance (KB5005413): HTTPS with Extended Protection, or removing Web Enrollment if nobody uses it.'
-            Safety         = 'The script acts only on /CertSrv of the site named, changes nothing when SSL is required and Extended Protection is Required already, and refuses when the site has no https binding or HTTPS does not answer on this host (requiring SSL then would only make Web Enrollment unusable). Security tools: it runs appcmd.exe to change IIS settings on a CA host; that is expected.'
+            Safety         = 'The script acts only on /CertSrv of the site named, changes nothing when SSL is required and Extended Protection is Required already, and refuses when the site has no /CertSrv folder (Web Enrollment is not on this server), has no https binding, or HTTPS does not answer on this host (requiring SSL then would only make Web Enrollment unusable). Exit code 0 fixed or nothing to do, 1 not fixed and nothing changed, 2 stopped partway. Security tools: it runs appcmd.exe to change IIS settings on a CA host; that is expected.'
             RightsNeeded   = 'Local administrator on that host.'
-            WhereToRun     = 'On the Web Enrollment host named in the finding (often the CA host), in an elevated Windows PowerShell 5.1 window. HTTPS with a trusted certificate must already work there. Run this script only on the server that the health check named: it does not yet check that /CertSrv exists there.'
+            WhereToRun     = 'On the Web Enrollment host named in the finding (often the CA host), in an elevated Windows PowerShell 5.1 window. HTTPS with a trusted certificate must already work there. Run it on the server that the health check named.'
             Parameters     = @(
                 @{ Name = 'SiteName'; Required = $false; Default = '''Default Web Site'''; Description = 'The IIS web site that hosts /CertSrv.' },
                 @{ Name = 'BackupPath'; Required = $false; Default = '(Join-Path $env:ProgramData (''MSPKI-HealthCheck\Backups\RP-16-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for the copy of the IIS configuration and the record of the old settings (created when needed, with access for Administrators and SYSTEM only; default under %ProgramData%\MSPKI-HealthCheck\Backups).' },
@@ -177,11 +177,14 @@ challenge over HTTP; Extended Protection is off unless someone turned it on.
 Why the fix works: with "Require SSL" IIS answers HTTP with 403.4 before any sign-in, and Extended Protection (Required) on Windows
 Authentication binds the sign-in to the TLS channel, so a relayed sign-in is refused. Microsoft's guidance (KB5005413) is HTTPS with
 Extended Protection, or removing Web Enrollment if nobody uses it.
-Safety: only /CertSrv of the site named; nothing changes when both settings are right already; refused when the site has no https binding
-or HTTPS does not answer on this host (requiring SSL then would only make Web Enrollment unusable).
+Safety: only /CertSrv of the site named; nothing changes when both settings are right already; refused when the site has no /CertSrv folder
+(Web Enrollment is not on this server), when it has no https binding, or when HTTPS does not answer on this host (requiring SSL then would
+only make Web Enrollment unusable).
 Security tools: the script runs appcmd.exe to change IIS settings on a CA host; that is expected.
 Backup: %ProgramData%\MSPKI-HealthCheck\Backups\RP-16-<time> (or -BackupPath), with access for Administrators and SYSTEM only: a copy of
 the IIS configuration (applicationHost.config) and the two old values; nothing is written to IIS's own backup store.
+Exit code: 0 = fixed, or nothing to do; 1 = not fixed, nothing was changed; 2 = stopped partway (the backup folder the script printed holds
+the IIS configuration before the change, and the printed undo line sets both settings back).
 Undo: the script prints the exact command at the end ("Undo: ..."): it sets both settings back to the values they had before.
 #>
 [CmdletBinding()]
@@ -193,10 +196,18 @@ param(
     # Time limit in seconds for each local test request.
     [int]$TimeoutSeconds = 15
 )
-Write-Warning 'Run this script only on the server that the health check named: it does not yet check that /CertSrv exists there.'
 $ErrorActionPreference = 'Stop'
+# Every outcome prints one "Result:" line (then the undo line, once there is one) and ends the script with its exit code: 0 = fixed or
+# nothing to do, 1 = not fixed and nothing was changed, 2 = stopped partway. An unexpected error is reported the same way.
+$changed = $false
+$undo = ''
+function Exit-Result([int]$Code, [string]$Text) { Write-Output $Text; if ($undo) { Write-Output $undo }; exit $Code }
+trap {
+    if ($changed) { Write-Output ('Result: stopped partway - an unexpected error after the change began: {0} The state before the change is in {1}.' -f $_.Exception.Message, $BackupPath); if ($undo) { Write-Output $undo }; exit 2 }
+    Write-Output ('Result: not fixed - an unexpected error: {0} Nothing was changed.' -f $_.Exception.Message); exit 1
+}
 $ac = Join-Path $env:windir 'System32\inetsrv\appcmd.exe'
-if (-not (Test-Path $ac)) { throw 'Result: not fixed - IIS (appcmd.exe) is not on this computer: run the script on the Web Enrollment host. Nothing was changed.' }
+if (-not (Test-Path $ac)) { Exit-Result 1 'Result: not fixed - IIS (appcmd.exe) is not on this computer: run the script on the Web Enrollment host. Nothing was changed.' }
 $loc = '{0}/CertSrv' -f $SiteName
 $win = 'system.webServer/security/authentication/windowsAuthentication'
 $fqdn = [Net.Dns]::GetHostEntry($env:COMPUTERNAME).HostName
@@ -213,17 +224,20 @@ function Get-Epa {
     return $n.GetAttribute('tokenChecking')
 }
 function Get-Literal([string]$s) { "'" + $s.Replace("'", "''") + "'" }
-# 1. Precheck (read-only): the two settings of /CertSrv (not yet whether the application exists); the site has an https binding and HTTPS answers here; what is not right yet.
+# 1. Precheck (read-only): /CertSrv exists; its two settings; the site has an https binding and HTTPS answers here; what is not right yet.
+# The whole list of IIS folders is read: asked for one folder by its name, appcmd answers for the site's root when that folder does not exist.
+$folders = @(& $ac list vdir /text:vdir.name | ForEach-Object { ([string]$_).TrimEnd('/') })
+if ($folders -notcontains $loc) { Exit-Result 1 ('Result: not fixed - the web site {0} on this server has no /CertSrv folder: Web Enrollment is not installed here. Run the script on the server that the health check named. Nothing was changed.' -f $SiteName) }
 $ssl = Get-Ssl
-if ($null -eq $ssl) { throw ('Result: not fixed - {0} does not exist on this server. Nothing was changed.' -f $loc) }
+if ($null -eq $ssl) { Exit-Result 1 ('Result: not fixed - the settings of {0} could not be read. Nothing was changed.' -f $loc) }
 $epa = Get-Epa
 Write-Output ('Before: {0}: sslFlags {1}; Extended Protection {2}; http://{3}/certsrv/ answers {4}' -f $loc, $ssl, $epa, $fqdn, (Get-Answer ('http://{0}/certsrv/' -f $fqdn)).Code)
 $needSsl = ($ssl -notmatch '\bSsl\b')
 $needEpa = ($epa -ne 'Require')
-if (-not $needSsl -and -not $needEpa) { Write-Output 'Result: nothing to do - SSL is required and Extended Protection is Required on /CertSrv.'; return }
-if ([string](& $ac list site $SiteName /text:bindings) -notmatch 'https/') { throw ('Result: not fixed - the site {0} has no https binding: add HTTPS with a trusted certificate first. Nothing was changed.' -f $SiteName) }
+if (-not $needSsl -and -not $needEpa) { Exit-Result 0 'Result: nothing to do - SSL is required and Extended Protection is Required on /CertSrv.' }
+if ([string](& $ac list site $SiteName /text:bindings) -notmatch 'https/') { Exit-Result 1 ('Result: not fixed - the site {0} has no https binding: add HTTPS with a trusted certificate first. Nothing was changed.' -f $SiteName) }
 $https = Get-Answer ('https://{0}/certsrv/' -f $fqdn)
-if ($https.Code -lt 0) { throw 'Result: not fixed - HTTPS does not answer on this host with a trusted certificate: repair the HTTPS binding first (requiring SSL now would make Web Enrollment unusable). Nothing was changed.' }
+if ($https.Code -lt 0) { Exit-Result 1 'Result: not fixed - HTTPS does not answer on this host with a trusted certificate: repair the HTTPS binding first (requiring SSL now would make Web Enrollment unusable). Nothing was changed.' }
 # 2. Backup: a copy of the IIS configuration and the two old values, in the backup folder.
 # The backup folder: created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
 # already exists is used as it is. Nothing is changed before the backup below is written and checked.
@@ -235,24 +249,24 @@ if (-not (Test-Path -LiteralPath $BackupPath)) {
     }
     [void][System.IO.Directory]::CreateDirectory($BackupPath, $acl)
 }
-if (-not (Test-Path -LiteralPath $BackupPath -PathType Container)) { throw ('Result: not fixed - the backup folder {0} could not be created; nothing was changed.' -f $BackupPath) }
+if (-not (Test-Path -LiteralPath $BackupPath -PathType Container)) { Exit-Result 1 ('Result: not fixed - the backup folder {0} could not be created; nothing was changed.' -f $BackupPath) }
 Write-Output ('Backup folder: {0}' -f $BackupPath)
 Copy-Item -LiteralPath (Join-Path $env:windir 'System32\inetsrv\config\applicationHost.config') -Destination $BackupPath
 ('sslFlags={0}' -f $ssl), ('extendedProtection.tokenChecking={0}' -f $epa) | Out-File (Join-Path $BackupPath 'webenroll-before.txt')
-if (-not (Test-Path (Join-Path $BackupPath 'applicationHost.config')) -or -not (Test-Path (Join-Path $BackupPath 'webenroll-before.txt'))) { throw 'Result: not fixed - the backup could not be written; nothing was changed.' }
+if (-not (Test-Path (Join-Path $BackupPath 'applicationHost.config')) -or -not (Test-Path (Join-Path $BackupPath 'webenroll-before.txt'))) { Exit-Result 1 'Result: not fixed - the backup could not be written; nothing was changed.' }
 Write-Output ('Backup written to {0}' -f $BackupPath)
+$undo = ('Undo: & {0} set config {1} /section:access /sslFlags:"{2}" /commit:apphost; & {0} set config {1} -section:{3} /extendedProtection.tokenChecking:"{4}" /commit:apphost' -f (Get-Literal $ac), (Get-Literal $loc), $ssl, $win, $epa)
 # 3. Change: Require SSL and Extended Protection (Required) on /CertSrv only.
-if ($needSsl) { & $ac set config $loc /section:access /sslFlags:"Ssl, Ssl128" /commit:apphost | Out-Null }
-if ($needEpa) { & $ac set config $loc -section:$win /extendedProtection.tokenChecking:"Require" /commit:apphost | Out-Null }
+$changed = $true
+if ($needSsl) { & $ac set config $loc /section:access /sslFlags:"Ssl, Ssl128" /commit:apphost | Out-Null; if ($LASTEXITCODE -ne 0) { Exit-Result 2 ('Result: stopped partway - IIS did not accept "Require SSL" on {0}. Put the old values back with the undo line below; the IIS configuration as it was is in {1}.' -f $loc, $BackupPath) } }
+if ($needEpa) { & $ac set config $loc -section:$win /extendedProtection.tokenChecking:"Require" /commit:apphost | Out-Null; if ($LASTEXITCODE -ne 0) { Exit-Result 2 ('Result: stopped partway - IIS did not accept Extended Protection (Required) on {0}. Put the old values back with the undo line below; the IIS configuration as it was is in {1}.' -f $loc, $BackupPath) } }
 # 4. Verify: both settings read back; HTTP answers 403 without a sign-in challenge; HTTPS still answers.
 Start-Sleep -Seconds 5
 $h = Get-Answer ('http://{0}/certsrv/' -f $fqdn); $s = Get-Answer ('https://{0}/certsrv/' -f $fqdn)
 $ssl2 = Get-Ssl; $epa2 = Get-Epa
 Write-Output ('After: sslFlags {0}; Extended Protection {1}; HTTP /certsrv/ answers {2}, sign-in offered over HTTP: {3}; HTTPS /certsrv/ answers {4}' -f $ssl2, $epa2, $h.Code, $(if ($h.Auth) { $h.Auth } else { 'none' }), $s.Code)
-$undo = ('Undo: & {0} set config {1} /section:access /sslFlags:"{2}" /commit:apphost; & {0} set config {1} -section:{3} /extendedProtection.tokenChecking:"{4}" /commit:apphost' -f (Get-Literal $ac), (Get-Literal $loc), $ssl, $win, $epa)
-if ($ssl2 -notmatch '\bSsl\b' -or $epa2 -ne 'Require' -or $h.Auth -or $h.Code -ne 403 -or $s.Code -lt 0) { Write-Output $undo; throw ('Result: not fixed - HTTP answers {0}{1}, HTTPS {2}; settings {3} / {4}. Put the old values back with the Undo line above.' -f $h.Code, $(if ($h.Auth) { ' with a sign-in challenge' } else { '' }), $s.Code, $ssl2, $epa2) }
-Write-Output 'Result: fixed - Web Enrollment no longer accepts a Windows sign-in over plain HTTP, and over HTTPS the sign-in is bound to the TLS channel.'
-Write-Output $undo
+if ($ssl2 -notmatch '\bSsl\b' -or $epa2 -ne 'Require' -or $h.Auth -or $h.Code -ne 403 -or $s.Code -lt 0) { Exit-Result 2 ('Result: stopped partway - HTTP answers {0}{1}, HTTPS {2}; settings {3} / {4}. Put the old values back with the undo line below; the IIS configuration as it was is in {5}.' -f $h.Code, $(if ($h.Auth) { ' with a sign-in challenge' } else { '' }), $s.Code, $ssl2, $epa2, $BackupPath) }
+Exit-Result 0 'Result: fixed - Web Enrollment no longer accepts a Windows sign-in over plain HTTP, and over HTTPS the sign-in is bound to the TLS channel.'
 '@
         },
         @{

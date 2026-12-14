@@ -42,6 +42,8 @@ BeforeDiscovery {
         @{ Id = 'RP-45'; Restart = $false }
         @{ Id = 'RP-37'; Restart = $false }
         @{ Id = 'RP-20'; Restart = $false }   # NIGHT-4 item 1
+        @{ Id = 'RP-16'; Restart = $false }   # FIX-4 of 2026-12-14 (F3B-8, owner decision D104)
+        @{ Id = 'RP-34'; Restart = $false }   # the same session (F3B-9)
     )
 }
 
