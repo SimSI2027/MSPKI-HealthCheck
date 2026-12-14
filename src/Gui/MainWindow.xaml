@@ -2777,15 +2777,17 @@
                     it needs and the host. The line has the whole width of the list and wraps, so it is never cut, and the badge in
                     the Status column says the state only: the name of the CA keeps its room. -->
                <StackPanel Background="Transparent">
-                <Grid Height="52" Background="Transparent">
+                <Grid Background="Transparent">
+                  <Grid.Style><Style TargetType="Grid"><Setter Property="Height" Value="52"/><Style.Triggers><DataTrigger Binding="{Binding Tag, ElementName=RootBorder}" Value="Short"><Setter Property="Height" Value="36"/></DataTrigger></Style.Triggers></Style></Grid.Style>
                   <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" MinWidth="140"/><ColumnDefinition Width="Auto" MinWidth="96" SharedSizeGroup="PkiHierStatus"/><ColumnDefinition Width="Auto" MinWidth="96" SharedSizeGroup="PkiHierValid"/><ColumnDefinition Width="Auto" MinWidth="88" SharedSizeGroup="PkiHierCrl"/><ColumnDefinition Width="Auto" MinWidth="78" SharedSizeGroup="PkiHierTpl"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/>
                   </Grid.ColumnDefinitions>
                   <DockPanel Margin="{Binding Indent}">
-                    <Path DockPanel.Dock="Left" Data="M 0.5,0 V 26 H 14" Width="16" Height="52" Stroke="{DynamicResource B.BorderStrong}" StrokeThickness="1" SnapsToDevicePixels="True" Margin="2,0,4,0" Visibility="{Binding HasParent, Converter={StaticResource BoolToVis}}">
+                    <Path DockPanel.Dock="Left" Width="16" Stroke="{DynamicResource B.BorderStrong}" StrokeThickness="1" SnapsToDevicePixels="True" Margin="2,0,4,0" Visibility="{Binding HasParent, Converter={StaticResource BoolToVis}}">
                       <Path.Style>
                         <Style TargetType="Path">
-                          <Style.Triggers><DataTrigger Binding="{Binding NotConfirmed}" Value="True"><Setter Property="StrokeDashArray" Value="3,3"/><Setter Property="ToolTip" Value="Issuer not confirmed: matched by name, not by key identifier"/></DataTrigger></Style.Triggers>
+                          <Setter Property="Height" Value="52"/><Setter Property="Data" Value="M 0.5,0 V 26 H 14"/>
+                          <Style.Triggers><DataTrigger Binding="{Binding Tag, ElementName=RootBorder}" Value="Short"><Setter Property="Height" Value="36"/><Setter Property="Data" Value="M 0.5,0 V 18 H 14"/></DataTrigger><DataTrigger Binding="{Binding NotConfirmed}" Value="True"><Setter Property="StrokeDashArray" Value="3,3"/><Setter Property="ToolTip" Value="Issuer not confirmed: matched by name, not by key identifier"/></DataTrigger></Style.Triggers>
                         </Style>
                       </Path.Style>
                     </Path>
@@ -2829,10 +2831,14 @@
                     <TextBlock Text="{Binding KeyText}" Width="150" Margin="8,0,0,0" TextTrimming="CharacterEllipsis" ToolTip="{Binding KeyText}" Visibility="{Binding Visibility, ElementName=TxtPkiHierKeyHead}"/>
                   </StackPanel>
                 </Grid>
-                <DockPanel Margin="{Binding RightsMargin}" Visibility="{Binding HasRights, Converter={StaticResource BoolToVis}}">
+                <!-- REL-2D: the low row of a short window has no room to spare under the name, so there this line starts 7 px lower. -->
+                <Border Visibility="{Binding HasRights, Converter={StaticResource BoolToVis}}">
+                  <Border.Style><Style TargetType="Border"><Style.Triggers><DataTrigger Binding="{Binding Tag, ElementName=RootBorder}" Value="Short"><Setter Property="Margin" Value="0,7,0,-4"/></DataTrigger></Style.Triggers></Style></Border.Style>
+                <DockPanel Margin="{Binding RightsMargin}">
                   <TextBlock DockPanel.Dock="Left" Style="{StaticResource Glyph}" Text="&#xE72E;" FontSize="11" Foreground="{DynamicResource B.Muted}" Margin="0,2,6,0" VerticalAlignment="Top"/>
                   <TextBlock Text="{Binding RightsLine}" Style="{StaticResource Small}" TextWrapping="Wrap"/>
                 </DockPanel>
+                </Border>
                </StackPanel>
               </DataTemplate>
               <!-- A summary tile of the issued certificates: a button that filters the table. -->
@@ -2913,10 +2919,14 @@
                   <Grid>
                     <!-- ===== Hierarchy ===== -->
                     <DockPanel x:Name="PkiHierPanel" Grid.IsSharedSizeScope="True">
-                      <Border DockPanel.Dock="Top" Padding="16,12,16,10" BorderBrush="{DynamicResource B.Divider}" BorderThickness="0,0,0,1">
+                      <!-- REL-2D (C3C-12): in a short window the two lines above the list, its group lines and its rows are lower (the same parts, less
+                           air), so the minimum size shows four CAs. -->
+                      <Border DockPanel.Dock="Top" BorderBrush="{DynamicResource B.Divider}" BorderThickness="0,0,0,1">
+                        <Border.Style><Style TargetType="Border"><Setter Property="Padding" Value="16,12,16,10"/><Style.Triggers><DataTrigger Binding="{Binding Tag, ElementName=RootBorder}" Value="Short"><Setter Property="Padding" Value="16,6,16,6"/></DataTrigger></Style.Triggers></Style></Border.Style>
                         <TextBlock x:Name="TxtPkiHierSummary" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
                       </Border>
-                      <Border DockPanel.Dock="Top" Background="{DynamicResource B.GridHead}" BorderBrush="{DynamicResource B.Border}" BorderThickness="0,0,0,1" Height="36" Padding="16,0,16,0">
+                      <Border DockPanel.Dock="Top" Background="{DynamicResource B.GridHead}" BorderBrush="{DynamicResource B.Border}" BorderThickness="0,0,0,1" Padding="16,0,16,0">
+                        <Border.Style><Style TargetType="Border"><Setter Property="Height" Value="36"/><Style.Triggers><DataTrigger Binding="{Binding Tag, ElementName=RootBorder}" Value="Short"><Setter Property="Height" Value="28"/></DataTrigger></Style.Triggers></Style></Border.Style>
                         <Grid TextElement.FontWeight="SemiBold" TextElement.FontSize="12">
                           <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" MinWidth="140"/><ColumnDefinition Width="Auto" MinWidth="96" SharedSizeGroup="PkiHierStatus"/><ColumnDefinition Width="Auto" MinWidth="96" SharedSizeGroup="PkiHierValid"/><ColumnDefinition Width="Auto" MinWidth="88" SharedSizeGroup="PkiHierCrl"/><ColumnDefinition Width="Auto" MinWidth="78" SharedSizeGroup="PkiHierTpl"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/>
@@ -2965,6 +2975,7 @@
                         </StackPanel>
                       </Border>
                       <ListBox x:Name="PkiHierList" ItemTemplate="{StaticResource PkiHierRow}" HorizontalContentAlignment="Stretch" ScrollViewer.HorizontalScrollBarVisibility="Disabled" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.IsVirtualizingWhenGrouping="True" AutomationProperties.Name="CA hierarchy">
+                        <ListBox.Style><Style TargetType="ListBox" BasedOn="{StaticResource {x:Type ListBox}}"><Style.Triggers><DataTrigger Binding="{Binding Tag, ElementName=RootBorder}" Value="Short"><Setter Property="Padding" Value="0,1"/></DataTrigger></Style.Triggers></Style></ListBox.Style>
                         <ListBox.ItemContainerStyle>
                           <Style TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">
                             <Setter Property="AutomationProperties.Name" Value="{Binding Say}"/>
@@ -2974,7 +2985,8 @@
                           <GroupStyle>
                             <GroupStyle.HeaderTemplate>
                               <DataTemplate>
-                                <Border Padding="16,14,16,4">
+                                <Border>
+                                  <Border.Style><Style TargetType="Border"><Setter Property="Padding" Value="16,14,16,4"/><Style.Triggers><DataTrigger Binding="{Binding Tag, ElementName=RootBorder}" Value="Short"><Setter Property="Padding" Value="16,6,16,2"/></DataTrigger></Style.Triggers></Style></Border.Style>
                                   <TextBlock Text="{Binding Name}" Style="{StaticResource Label}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}"/>
                                 </Border>
                               </DataTemplate>
