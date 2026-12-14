@@ -42,6 +42,8 @@ BeforeDiscovery {
         @{ Id = 'RP-45'; Restart = $false }
         @{ Id = 'RP-37'; Restart = $false }
         @{ Id = 'RP-20'; Restart = $false }   # NIGHT-4 item 1
+        @{ Id = 'RP-16'; Restart = $false }   # FIX-4 of 2026-12-14 (F3B-8, owner decision D104)
+        @{ Id = 'RP-34'; Restart = $false }   # the same session (F3B-9)
     )
 }
 
@@ -185,5 +187,26 @@ Describe 'NIGHT-3 Part 2 (F15-2, owner decision D60): RP-37''s undo gives back e
         $script:R37 | Should -Match 'ConvertTo-FilterValue \$CAName'
         $script:R37 | Should -Match 'ConvertTo-FilterValue \$cn'
         $script:R37 | Should -Not -Match "'CN=\{0\},CN=Enrollment Services,\{1\}' -f \`$CAName"
+    }
+}
+
+Describe 'FIX-4 of 2026-12-14 (item 1.6): how many entries follow the exit-code convention, and what the user guide says about it' {
+    It 'is every entry but RP-33 (withdrawn): no throw, every code 0, 1 or 2, an "Exit code:" header and one trap that gives the code' {
+        $other = @(foreach ($id in @($script:Entries.Keys | Sort-Object)) {
+                $s = [string]$script:Entries[$id].Script
+                $a = [System.Management.Automation.Language.Parser]::ParseInput($s, [ref]$null, [ref]$null)
+                $throws = @($a.FindAll({ param($n) $n -is [System.Management.Automation.Language.ThrowStatementAst] }, $true)).Count
+                $traps = @($a.FindAll({ param($n) $n -is [System.Management.Automation.Language.TrapStatementAst] }, $true)).Count
+                $exits = @($a.FindAll({ param($n) $n -is [System.Management.Automation.Language.ExitStatementAst] }, $true) | ForEach-Object { $_.Extent.Text } | Sort-Object -Unique)
+                $wrong = @($exits | Where-Object { $_ -notin @('exit 0', 'exit 1', 'exit 2', 'exit $Code') })
+                if ($throws -gt 0 -or $traps -ne 1 -or $exits.Count -eq 0 -or $wrong.Count -gt 0 -or $s -notmatch '(?m)^#?\s*Exit code') { $id }
+            })
+        $script:Entries.Count | Should -Be 44
+        ($other -join ' ') | Should -Be 'RP-33'
+        [string]$script:Entries['RP-33'].State | Should -Be 'Withdrawn'
+    }
+    It 'is what the user guide says' {
+        $g = [System.IO.File]::ReadAllText((Join-Path (Split-Path -Parent $PSScriptRoot) 'docs\USER-GUIDE.md')) -replace '\s+', ' '
+        $g | Should -Match '43 of the 44 entries use these codes\. The other one is \*\*RP-33\*\*'
     }
 }

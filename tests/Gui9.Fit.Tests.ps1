@@ -255,7 +255,7 @@ Describe 'GUI-9 item 7: the texts FIX-3B lengthened fit at the minimum size, 125
     }
     It 'RP-16''s "Where to run it" is on its sheet, wraps and is whole (<_>)' -ForEach @('min Light', 's125 Light', 's150 Light', 'w150 Light', 'min Dark', 's125 Dark', 's150 Dark', 'w150 Dark', 'min HighContrast', 's125 HighContrast', 's150 HighContrast', 'w150 HighContrast') {
         $at = & $script:AtOf $_
-        $at.Where16 | Should -Match 'CertSrv'
+        $at.Where16 | Should -Match 'Run it on the server that the health check named\.$'
         $at.Where16Fit | Should -Be ''
     }
     It 'the line of a services card for five CAs is whole, or ends in an ellipsis after three lines with all of it in the tooltip and the accessible name (<_>)' -ForEach @('min Light', 's125 Light', 's150 Light', 'w150 Light', 'min Dark', 's125 Dark', 's150 Dark', 'w150 Dark', 'min HighContrast', 's125 HighContrast', 's150 HighContrast', 'w150 HighContrast') {

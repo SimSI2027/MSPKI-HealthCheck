@@ -754,7 +754,7 @@ function ConvertTo-MspkiGuiTimelineItem {
     param([string]$Kind, $Source, $Range, [datetime]$Now, [bool]$First = $false, [string]$GroupName = '', [string]$Summary = '', [string]$GroupTone = '')
     $tone = $(if ($GroupTone) { $GroupTone } else { [string]$Source.Tone }); if (-not $tone) { $tone = 'Neutral' }
     $word = $script:MspkiGuiToneTitle[$tone]
-    $item = [ordered]@{ Kind = $Kind; Id = ''; Tone = $tone; Glyph = $script:MspkiGuiToneGlyph[$tone]; GlyphSize = 14; ToneWord = $word; Title = ''; TitleWeight = 'Normal'; TitleSize = 14; TitleWrap = 'NoWrap'; Sub = ''; HasSub = $false
+    $item = [ordered]@{ Kind = $Kind; Id = ''; Tone = $tone; Glyph = $script:MspkiGuiToneGlyph[$tone]; ToneWord = $word; Title = ''; TitleWeight = 'Normal'; TitleSize = 14; TitleWrap = 'NoWrap'; Sub = ''; HasSub = $false
         Due = $null; HasDue = $false; Pill = [pscustomobject]@{ Text = ''; Tone = 'Neutral'; Glyph = '' }; Tip = ''; AutomationName = ''; RowHeight = 48.0; LabelWidth = $script:MspkiGuiTlLabelText
         LabelMargin = '20,6,12,6'; HasBar = $false; BarHeight = 14.0; WBefore = (New-MspkiGuiStarLength 1); WMain = (New-MspkiGuiStarLength 0); WTail = (New-MspkiGuiStarLength 0); WAfter = (New-MspkiGuiStarLength 0)
         HasTail = $false; MainCorner = '3'; ClipStart = $false; ClipEnd = $false; EndColumn = 1; Outside = ''; HasOutside = $false; OutsideAlign = 'Left'; NowL = (New-MspkiGuiStarLength 1); NowR = (New-MspkiGuiStarLength 1)
@@ -764,7 +764,7 @@ function ConvertTo-MspkiGuiTimelineItem {
         'Group' {
             $item.Id = [string]$Source.CaId; $item.Group = [string]$Source.Key
             if (-not $item.Id) { $first = @(@($Source.Certs) + @($Source.Crls) | Where-Object { $_.Id }) | Select-Object -First 1; if ($null -ne $first) { $item.Id = [string]$first.Id } }
-            $item.Tone = 'Neutral'; $item.Glyph = [string][char]0xEB95; $item.GlyphSize = 16
+            $item.Tone = 'Neutral'; $item.Glyph = [string][char]0xEB95
             # D-32: the heading uses the short name (the shared first word left out, as on the map) so it fits beside the pill; the full name is in the tooltip.
             $short = $(if ($null -ne $Source.PSObject.Properties['Short'] -and $Source.Short) { ([string]$Source.Short).Trim() } else { [string]$Source.Name })
             $item.Title = $short; $item.TitleWeight = 'SemiBold'; $item.TitleSize = 15; $item.TitleWrap = 'Wrap'
@@ -794,7 +794,7 @@ function ConvertTo-MspkiGuiTimelineItem {
         }
         'Copy' {
             $item.Entity = ''; $item.Id = [string]$Source.ParentId; $item.Group = [string]$Source.Group
-            $item.Glyph = $script:MspkiGuiToneGlyph[$tone]; $item.GlyphSize = 11
+            $item.Glyph = $script:MspkiGuiToneGlyph[$tone]
             $item.Title = [string]$Source.Title; $item.TitleSize = 13
             $item.Due = [pscustomobject]@{ Text = [string]$Source.Text; Tone = $tone; Glyph = '' }; $item.HasDue = $true
             $item.RowHeight = 42.0; $item.LabelMargin = '36,4,12,4'; $item.BarHeight = 8.0
@@ -806,7 +806,7 @@ function ConvertTo-MspkiGuiTimelineItem {
         'Note' {
             $item.Id = [string]$Source.Id; $item.Group = [string]$Source.Group
             $item.Title = [string]$Source.Title; $item.TitleSize = 13
-            $item.Glyph = $script:MspkiGuiToneGlyph[$tone]; $item.GlyphSize = 12
+            $item.Glyph = $script:MspkiGuiToneGlyph[$tone]
             $item.RowHeight = 44.0
             $item.Tip = [string]$Source.Tip; $item.AutomationName = [string]$Source.Title
             $item.Outside = [string]$Source.Lane; $item.HasOutside = [bool]$item.Outside

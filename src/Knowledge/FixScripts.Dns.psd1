@@ -40,7 +40,7 @@
             Proof          = @{ Session = 'FIX-4'; Injected = '2026-12-01'; Detected = '2026-12-01'; Fixed = '2026-12-01'; Verified = '2026-12-01'; Undone = '2026-12-01'; UndoHow = 'the zone removed again (the same action as the inject), then the script again'; History = 'FIX-8 (owner decisions D32 and D33): the script text changed (the backup goes to %ProgramData%\MSPKI-HealthCheck\Backups under a folder for Administrators and SYSTEM only, parameter -BackupPath); offerable again only after a passed live cycle of this build in FIX-8. NIGHT-3 (owner decision F11-2): the script now follows the exit-code convention; that alone does not change the state.' }
             Script         = @'
 <#
-Fix: the DNS server has no reverse lookup zone for the PKI servers' subnet, so no PTR record exists (playbook RP-02).
+Fix: the DNS server has no reverse lookup zone for the PKI servers' subnet, so no PTR record exists (fix script RP-02).
 Run ON THE DNS SERVER (a domain controller) in an elevated Windows PowerShell 5.1 window, as a DNS administrator. Additive only.
 Example: .\Fix-ReverseZone.ps1 -Subnet24 192.0.2 -Hosts @{ 10 = 'dc01.corp.example.test'; 20 = 'sub-ca01.corp.example.test' }
 
@@ -151,10 +151,10 @@ Exit-Result 0 ('Result: fixed - the reverse zone {0} exists and every host has i
             RiskLevel      = 'Low: it adds one CNAME for a name that has no record and does not resolve; it refuses when no zone on that server holds the name or the target does not resolve.'
             RestartImpact  = 'None: no service restarts.'
             ProvenOn       = '2026-12-08'
-            Proof          = @{ Session = 'FIX-12'; Injected = '2026-12-08'; Detected = '2026-12-08'; Fixed = '2026-12-08'; Verified = '2026-12-08'; Undone = '2026-12-08'; UndoHow = 'the printed undo line run (the alias removed again, the same action as the inject), then the script again with the full name and -ZoneName (no doubled zone); a second run said nothing to do; backup folder under %ProgramData% for Administrators and SYSTEM only'; Commit = 'b9ba17533503b247c56057d4bc7a0ffc3878f870'; ProvenHash = '5b565b6d97ee2d1b59c00ceed01d890173211b4beff36bf1366c7a129147cb19'; TextHash = '14c16866ffdab031b42dde0ce78d5928bb86ef4fc04536e56bbee4e7c86e3d22' }
+            Proof          = @{ Session = 'FIX-12'; Injected = '2026-12-08'; Detected = '2026-12-08'; Fixed = '2026-12-08'; Verified = '2026-12-08'; Undone = '2026-12-08'; UndoHow = 'the printed undo line run (the alias removed again, the same action as the inject), then the script again with the full name and -ZoneName (no doubled zone); a second run said nothing to do; backup folder under %ProgramData% for Administrators and SYSTEM only'; Commit = 'b9ba17533503b247c56057d4bc7a0ffc3878f870'; ProvenHash = '5b565b6d97ee2d1b59c00ceed01d890173211b4beff36bf1366c7a129147cb19'; TextHash = '04e7f666fbb22938fa88968810344d96a8b0dbd1741992ffbeeb51eb11abc417' }
             Script         = @'
 <#
-Fix: a DNS name in a certificate (SAN) or a published address has no DNS record (playbook RP-03).
+Fix: a DNS name in a certificate (SAN) or a published address has no DNS record (fix script RP-03).
 Run ON THE DNS SERVER (a domain controller) in an elevated Windows PowerShell 5.1 window, as a DNS administrator. Additive only.
 Example: .\Fix-MissingAlias.ps1 -Alias pki.corp.example.test -TargetHost web01.corp.example.test
      or: .\Fix-MissingAlias.ps1 -Alias pki -ZoneName corp.example.test -TargetHost web01.corp.example.test
@@ -278,7 +278,7 @@ Exit-Result 0 ('Result: fixed - {0} is an alias of {1} and resolves on this DNS 
 <#
 Fix: a PKI name (a CDP/AIA alias, a CA host) does not resolve, or resolves differently, on THIS computer, while the domain's DNS server
 answers it correctly: this computer asks the wrong DNS server for it (a Name Resolution Policy Table rule that sends the name or its
-domain to another server, a DNS server on a network adapter that forwards elsewhere, or a hosts file entry) (playbook RP-44).
+domain to another server, a DNS server on a network adapter that forwards elsewhere, or a hosts file entry) (fix script RP-44).
 Run on the computer where the name fails, in an elevated Windows PowerShell 5.1 window.
 Example: .\Fix-DnsClientView.ps1 -Name pki.corp.example.test
 
