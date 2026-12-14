@@ -144,3 +144,80 @@ four numbers hide a fault.
 - New Pass: none of the seven CAs signs with SHA-1 or MD5, each with the CRL it was read from.
 - Not proven in the lab, because the lab has neither: a CA that really signs with SHA-1, and a full run with issued certificates (the dev VM
   has no CA database reader by owner decision).
+
+## 5. `feature/migration-planner` (`a91794b`)
+
+**Verdict: Not ready. Not merged.** The engine is careful: evidence states, rights, verdicts and the read-only promise hold. Two findings block a
+merge: the runbook tells the reader to do what Microsoft says never to do (C4-05), and the offline-root import refuses every genuine file
+(C4-08). Seven smaller ones stand before a merge (C4-06, C4-07, C4-09 to C4-13). None of them needs a new design.
+
+| Asked | Judgement |
+|---|---|
+| "Blocked" only for MR-06 and MR-16; MR-01 a prerequisite | Right, in the data and in the rules. In ten plans built from this session's lab runs nothing is "Blocked", and MR-01 is a prerequisite with a dated remedy |
+| Complexity drivers | Right: each one is named and weighted, and one that could not be judged is listed as not known instead of counted as zero |
+| Seven-phase runbook, the right per step | Every step of every plan built here names its right, a least-privilege alternative and a source. The content has faults: C4-05, C4-06, C4-07, C4-12 |
+| Never changes score or exit code | Right. The plan is not a finding; the lab proof below shows it |
+| No script it shows is ever run | Right. The runbook is read as data, and no code path runs, loads or calls a command text |
+| Before and after comparison | Right on a good file. A bad "before" file destroys the plan: C4-10 |
+| Exports | JSON, Markdown and HTML agree on verdict, rules and steps; every value in the HTML is escaped. The HTML says less than the Markdown: C4-14 |
+| Import: no types created, no code run | Right. The file is read as plain data; a file with type hints is refused and nothing is created. Files nested 1,000 and 200,000 deep are refused in milliseconds |
+| Import: foreign, edited, truncated, oversized files | Foreign and broken files are refused, but so is every genuine one (C4-08). The reason is not always plain, and there is no size limit (C4-09) |
+| Import: stale after 30 days, read-only, labelled | Label and read-only right: nothing from the file reaches a finding, a script or a command. 31 days is stale. A date in the future counts as fresh: C4-11 |
+| D84: the settings of a standalone root | Right by reading: registry opened for reading only, only for a standalone root, only as local Administrator, otherwise "Could not check" with that right and that host. Proven with a made-up registry only, because the roots stay off |
+| Narrowed plain-words rule | **It still catches internal labels everywhere else.** 25 labels were planted in five file names: a runbook step number passes only in the planner's own files and only when the runbook defines it. Two gaps, both older than this branch: "design section 11" and a paper's name without its file ending |
+
+### 5a. The two that block a merge
+
+**C4-05, removing the old CA role after the move.** Step D-02 runs `Uninstall-AdcsCertificationAuthority` on the source after validation. The
+Microsoft page that the runbook itself cites says the opposite: "Don't remove the CA role service from the source server after completing the
+migration to the destination server", because that removes configuration data the new CA needs. Either the role is removed **before** the
+installation on the target, or the source stays off for good and is wiped. Step X-05 and section 18 of the design repeat the plan, and
+`tests/Day3.RunbookRights.Tests.ps1` holds it in place. D-02 and D-20 also start the old server again after X-16 or X-17 gave its name or
+address to the new one, without a word about keeping it off the network.
+
+**C4-08, a genuine file is refused.** The import accepts a file when its list of the computer's certificates shows the root's own certificate.
+On a root there is no directory, and then that list holds only certificates with a template extension (`src/Analyzers/LocalEvidence.ps1:415`). The
+certificates of both offline roots of the lab have none. With the branch's own functions and those real public certificates the list came
+out empty, and the import answered "it was not made on that root and was not used". As a control, the legacy root's certificate, which has the
+extension, did get its line. The branch's tests pass because their list is typed by hand. It fails on the safe side, but it never works.
+
+### 5b. The others before a merge
+
+- **C4-06.** No step writes down the CA's template list and sets it again on the new server. Microsoft asks for both on an enterprise CA, because
+  the list is in no backup. P-03 shows the list only when a template is published by this CA alone, and then only to agree the pause.
+- **C4-07.** Rollback R-02 starts the old CA again but says nothing about the CA's enrolment entry in the directory, which the installation on
+  the target has pointed at the new server. Clients would keep asking a server that is switched off. (From Microsoft's text; not tried live.)
+- **C4-09.** For a damaged file the "reason" holds the file itself. A real results file cut in half gave a reason of 1.9 million
+  characters, which went into both the Markdown and the HTML plan. Other reasons show raw .NET wording. A file of 620 MB was read whole before it was
+  refused: 61 seconds and 3.5 GB of memory.
+- **C4-10.** A "before" file that is missing or empty throws away the finished plan: no plan file is written, only an error. A JSON file that is
+  no results file is compared without a word.
+- **C4-11.** A root whose clock was wrong: a file dated ten years ahead is accepted as "-3653 days old" and not stale.
+- **C4-12.** Texts name steps that are not in the plan. S-04 and C-01 send the reader of an enterprise CA's plan to X-07, which only an offline
+  root's plan has (it should be X-06). An offline root's plan names D-02 and P-02; a web, CES or NDES server's plan names R-02, R-03 or X-16.
+- **C4-13.** Three runbook texts say "design section 10" or "design section 11", a paper no user has. The branch's PROGRESS still holds the
+  placeholder "Full suite on the merge: S".
+
+### 5c. Tests without the real data shape
+
+`tests/Mig3.OfflineRootEvidence.Tests.ps1` (`RootFile`: the certificate list is typed by hand; it hides C4-08). `tests/MigrationFixture.ps1`, used by
+all `Night2.Migration`, `Day3.*` and `Night3.*` planner tests: a whole hand-made run. `tests/Night5.LocalRoot.Tests.ps1`: a made-up registry. The field
+names and types were compared with a real run and match; only `RootFile` hides a fault.
+
+### 5d. Lab proof and area tests
+
+Read-only, one run per account on the branch HEAD, default settings, both offline roots off:
+
+| Account | `main` | Branch | Difference |
+|---|---|---|---|
+| Standard account | exit 3, 274 findings | exit 3, 274 findings | None: same count in every status, confidence and category |
+| Administrator | exit 3, 281 findings | exit 3, 281 findings | None |
+
+- From these two runs a plan was built for each of the ten servers and roots the planner offers. Administrator: seven "Ready" or "Ready with
+  prerequisites", three "Not enough evidence" (both offline roots and the second forest's CA, whose host refuses this account). Standard account:
+  every CA is "Not enough evidence", never a pass.
+- Not repeated here, because it takes a run with `-MigrationPlan` beyond the one run per account: the extra reads for other roles. They were judged by
+  reading.
+- Area tests of the branch (19 files), from an exported copy: 1144 run, 1140 passed, 2 skipped, 2 failed, 2 min 3 s, leftover check clean. The two
+  failures were this check's own doing: `tests/Hygiene.Tests.ps1` skips every folder named `out`, where the copy lay. From a copy elsewhere the
+  same file gave 672 passed, 0 failed, 2 skipped (they need the git history).
