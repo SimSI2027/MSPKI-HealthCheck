@@ -406,12 +406,24 @@ function Invoke-MspkiLocalEvidenceAnalysis {
             return [bool]$trustedName[$subject]
         }
         $nEnt = 0; $atRisk = 0; $ldapOnly = 0; $nVerified = 0
+        $ownCa = New-Object System.Collections.ArrayList
         foreach ($sp in @('Cert:\CurrentUser\My', 'Cert:\LocalMachine\My')) {
             $st = $stores[$sp]
             if ($null -ne $st.Error) { continue }
             foreach ($c in @($st.Certificates | Where-Object { $null -ne $_ })) {
                 $i = ConvertTo-MspkiLocalCertificateInfo -Certificate $c -Store $sp -Now $Now
-                if (-not $i.TemplateOid -and -not $i.TemplateName) { continue }
+                if (-not $i.TemplateOid -and -not $i.TemplateName) {
+                    # FIX-4 of 2026-12-14 (C4-08): a standalone root's own certificate carries no template extension. In the machine store, where a CA
+                    # keeps its own certificate, a self-signed CA certificate is listed as a fact, so a results file made on an offline root shows
+                    # which root it was made on (the Migration Planner's evidence import reads that list). Never a problem finding.
+                    if ($sp -eq 'Cert:\LocalMachine\My' -and $i.IsCA -and $i.Subject -and $i.Subject -eq $i.Issuer) {
+                        $oid = Add-MspkiEntity -Type 'LocalCertificate' -Key $i.Thumbprint -Name $i.Subject -Properties @{ Subject = $i.Subject; Issuer = $i.Issuer; NotBefore = $i.NotBefore; NotAfter = $i.NotAfter; Expired = $i.Expired
+                            Eku = @($i.Eku); DnsNames = @($i.DnsNames); Stores = @($sp); Origin = 'the self-signed certificate of a certification authority, in the machine store: where a CA keeps its own certificate' }
+                        Add-MspkiObservation -EntityId $oid -Kind 'Seen' -Source 'LocalStore' -Location $sp -Confidence 'Confirmed' -Detail ('valid until {0}{1}' -f $i.NotAfter, $(if ($i.Expired) { ' (expired)' } else { '' }))
+                        [void]$ownCa.Add(('Certificate of a certification authority on this computer: {0} [{1}], valid until {2}' -f $i.Subject, $i.Thumbprint, $i.NotAfter))
+                    }
+                    continue
+                }
                 $nEnt++
                 $evs = @(); if ($lcByThumb.ContainsKey($i.Thumbprint)) { $evs = @($lcByThumb[$i.Thumbprint]) }
                 # A version 2+ template is named in the certificate by OID only; the Lifecycle event of its enrollment also has the name.
@@ -508,7 +520,7 @@ function Invoke-MspkiLocalEvidenceAnalysis {
             ('Enterprise Root store: {0} root certificate(s), and Enterprise NTAuth store: {1} certificate(s), copied from AD by Windows at an earlier connection to the domain' -f $nRoot, $nNt),
             ('Template cache: {0}' -f $(if ($hkTs) { 'last downloaded from AD at ' + $hkTs } else { 'not present' })),
             ('Autoenrollment: {0} by policy; {1} error or warning event(s) in the Application log{2}' -f $(if ($aeOn) { 'enabled' } else { 'not enabled' }), $aeFail.Count, $(if ($aeFail.Count) { ', last: ' + [string](@($aeFail | Sort-Object Time -Descending)[0].Message) } else { '' })),
-            ('Certificate lifecycle events: {0}' -f @($lc.Events).Count))
+            ('Certificate lifecycle events: {0}' -f @($lc.Events).Count)) + @($ownCa)
         [void]$out.Add((& $mk @{ Target = 'This computer, without Active Directory'; Status = 'Information'; StatusCode = 'OK'; Confidence = 'Confirmed'
             Sources = @('Local:CertStore', 'Local:EventLog', 'Local:Registry:CertificateTemplateCache')
             Message = ('Only this computer was checked: {4}. Locally: {0} certificate(s) with an Enterprise template ({1} need attention), {2} root(s) copied from AD earlier, template cache {3}. {5} to check the CAs, templates and publication.' -f $nEnt, $atRisk, $nRoot, $(if ($hkTs) { 'from ' + $hkTs } else { 'not present' }), $whyNot, $seeMore)

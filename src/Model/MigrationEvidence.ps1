@@ -55,25 +55,29 @@ function Import-MspkiOfflineRootEvidence {
         foreach ($n in @(Get-MspkiMigrationProp $hh 'Nodes')) {
             if ([string](Get-MspkiMigrationProp $n 'Kind') -ne 'OfflineRoot') { continue }
             $nm = [string](Get-MspkiMigrationProp $n 'Name'); if (-not $nm) { continue }
-            $tps = @{}
+            $tps = @{}; $names = @{}
             if ((Get-MspkiMigrationProp $n 'Thumbprint')) { $tps[([string]$n.Thumbprint).ToUpperInvariant()] = $true }
             foreach ($e in @(Get-MspkiMigrationProp $graph 'Entities' | Where-Object { $_ -and [string]$_.Type -eq 'CACertificate' -and [string](Get-MspkiMigrationProp $_.Properties 'CAName') -ieq $nm })) {
                 if ((Get-MspkiMigrationProp $e.Properties 'Lookalike')) { continue }
-                $tps[([string]$e.Id -replace '^cacert:', '').ToUpperInvariant()] = $true
+                $etp = ([string]$e.Id -replace '^cacert:', '').ToUpperInvariant()
+                $tps[$etp] = $true; $names[$etp] = [string](Get-MspkiMigrationProp $e.Properties 'Subject')
             }
-            [void]$roots.Add([pscustomobject]@{ Name = $nm; Thumbprints = $tps })
+            [void]$roots.Add([pscustomobject]@{ Name = $nm; Thumbprints = $tps; Subjects = $names })
         }
     }
     $rootNames = (@($roots | ForEach-Object { $_.Name }) -join ', ')
     if ($roots.Count -eq 0) { $out.State = 'Foreign'; $out.Reason = ('This run found no offline root, so the results file from {0} cannot be evidence for one: it was not used.' -f $computer); return $out }
     $lc = Get-MspkiMigrationProp (Get-MspkiMigrationProp $doc 'Inventory') 'LocalCertificates'
     if ($null -eq $lc) { $out.State = 'Foreign'; $out.Reason = ('The results file from {0} holds no list of its computer''s certificates, so it cannot show that it was made on the offline root {1}: it was not used.' -f $computer, $rootNames); return $out }
-    $inRootStoreOnly = $false
+    $inRootStoreOnly = $false; $otherName = ''
     foreach ($row in @(Get-MspkiMigrationProp $lc 'Rows' | Where-Object { $null -ne $_ })) {
         $tp = ([string](Get-MspkiMigrationProp $row 'Thumbprint')).ToUpperInvariant()
         $stores = (@(Get-MspkiMigrationProp $row 'Stores') | ForEach-Object { [string]$_ }) -join ', '
         foreach ($r in $roots) {
             if (-not $tp -or -not $r.Thumbprints.ContainsKey($tp)) { continue }
+            # C4-08: the line must name the root's certificate too; a thumbprint written over another certificate's line is an edited file.
+            $want = [string]$r.Subjects[$tp]; $has = [string](Get-MspkiMigrationProp $row 'Subject')
+            if ($want -and (ConvertTo-MspkiLocalCommonName $want) -ine (ConvertTo-MspkiLocalCommonName $has)) { $otherName = $has; continue }
             if ($stores -match '(?i)LocalMachine\\My\b') {
                 $out.State = 'Accepted'; $out.Root = $r.Name; $out.Thumbprint = $tp
                 $out.Reason = ('The machine store of {0} holds the certificate {1} of the offline root {2}, where a CA keeps its own certificate.' -f $computer, $tp, $r.Name)
@@ -83,7 +87,8 @@ function Import-MspkiOfflineRootEvidence {
         }
     }
     $out.State = 'Foreign'
-    $out.Reason = $(if ($inRootStoreOnly) { ('The results file from {0} shows the certificate of {1} only in a trusted root store, which every computer has; it does not show the root''s own machine store, so it was not used.' -f $computer, $rootNames) }
+    $out.Reason = $(if ($otherName) { ('The results file from {0} shows the thumbprint of {1} on a line that names another certificate ({2}), so the file has been changed: it was not used.' -f $computer, $rootNames, $otherName) }
+        elseif ($inRootStoreOnly) { ('The results file from {0} shows the certificate of {1} only in a trusted root store, which every computer has; it does not show the root''s own machine store, so it was not used.' -f $computer, $rootNames) }
         else { ('The results file from {0} does not show any certificate of the offline root {1} in its machine store: it was not made on that root and was not used.' -f $computer, $rootNames) })
     return $out
 }
