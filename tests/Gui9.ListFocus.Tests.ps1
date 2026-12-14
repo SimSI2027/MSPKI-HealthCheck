@@ -3,6 +3,8 @@
 # keyboard on it and with the keyboard elsewhere, everything else the same. What differs is what shows the keyboard, whatever draws it; its
 # colour is measured against what was there before and against the pixel next to it. A key stroke is put through WPF's own message path
 # first, so that WPF takes the keyboard for the last device used and draws its focus rings as it does for a person. Runs off-screen.
+# It stands with the GUI-9 tests, after the matrix timings of Gui1.PkiWindow: it opens a drop-down, and from then on every window of the
+# process is slower (ROADMAP F4B-1).
 $ErrorActionPreference = 'Stop'
 
 BeforeAll {
@@ -197,7 +199,7 @@ BeforeAll {
         [pscustomobject]@{ Rows = $rows.ToArray(); Missing = $missing.ToArray(); Marks = $marks.ToArray() }
     }.ToString()
     $script:R = Invoke-Gui9Sta -Arguments @($script:GuiFolder, $script:ModulePath, $runFile, $outRoot) -Script ($script:Gui9Open + "`n" + $body) | Select-Object -Last 1
-    Save-Gui9Dump -Name 'Fix4b.ListFocus' -Value $script:R
+    Save-Gui9Dump -Name 'Gui9.ListFocus' -Value $script:R
     $script:Say = { param($rows) (@($rows | ForEach-Object { '{0}, {1} ({2}): {3}:1 {4}' -f $_.Theme, $_.Place, $(if ($_.Selected) { 'selected' } else { 'not selected' }), $_.Ratio, $_.Colors }) -join "`n") }
     $script:Lists = @('NavList', 'TlList', 'ObjList', 'HistList', 'LogList', 'LearnList', 'PkiHierList', 'PkiWatchList', 'PkiLocalList', 'PaletteList', 'a drop-down', 'FindingsGrid', 'PkiGrid', 'PkiIssuedGrid', 'PkiAddrGrid', 'QrGrid')
 }

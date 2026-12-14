@@ -794,7 +794,7 @@ F3B-9, F3B-10, F3C-1, R2D-1) and the plan for C3C-09: sections 6 and 7.
 
 | # | Class | Item | State |
 |---|---|---|---|
-| C4-01 | Later, window | Lists that do not show where the keyboard is (History: nothing at all) | **Done in FIX-4 of 2026-12-14:** every list, table, tree and drop-down draws a ring round the row or cell the keyboard is on; 198 rows measured on frames, 4.8 to 1 or better (`tests/Fix4b.ListFocus.Tests.ps1`) |
+| C4-01 | Later, window | Lists that do not show where the keyboard is (History: nothing at all) | **Done in FIX-4 of 2026-12-14:** every list, table, tree and drop-down draws a ring round the row or cell the keyboard is on; 198 rows measured on frames, 4.8 to 1 or better (`tests/Gui9.ListFocus.Tests.ps1`) |
 | C4-02 | Before a merge, `feature/quantum-readiness-2` | Stage 4 "not met" after a cut-short or cancelled read of issued certificates | Open |
 | C4-03 | Before a merge, `feature/quantum-readiness-2` (curve table also on `main`) | A CA certificate on a curve under 256 bits passes the weak-today check | Open |
 | C4-04 | Before a merge, `feature/quantum-readiness-2` | Texts and user documents behind the code | Open |
@@ -805,3 +805,4 @@ F3B-9, F3B-10, F3C-1, R2D-1) and the plan for C3C-09: sections 6 and 7.
 | C4-13 | Before a merge, `feature/migration-planner` | "design section nn" in texts for users; a placeholder in PROGRESS | Open |
 | C4-14, C4-15, C4-16 | Later | The HTML plan; tests with hand-made objects; the planner in the user guide | Open |
 | C3C-09 | Owner | The text-only rule covers the comment lines of all 28 entries, but not one message of RP-20 (`Exit-Result`) | **Done in FIX-4 of 2026-12-14** (D98: the rule is not widened; D99: plain words; RP-20 proven again) |
+| F4B-1 | Later, window speed | Once a drop-down has been opened in the window, the actions on the template matrix of a large estate take 55 to 59 ms of the window's thread, not 29 (measured 2026-12-14; the limit is 50 ms and its test measures a fresh window only). REL-2D made the Timeline and the map faster in a used window; the matrix was not looked at then | Open |

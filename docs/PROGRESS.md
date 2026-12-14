@@ -1797,3 +1797,6 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
 - C4-01: a test can send WPF a real key stroke after all (its own message path), so the rings are measured as WPF draws them:
   198 rows in six palettes, 4.8 to 1 or better, red first in 12 places. The page list and the Timeline give CHECK-4's numbers again (7.96 to 1).
 - Seen, not changed: a Timeline row carries two more values that nothing reads (`LabelWidth`, `Entity`).
+- First full suite (`d5aefad`): 13 of 5242 failed. Twelve were one GUI-9 test that still asked for RP-16's removed warning (test corrected). One
+  was a 50 ms timing of the template matrix: the new C4-01 test ran before it and opens a drop-down, after which the window is slower
+  (29 to 58 ms; the same before and after this session's change). The test now stands after that timing; the limit is unchanged; ROADMAP F4B-1.
