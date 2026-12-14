@@ -221,3 +221,75 @@ Read-only, one run per account on the branch HEAD, default settings, both offlin
 - Area tests of the branch (19 files), from an exported copy: 1144 run, 1140 passed, 2 skipped, 2 failed, 2 min 3 s, leftover check clean. The two
   failures were this check's own doing: `tests/Hygiene.Tests.ps1` skips every folder named `out`, where the copy lay. From a copy elsewhere the
   same file gave 672 passed, 0 failed, 2 skipped (they need the git history).
+
+## 6. Decision sheet
+
+Eight open items for the owner. Each says what it is, what a tester or user would notice, the choices, a recommendation, and whether the lab must be
+changed for it.
+
+**F3B-3. One certificate can jump the Quantum Readiness stage to 4.** The page has four stages: Know, Prepare, Pilot, Transition. Each is judged
+on its own, and the highest one that is met wins. One post-quantum certificate on a watched address is enough for "Stage 4 of 4", even when no CA
+can issue such certificates yet. A tester would see Prepare and Pilot marked "Reached" although nothing shows that they are. Choices: (a) leave it;
+(b) a stage counts only when the ones before it are met. *Recommendation:* (b), and keep the fact as a sentence of its own ("1 post-quantum
+certificate is already in use"). When an earlier stage could not be checked, stay at the highest proven stage and say so. **Lab: no.**
+
+**F3B-4. The stage names are not explained on the page.** "Know" and "Transition" stand there alone; what they mean can only be
+guessed from the criteria and the "Next" line. Choices: (a) leave it; (b) one short line under each name; (c) a tooltip only. *Recommendation:* (b),
+for example "Know: every CA key and signature has a name we recognise". A tooltip alone does not reach keyboard users. **Lab: no.**
+
+**F3B-5. Quantum Readiness has no Ctrl+number key.** The first nine pages have Ctrl+1 to Ctrl+9, Ctrl+0 fits the map and Learn is F1. A user
+notices only that the tenth page has no key in its tooltip; the command palette and the arrow keys reach it. Choices: (a) leave it; (b) renumber
+the pages; (c) give it a letter. *Recommendation:* (a) now, and decide once for all pages when the Migration Planner page is built, because
+that is one more page without a digit. Renumbering would break what testers have learned. **Lab: no.**
+
+**F3B-8. RP-16 does not check that the Web Enrollment folder exists.** The script makes `/CertSrv` safe against relayed sign-ins. Run on the wrong server it
+would write settings for a folder that is not there; today a warning at the top says where to run it. It also ends with an error block where the
+other scripts say one plain sentence. Choices: (a) keep the warning; (b) add the real check and the plain endings, then prove it live. *Recommendation:*
+(b), in one attended lab session together with F3B-9. **Lab: yes:** `root-ca01`, IIS, the `/CertSrv` application only (its HTTPS and Extended
+Protection settings, copied first and equal by hash afterwards).
+
+**F3B-9. RP-34 ends with error blocks.** The same repair for the enrolment web services. The fix works; a user who stops it halfway sees a red block
+instead of "not fixed, nothing changed". Choices: (a) leave it; (b) convert the endings and prove it live. *Recommendation:* (b), with F3B-8.
+**Lab: yes:** `cepces01`, IIS, the CEP and CES applications only (the same settings, copied first).
+
+**F3B-10. RP-41, taking a retired CA's certificate out of NTAuth, is not offered.** NTAuth is the list of CAs whose certificates may be used to sign in. A
+tester with a retired CA gets guided steps instead of a script, and RP-37 (remove that CA's main entry) then refuses as well, because the certificate is
+still in NTAuth. So the clean-up of a retired CA rarely finishes. Choices: (a) keep both as guided steps; (b) an independent reading of RP-41, then one live
+cycle, then offer it. *Recommendation:* (b). It is the most dangerous of the removal scripts (the wrong certificate ends sign-in for everything that CA
+issued), so the typed confirmation stays and it never becomes a one-click fix. **Lab: yes:** no server; the forest's directory (Configuration partition),
+one test certificate of an invented CA in the `NTAuthCertificates` object, taken out again.
+
+**F3C-1. Live proof that RP-37 refuses while the certificate is in NTAuth.** The refusal is in the script and in the tests, but was never seen live for
+NTAuth. A user would notice nothing. Choices: (a) trust the tests; (b) see it once. *Recommendation:* (b), in the same cycle as F3B-10: plant an invented
+CA, watch RP-37 refuse, run RP-41, watch RP-37 finish, undo everything. **Lab: yes:** the same directory object, plus one test entry in the `Enrollment
+Services` container.
+
+**R2D-1. Timeline rows ask for icon sizes that were never used.** The code asks for 16, 14, 12 and 11; the window has always drawn 12. Nobody notices. Choices:
+(a) use the sizes, which changes how the Timeline looks; (b) remove the unused value. *Recommendation:* (b). The page is tested and liked as it is.
+**Lab: no.**
+
+## 7. Plan for C3C-09: "playbook" and internal paper names in the fix scripts
+
+The owner has ruled that this wording changes under the text-only rule. Every entry was tried: the new wording was put into a copy in memory and
+compared with the proven text at its commit, with the project's own comparison (`tests/ScriptTokens.ps1`).
+
+**The 28 entries whose proof record gets a new text hash:** RP-01, 03, 04, 07, 08, 09, 10, 11, 12, 13, 16, 17, 18, 19, 20, 21, 22, 24, 26, 28, 34, 35, 36, 37, 38, 39,
+40 and 42 (27 Offerable, and RP-37, Under revision).
+
+**Result: the text-only test covers the comment lines of all 28. It does not cover one message in RP-20.** When the CA publishes to no folder, RP-20 ends
+with "... add the location (see the playbook). Nothing was changed." That text is handed to the script's own `Exit-Result` function, and the rule
+knows only Write-Host, Write-Warning and Write-Output. The test refuses the change, as it is built to do. Three ways:
+
+1. *Recommended:* the owner widens the rule by one case: the literal text of `Exit-Result`, while its number stays code, and only where that
+   function does nothing but write its text (and the undo line) and exit. That holds in all 41 scripts that have it (checked). It needs a red test first.
+2. Change that message at RP-20's next live cycle (one CRL published on the online CA of its earlier proof; lab: yes).
+3. Change only the comment lines now and leave the message.
+
+**Steps:**
+
+1. Comment lines: "(playbook RP-nn)" becomes "(fix script RP-nn)" in all 44 entries. The comment "(docs/FIX-MODE.md 12.6)" goes from RP-37 to RP-41.
+2. The same texts in `docs/REMEDIATION-PLAYBOOK.md`: a test compares the two word for word (`tests/Fix3.FixScripts.Tests.ps1`).
+3. A new `TextHash` in the 28 records. `Commit`, `ProvenHash` and every state stay as they are.
+4. The other 16 entries (RP-02, 05, 06, 14, 15, 23, 25, 29, 30, 31, 32, 33, 41, 43, 44, 45) have no proven text to protect; the wording changes freely.
+5. The plain-words test allows 51 known places today. Lower that to 0 (or to 1 with way 2 or 3).
+6. The history notes of 13 entries also name the Fix mode document. The window and the reports never show them; they can stay.
