@@ -1827,3 +1827,9 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
 - Waiting: F3B-5 (a key for the tenth page: session MIG-GUI); RP-41 (the owner's decision), then F3B-10 and F3C-1 in a directory session of their
   own. Later: C4-14 to C4-16, F4B-1, and on the migration branch F4B-2 and F4B-3.
 - Next: CHECK-4B on both branches, then the owner decides on the merges.
+
+## 2026-12-14: CHECK-4B, independent check of FIX-4 (report: `docs/CHECK-4B.md`; nothing fixed, nothing changed in the lab)
+- 11 of CHECK-4's 13 findings are closed, both merge blockers repaired: the runbook follows Microsoft's page, and genuine files of both real roots are accepted.
+- **Neither branch was merged**: C4B-04 (quantum) and C4B-05, C4B-06 (migration) stand before a merge; all three are small. No full suite was run (the order asks for one after a merge).
+- Six findings for later: C4B-01 to 03, C4B-07 to 09. RP-41: decision paper in section 5; recommended: two repairs, then one directory cycle together with RP-37.
+- Next: one short builder session for C4B-04 to C4B-06, a check of those three, then the merges (quantum first). The owner decides on RP-41.

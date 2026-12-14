@@ -806,3 +806,20 @@ F3B-9, F3B-10, F3C-1, R2D-1) and the plan for C3C-09: sections 6 and 7.
 | C4-14, C4-15, C4-16 | Later | The HTML plan; tests with hand-made objects; the planner in the user guide | Open |
 | C3C-09 | Owner | The text-only rule covers the comment lines of all 28 entries, but not one message of RP-20 (`Exit-Result`) | **Done in FIX-4 of 2026-12-14** (D98: the rule is not widened; D99: plain words; RP-20 proven again) |
 | F4B-1 | Later, window speed | Once a drop-down has been opened in the window, the actions on the template matrix of a large estate take 55 to 59 ms of the window's thread, not 29 (measured 2026-12-14; the limit is 50 ms and its test measures a fresh window only). REL-2D made the Timeline and the map faster in a used window; the matrix was not looked at then | Open |
+
+## CHECK-4B follow-ups (2026-12-14; record: `docs/CHECK-4B.md`)
+Neither feature branch was merged. CHECK-4B confirmed C4-01 to C4-03, C4-05 to C4-07, C4-09 to C4-13, C3C-09, F3B-3, F3B-4, F3B-8, F3B-9 and R2D-1. C4-04 and C4-08 are not closed
+completely (C4B-04, C4B-06).
+
+| # | Class | Item | State |
+|---|---|---|---|
+| C4B-04 | Before a merge, `feature/quantum-readiness-2` | Two texts of the page "Issued certificates" leave out the key algorithm and length | Open |
+| C4B-05 | Before a merge, `feature/migration-planner` | Where an offline-root import is shown, say that a consistently forged file cannot be detected | Open |
+| C4B-06 | Before a merge, `feature/migration-planner` | The import accepts the root's thumbprint written over another root's line; the test's fixture has a shape that real results never have | Open |
+| C4B-01 | Later, text | RP-30's risk text names an internal paper (not shown today) | Open |
+| C4B-02 | Later, script, live cycle | RP-16 in a window that is not elevated says Web Enrollment is not installed | Open |
+| C4B-03 | Later, script, live cycle | RP-34: undo line for an IPv6 binding; `-RemoveHttpBinding` and the finding seen live with the present text (`cepces01`, IIS) | Open |
+| C4B-07 | Later, script and text, live cycle | RP-41: its stated reason, the only certificate on the list, a renewed CA | Waiting: the owner's decision on RP-41 (paper: `docs/CHECK-4B.md` section 5) |
+| C4B-08 | Later, engine | A CA that was uninstalled properly stays in NTAuth and the product says Pass | Open |
+| C4B-09 | Later | Raw JSON in the facts table of the Markdown plan | Open, with C4-14 |
+| F4B-3 | MIG-LAB | Prove live: the installation on the target while the CA's old directory entry exists, and the rollback of that entry. The overwrite switch does not go with a certificate file | Waiting: MIG-LAB (D2) |
