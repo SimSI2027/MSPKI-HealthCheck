@@ -108,6 +108,30 @@
         @{ Oid = '1.2.840.10045.3.1.7'; Name = 'P-256'; Bits = 256; ClassicalBits = 128; Source = 'RFC 5480 (secp256r1)' }
         @{ Oid = '1.3.132.0.34'; Name = 'P-384'; Bits = 384; ClassicalBits = 192; Source = 'RFC 5480 (secp384r1)' }
         @{ Oid = '1.3.132.0.35'; Name = 'P-521'; Bits = 521; ClassicalBits = 256; Source = 'RFC 5480 (secp521r1)' }
+        # FIX-4 of 2026-12-14 (C4-03): the other curves Windows knows. Under 256 bits is weak today; SP 800-57 Table 2 gives 160 to 223 bits
+        # at most 80 bits of strength and 224 to 255 bits 112. A curve that is not here still gets its size from the key itself.
+        @{ Oid = '1.2.840.10045.3.1.1'; Name = 'P-192'; Bits = 192; ClassicalBits = 80; Source = 'RFC 5480 (secp192r1)' }
+        @{ Oid = '1.3.132.0.33'; Name = 'P-224'; Bits = 224; ClassicalBits = 112; Source = 'RFC 5480 (secp224r1)' }
+        @{ Oid = '1.3.132.0.8'; Name = 'secp160r1'; Bits = 160; ClassicalBits = 80; Source = 'SEC 2 v1' }
+        @{ Oid = '1.3.132.0.9'; Name = 'secp160k1'; Bits = 160; ClassicalBits = 80; Source = 'SEC 2 v1' }
+        @{ Oid = '1.3.132.0.30'; Name = 'secp160r2'; Bits = 160; ClassicalBits = 80; Source = 'SEC 2 v1' }
+        @{ Oid = '1.3.132.0.31'; Name = 'secp192k1'; Bits = 192; ClassicalBits = 80; Source = 'SEC 2' }
+        @{ Oid = '1.3.132.0.32'; Name = 'secp224k1'; Bits = 224; ClassicalBits = 112; Source = 'SEC 2' }
+        @{ Oid = '1.3.132.0.10'; Name = 'secp256k1'; Bits = 256; ClassicalBits = 128; Source = 'SEC 2' }
+        @{ Oid = '1.3.36.3.3.2.8.1.1.1'; Name = 'brainpoolP160r1'; Bits = 160; ClassicalBits = 80; Source = 'RFC 5639' }
+        @{ Oid = '1.3.36.3.3.2.8.1.1.2'; Name = 'brainpoolP160t1'; Bits = 160; ClassicalBits = 80; Source = 'RFC 5639' }
+        @{ Oid = '1.3.36.3.3.2.8.1.1.3'; Name = 'brainpoolP192r1'; Bits = 192; ClassicalBits = 80; Source = 'RFC 5639' }
+        @{ Oid = '1.3.36.3.3.2.8.1.1.4'; Name = 'brainpoolP192t1'; Bits = 192; ClassicalBits = 80; Source = 'RFC 5639' }
+        @{ Oid = '1.3.36.3.3.2.8.1.1.5'; Name = 'brainpoolP224r1'; Bits = 224; ClassicalBits = 112; Source = 'RFC 5639' }
+        @{ Oid = '1.3.36.3.3.2.8.1.1.6'; Name = 'brainpoolP224t1'; Bits = 224; ClassicalBits = 112; Source = 'RFC 5639' }
+        @{ Oid = '1.3.36.3.3.2.8.1.1.7'; Name = 'brainpoolP256r1'; Bits = 256; ClassicalBits = 128; Source = 'RFC 5639' }
+        @{ Oid = '1.3.36.3.3.2.8.1.1.8'; Name = 'brainpoolP256t1'; Bits = 256; ClassicalBits = 128; Source = 'RFC 5639' }
+        @{ Oid = '1.3.36.3.3.2.8.1.1.9'; Name = 'brainpoolP320r1'; Bits = 320; ClassicalBits = 128; Source = 'RFC 5639' }
+        @{ Oid = '1.3.36.3.3.2.8.1.1.10'; Name = 'brainpoolP320t1'; Bits = 320; ClassicalBits = 128; Source = 'RFC 5639' }
+        @{ Oid = '1.3.36.3.3.2.8.1.1.11'; Name = 'brainpoolP384r1'; Bits = 384; ClassicalBits = 192; Source = 'RFC 5639' }
+        @{ Oid = '1.3.36.3.3.2.8.1.1.12'; Name = 'brainpoolP384t1'; Bits = 384; ClassicalBits = 192; Source = 'RFC 5639' }
+        @{ Oid = '1.3.36.3.3.2.8.1.1.13'; Name = 'brainpoolP512r1'; Bits = 512; ClassicalBits = 256; Source = 'RFC 5639' }
+        @{ Oid = '1.3.36.3.3.2.8.1.1.14'; Name = 'brainpoolP512t1'; Bits = 512; ClassicalBits = 256; Source = 'RFC 5639' }
     )
 
     # Hash algorithms inside RSASSA-PSS parameters (CSOR hashAlgs; SHA-1 from RFC 3370).

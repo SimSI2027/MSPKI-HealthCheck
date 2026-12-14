@@ -133,9 +133,17 @@ function Get-MspkiPublicKeyCrypto {
             }
             else {
                 # An elliptic-curve key is quantum-vulnerable whatever its curve; the curve itself is not named when the table does not know it.
+                # C4-03: its size still comes from the key: a public point is one byte and then X and Y (or X alone when compressed), each as
+                # long as the curve in whole bytes, so "about" n bits, and never less than the curve has. A small curve cannot pass unnamed.
+                $about = 0
+                if ($null -ne $keyBytes -and $keyBytes.Length -gt 2) {
+                    if ($keyBytes[0] -in @(4, 6, 7) -and ($keyBytes.Length % 2) -eq 1) { $about = [int](($keyBytes.Length - 1) * 4) }
+                    elseif ($keyBytes[0] -in @(2, 3)) { $about = [int](($keyBytes.Length - 1) * 8) }
+                }
                 $r.Parameter = $(if ($curveOid) { 'curve {0} (not in the table)' -f $curveOid } else { 'curve not readable' })
+                if ($about -gt 0) { $r.KeySize = $about; $r.Parameter += ', about {0} bits' -f $about }
                 $r.Text = 'ECDSA, {0}' -f $r.Parameter
-                $r.Class = 'QuantumVulnerable'
+                $r.Class = $(if ($about -gt 0 -and $about -lt 256) { 'WeakToday' } else { 'QuantumVulnerable' })
             }
         }
         'EdDSA' { $r.Text = $r.Name; $r.Class = 'QuantumVulnerable' }
@@ -184,7 +192,7 @@ function Get-MspkiIssuedKeyCrypto {
         'ECDSA' {
             $t = Get-MspkiCryptoAlgorithmTable
             $cv = $null
-            if ($hasBits) { $cv = @($t.Curves.Values | Where-Object { [int]$_.Bits -eq $n -and ([string]$_.Name).StartsWith('P-') }) | Select-Object -First 1 }
+            if ($hasBits) { $cv = @($t.Curves.Values | Where-Object { [int]$_.Bits -eq $n -and $n -ge 256 -and ([string]$_.Name).StartsWith('P-') }) | Select-Object -First 1 }
             if ($null -ne $cv) { $r.KeySize = $n; $r.ClassicalBits = [int]$cv.ClassicalBits; $r.Parameter = [string]$cv.Name; $r.Text = 'ECDSA {0}' -f $cv.Name }
             elseif ($hasBits) { $r.KeySize = $n; $r.Parameter = '{0}-bit curve' -f $n; $r.Text = 'ECDSA, {0}-bit curve' -f $n }
             else { $r.Parameter = 'curve not recorded'; $r.Text = 'ECDSA, curve not recorded' }
