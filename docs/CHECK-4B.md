@@ -73,3 +73,64 @@ length. This is the page a user sees before turning the option on, and it now di
 and this page is not one of them. CHECK-4 had classed this same omission "Fix before merge", so it keeps that class. The repair is two sentences and two rows in the test.
 
 **Verdict: the branch is sound, and one small text repair short of a merge.**
+
+## 4. `feature/migration-planner` (FIX-4 part 3)
+
+| Item | Verdict | Why | Test on the old source |
+|---|---|---|---|
+| C4-05 The order for retiring the old server | **Closed** | Section 4a | 6 of 7 fail |
+| C4-06 The CA's template list | **Closed** | P-11 writes the list down before the CA stops, X-18 sets it on the target after the CA runs there. Both as on Microsoft's page. An offline root gets neither | 7 of 11 fail (one file for C4-06, C4-07, C4-12 and C4-13) |
+| C4-07 The directory entry at a rollback | **Closed** | R-06 names the object, the attribute and the old server, and R-02 sends the reader there. Not proven live: section 4c | with C4-06 |
+| C4-08 The offline-root import | **Closed for genuine files; not closed for one kind of edited file** | Section 4b, C4B-06. The limit of the import is not told to the user: C4B-05 | 6 of 10 fail |
+| C4-09 Refusals in plain words, size limit | **Closed** | Every refusal is one plain sentence without the file's text; a 101 MB file is refused in 2 ms | 12 of 12 fail (one file for C4-09 to C4-11) |
+| C4-10 A bad "before" file | **Closed** | A real run with both files cut short wrote the whole plan and said twice, in plain words, what it could not use | with C4-09; the later addition: 1 of 13 |
+| C4-11 A date in the future | **Closed** | Stale, the host only "Inferred", no negative age | with C4-09 |
+| C4-12 Steps that a plan does not have | **Closed** | From this check's own lab run, plans for every PKI server, every CA and both offline roots were built: 18 plans, 545 steps, no unknown step number, no mark left over | with C4-06 |
+| C4-13 Internal papers in texts | **Closed** | The same 18 plans name none | with C4-06 |
+
+### 4a. C4-05 against Microsoft's page
+
+The page was opened by this check: [Migrate a Certification Authority](https://learn.microsoft.com/en-us/windows-server/identity/ad-cs/migrate-certification-authority) (2026-12-14; last changed 2026-05-21).
+
+| What the page says (in our words) | What the plan does | Agrees |
+|---|---|---|
+| Recommended: after the back-ups and before the installation on the new server, remove the CA role from the old one. That also takes the CA's configuration out of the directory, so it must not be done later | X-05 says so, says that the plan's own way is "not the recommended way", and how to take the recommended one and what is lost with it (the quick way back) | Yes |
+| Possible, though not advised: leave the role on the old server for a quick return. Then Certificate Services must be disabled and the server shut down before the new installation | X-04 stops and disables the service, X-05 switches the server off, X-06 installs, in this order in all 18 plans | Yes |
+| In that case "Don't remove the CA role service" from the old server once the move is complete | D-02 retires the server with its role: never on the network again, disks wiped. No step after the installation removes a role from a server that had a CA | Yes |
+| The directory entry is needed by the new CA | No step removes it. D-03 removes only the old server's group membership and computer account | Yes |
+| CRL with a longer validity first; old period set back afterwards; template list; rights on the AIA and CDP objects when the name changes | X-01, P-11 and X-18, X-12 and X-15 | Yes |
+
+Every step that installs, removes or retires a role names its Microsoft page (D105); all eight addresses cited in the runbook answer and are the pages they should be.
+
+### 4b. C4-08: the import, with the real root certificates
+
+Both offline roots stayed off. The branch's whole engine was run as if it stood on each root: a computer in no domain, no network, the root's real published
+certificate in the machine store. Each file was then given to the branch's entry script in a real, read-only lab run as Domain Admin.
+
+| File | Result |
+|---|---|
+| Genuine, `root-ca02` (RSA) and `pqc-root01` (ML-DSA) | **Accepted**, both. The plan names the right computer. Used for the other root's plan: "Not used", with the reason |
+| Foreign: this computer's own run; a computer that only trusts the root; a root with the same name and another key | Refused, plain reason |
+| Edited: one digit of the thumbprint, the store, the kind of file, the computer name emptied | Refused, plain reason |
+| **Edited: the root's thumbprint written over another root's line** | **Accepted. FIX-4 says this is refused: C4B-06** |
+| Cut at 25, 50 and 90 %, and by one character; empty; a certificate file; a folder; a missing file | Refused, plain reason |
+| A genuine file padded to 101 MB | Refused by its size |
+| Forged consistently (the root's line pasted into a workstation's file, or only the computer name changed) | Accepted, as FIX-4 says it must be. The plan then shows the wrong computer as "Confirmed" |
+
+**C4B-06, why the edited file gets through.** The new check compares the name on the line with the name of the root's certificate, and looks that name up among the certificates that carry the
+root's CA name (`src/Model/MigrationEvidence.ps1:116`). In real results an offline root's certificate carries **no** CA name, so nothing is found and the comparison is
+skipped without a word. The test's fixture gives its root a CA name, a shape the product never writes, so the test passes. This is how C4-03 and C4-08 were hidden before (C4-15). The
+planner itself already handles the missing name (`src/Model/MigrationPlan.ps1:237`).
+
+**C4B-05, the limit is not told to the user.** "A consistently forged file cannot be detected" stands in `docs/MIG-3.md` only. Where an import is shown, the plan says "Evidence from root-ca02, 2026-12-14
+(0 days old), read-only" and marks the computer "Confirmed". The plan (HTML, Markdown, JSON), the console, the run log, the help of `-MigrationOfflineRootEvidence`, README and the user guide
+do not say that nobody can tell such a file from a genuine one. One plain sentence next to the label, and one in the help, closes it.
+
+### 4c. F4B-3 is an item for MIG-LAB
+
+Two things in the enterprise plan are read from documents and not proven live: installing the CA on the target while the directory still holds the CA's entry (X-06), and pointing that entry
+back at a rollback (R-06). Both must be tried in MIG-LAB. One fact to take along: X-06 says the switch `-OverwriteExistingCAinDS` is not needed. If the installation should ask for it after
+all, X-06's command cannot take it: on the [cmdlet's page](https://learn.microsoft.com/en-us/powershell/module/adcsdeployment/install-adcscertificationauthority) the switch belongs to the forms for a new key and for an existing key, not to the form with `-CertFile`. The plan then needs another
+command (import the certificate first, then install with the existing key).
+
+**Verdict: the two merge blockers of CHECK-4 are repaired. Two small repairs remain before a merge: C4B-05 and C4B-06.**
