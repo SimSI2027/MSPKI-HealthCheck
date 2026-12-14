@@ -296,3 +296,16 @@ the requirement Microsoft documents, with its source. Where Microsoft documents 
 | `NdesInstall` | Domain Admins for the NDES configuration with an enterprise CA (local Administrators on the CA with a standalone CA) | Microsoft documents no delegated alternative. The NDES service account itself needs only Request on the CA, Read and Enroll on the NDES template and membership of IIS_IUSRS on the NDES server. | https://learn.microsoft.com/en-us/powershell/module/adcsdeployment/install-adcsnetworkdeviceenrollmentservice<br>https://learn.microsoft.com/en-us/windows-server/identity/ad-cs/create-domain-user-account-ndes-service-account | yes |
 | `SpnWrite` | Write the servicePrincipalName of the NDES service account (Domain Admins or Enterprise Admins, or delegated read and write of that attribute) | Read and write of servicePrincipalName on that one account ("Validated write to service principal name"), delegated instead of Domain Admins or Enterprise Admins. | https://learn.microsoft.com/en-us/windows-server/identity/ad-ds/manage/how-to-configure-spn<br>https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/setspn | yes |
 | `LocalAdminShareHost` | Local Administrators | None: share and folder permissions are changed by that server's administrators. | https://learn.microsoft.com/en-us/powershell/module/smbshare/grant-smbshareaccess | yes |
+
+## 20. Corrections of FIX-4 (2026-12-14; CHECK-4 C4-05 to C4-13, D105)
+
+- **The role stays on the retired source (C4-05).** See section 18, X-05. D-02 retires the source without starting it on the network and without
+  removing the role; D-20 (remove the other roles) is only in the plan of a server without a CA. Every step that installs, removes or retires a role
+  cites its Microsoft Learn page.
+- **Template list (C4-06).** P-11 writes it down before the stop, X-18 sets it on the target. Enterprise CAs only.
+- **Rollback and the directory (C4-07).** R-06 points `dNSHostName` of the CA's Enrollment Services object back at the source. From Microsoft's text;
+  not tried live.
+- **Steps of the own plan only (C4-12).** A text may hold `{if:X-06|text|other text}`: the first when the plan has that step, else the other. A server
+  without a CA has its own way back, R-21.
+- **Files (C4-08 to C4-11).** `docs/MIG-3.md`. The "before" file: `Compare-MspkiMigrationBeforeFile` never throws; the plan is always written and says in
+  one line whether the comparison was made.

@@ -75,3 +75,15 @@ Enterprise CA, but on that computer only (no session, no network, so `-SkipNetwo
   checks made for Enterprise CAs are not applied, and no fix script is offered.
 - **Where it goes.** `Inventory.CaSettings`, marked `LocalStandaloneRoot`. The import above does not use it yet (ROADMAP M3-4).
 - **Proof.** `tests/Night5.LocalRoot.Tests.ps1`, 14 tests, 14 failed first. No lab proof: the offline roots stayed off.
+
+## Corrections of FIX-4 (2026-12-14; CHECK-4 C4-08, C4-09, C4-11)
+
+- **A genuine file was refused.** Without a directory the list of the computer's certificates held only certificates with a template extension; a
+  standalone root's own certificate has none. The analysis now also lists a self-signed CA certificate of the machine store, as a fact. Proven with the
+  real published certificates of both offline roots of the lab (the roots stayed off) and by `tests/Fix4b.RootEvidence.Tests.ps1`, whose file is written
+  by the product's own functions.
+- **Edited**: a thumbprint written over another certificate's line is refused, because the line names another certificate. A file that is forged
+  consistently cannot be told from a genuine one (D28: no signatures); the label names the computer and the date, and nothing from it is offered or run.
+- **Refusals in plain words** (`Read-MspkiMigrationFile`): not found, a folder, not a valid name, in use, not allowed, empty, over 100 MB (refused by its
+  size before it is read), not complete JSON, not a results file. Never the file's own text. Values taken from a file are shortened.
+- **A date more than one day in the future** is stale, with no age shown; up to a day ahead counts as today.

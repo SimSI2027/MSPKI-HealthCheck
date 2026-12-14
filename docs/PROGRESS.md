@@ -1816,7 +1816,7 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
 ## 2026-12-14: REL-2D part 4 on `feature/migration-planner` (not merged into main)
 - Main merged in (`9c0fcd9`: v0.1.0-test2 and its after-release items). Only PROGRESS and ROADMAP conflicted; both sides kept. The runbook's own
   step numbers still pass main's stricter plain-words scan.
-- Full suite on the merge: S; leftover check clean. No branch feature was changed. Next: CHECK-4.
+- Full suite on the merge: 5397 run, 5393 passed, 0 failed; leftover check clean. No branch feature was changed. Next: CHECK-4.
 
 ## 2026-12-14: REL-2D finished (main; both feature branches brought up to main, neither merged into it)
 - Main, full suite on `3aa3b10`: 5210 run, 5206 passed, 0 failed, 4 skipped, 36 min 40 s, leftover check clean. (The first try does not
@@ -1850,3 +1850,18 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
 - First full suite (`d5aefad`): 13 of 5242 failed. Twelve were one GUI-9 test that still asked for RP-16's removed warning (test corrected). One
   was a 50 ms timing of the template matrix: the new C4-01 test ran before it and opens a drop-down, after which the window is slower
   (29 to 58 ms; the same before and after this session's change). The test now stands after that timing; the limit is unchanged; ROADMAP F4B-1.
+
+## 2026-12-14: FIX-4 (second session of that name), part 3 on `feature/migration-planner` (not merged into main)
+- Main merged in (`4718aa0`), both sides kept; then every item red first, with plans and files made by the product's own functions.
+- C4-05 `a794229`: the old server is retired with its CA role, off the network, and wiped; nothing after the installation on the target removes the role.
+  X-05 says what Microsoft recommends and how to take that way instead. Every step that installs, removes or retires a role cites its page.
+- C4-08 `d0e1a11`: a genuine file from an offline root is accepted (both offline roots' real published certificates, the roots off). Still refused: foreign,
+  edited, cut, oversized, and a thumbprint written over another certificate's line. A consistently forged file cannot be detected (D28).
+- C4-09, C4-10, C4-11 `725a996`, `891e27c`: plain refusals, a 100 MB limit checked before reading, the plan is written whatever the "before" file is, a date
+  in the future is stale. C4-06, C4-07, C4-12, C4-13 `ba4183f`: template list, directory entry at a rollback, own steps only, no internal paper named.
+- Lab proof, read-only, one run per account on the code of `ba4183f`: exit 3 for both, 274 findings (normal user) and 281 (administrator), no difference
+  from main's final runs. From these runs all ten plans per account were built and compared with main's runs: no unknown step, no role removal.
+  (`891e27c` after it changes only two texts and a state word in the plan of a server without a CA.)
+- Not proven live, recorded (ROADMAP F4B-2, F4B-3): the rollback of the enrolment entry, and the installation while the directory still holds the CA's entry.
+- CHECK-4B, on this branch: C4-05 (order, citations); C4-06 (P-11, X-18); C4-07 (R-06); C4-08 (genuine and refused files); C4-09 (reasons, size);
+  C4-10 (bad "before" file); C4-11 (future date); C4-12 (step names in every kind of plan); C4-13 (texts).
