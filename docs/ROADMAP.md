@@ -787,3 +787,21 @@ An independent check of both feature branches before either is merged into main.
 |---|---|---|
 | R2D-2 | window, small (`docs/FIX-3C.md` section 3). The rounded corners of the card of "CAs and templates" were covered by the watch-list and by the "no results" panel; plain to see in contrast themes. | **Done in REL-2D** (measured pixel by pixel in six palettes) |
 | R2D-1 | window, small. The rows of the Timeline ask for icon sizes of 16, 14 and 11 (`GlyphSize`), but the old template always showed 12. REL-2D kept 12 on purpose. Use the sizes, or remove the unused value. | After the release (a visible choice) |
+
+## CHECK-4 follow-ups (2026-12-14; record: `docs/CHECK-4.md`)
+Neither feature branch was merged. Details of each finding: `docs/CHECK-4.md` sections 4, 5 and 9. The owner's decision sheet (F3B-3, F3B-4, F3B-5, F3B-8,
+F3B-9, F3B-10, F3C-1, R2D-1) and the plan for C3C-09: sections 6 and 7.
+
+| # | Class | Item | State |
+|---|---|---|---|
+| C4-01 | Later, window | Lists that do not show where the keyboard is (History: nothing at all) | Open |
+| C4-02 | Before a merge, `feature/quantum-readiness-2` | Stage 4 "not met" after a cut-short or cancelled read of issued certificates | Open |
+| C4-03 | Before a merge, `feature/quantum-readiness-2` (curve table also on `main`) | A CA certificate on a curve under 256 bits passes the weak-today check | Open |
+| C4-04 | Before a merge, `feature/quantum-readiness-2` | Texts and user documents behind the code | Open |
+| C4-05 | **Merge blocker**, `feature/migration-planner` | Runbook step D-02 removes the CA role from the old server after the move | Open |
+| C4-06, C4-07, C4-12 | Before a merge, `feature/migration-planner` | Runbook: the template list, the directory entry at rollback, steps that the plan does not have | Open |
+| C4-08 | **Merge blocker**, `feature/migration-planner` | The offline-root import refuses every genuine file | Open |
+| C4-09, C4-10, C4-11 | Before a merge, `feature/migration-planner` | Import and comparison: damaged, oversized, missing and wrongly dated files | Open |
+| C4-13 | Before a merge, `feature/migration-planner` | "design section nn" in texts for users; a placeholder in PROGRESS | Open |
+| C4-14, C4-15, C4-16 | Later | The HTML plan; tests with hand-made objects; the planner in the user guide | Open |
+| C3C-09 | Owner | The text-only rule covers the comment lines of all 28 entries, but not one message of RP-20 (`Exit-Result`) | Needs the owner's choice (`docs/CHECK-4.md` section 7) |

@@ -1776,3 +1776,11 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
 - `feature/quantum-readiness-2` (`5968857`): main merged in, lab proof repeated, suite 5264 of 5268, 0 failed.
   `feature/migration-planner` (`a91794b`): main merged in, suite 5393 of 5397, 0 failed. No timing failure in any of the three.
 - Next: CHECK-4 on both branches; the owner's decision on the script texts (C3C-09).
+
+## 2026-12-14: CHECK-4, independent check (nothing fixed, nothing merged; record: `docs/CHECK-4.md`)
+- Focus ring with real keys in the Night sky theme: `main` 7.96:1 (passes), the published release 1.78:1 (known). The theme is off again.
+- `main`'s after-release work: sound, one finding for later (C4-01). `feature/quantum-readiness-2`: ready after three small fixes (C4-02 to C4-04).
+  `feature/migration-planner`: not ready; two merge blockers (C4-05 a runbook step against Microsoft's guide, C4-08 the import refuses genuine files) and
+  seven small fixes (C4-06, C4-07, C4-09 to C4-13).
+- Lab proof, one read-only run per account and branch: the quantum branch adds exactly its two new findings, the migration branch adds none.
+- `feature/catalog-hardening` deleted (every commit is in `main`). Next: the owner's decision sheet, then a fix session per branch.

@@ -6,6 +6,17 @@ no product code, test, catalog text, entry state, window file, version or tag wa
 claims were treated as claims to test, and their private folders were not opened. Names are generic (`docs/NAMING.md`); "the standard
 account" is the dev VM's standard account.
 
+## Verdicts
+
+| Body of work | Verdict | Merged |
+|---|---|---|
+| `main`'s after-release work (`8d3552f..87ea892`) | **Sound.** One finding, for later | - |
+| `feature/quantum-readiness-2` (`5968857`) | **Ready after fixes:** three small findings before a merge | No |
+| `feature/migration-planner` (`a91794b`) | **Not ready:** two merge blockers and seven small findings before a merge | No |
+
+Focus ring with real keys: `main` passes (7.96:1), the published release does not (1.78:1; known, in its release notes). Findings: section 9. Decisions for
+the owner: section 6.
+
 ## 1. State and release
 
 | Check | Result |
@@ -293,3 +304,49 @@ knows only Write-Host, Write-Warning and Write-Output. The test refuses the chan
 4. The other 16 entries (RP-02, 05, 06, 14, 15, 23, 25, 29, 30, 31, 32, 33, 41, 43, 44, 45) have no proven text to protect; the wording changes freely.
 5. The plain-words test allows 51 known places today. Lower that to 0 (or to 1 with way 2 or 3).
 6. The history notes of 13 entries also name the Fix mode document. The window and the reports never show them; they can stay.
+
+## 8. Merges and branches
+
+- **Neither branch was merged.** Both have findings that must be fixed first, so no merge, no suite after a merge and no final runs after a merge took
+  place. `main`'s product files are the same as at `87ea892`; its final runs (274 and 281 findings) stay the reference.
+- `feature/catalog-hardening` was deleted, locally and on origin, after checking twice that no commit of it is outside `main` (its tip was `9f1f490`).
+- Proposed order: fix C4-02 to C4-04, check them, merge the quantum branch; then fix C4-05 to C4-13, check them, merge the migration branch. C4-03
+  can be repaired on `main` in the same step, because the curve table is the cause in both places.
+
+## 9. Findings
+
+| # | Class | Kind, size | Where | What |
+|---|---|---|---|---|
+| C4-01 | Later | window, small | `main` | Some lists do not show where the keyboard is. History shows nothing at all; Hierarchy, Objects, Learn, Run log and This computer show only which row is selected |
+| C4-02 | Fix before merge | engine, small | quantum | A cut-short or cancelled read of issued certificates gives stage 4 "not met" and coverage "Read" |
+| C4-03 | Fix before merge | engine, small | quantum (and the table on `main`) | A CA certificate on a curve under 256 bits passes the weak-today check |
+| C4-04 | Fix before merge | mechanical, small | quantum | Texts behind the code. The run option in the window, REQUIREMENTS IC-01, the user guide and the entry script's help do not say that the key algorithm and length of issued certificates are now read too. The weak-today check is in no user document and not in the changelog. PROGRESS holds the placeholder "Full suite on the merge: S" |
+| C4-05 | **Merge blocker** | script text, small | migration | The runbook removes the CA role from the old server after the move; Microsoft says never to |
+| C4-06 | Fix before merge | script text, small | migration | No step records the CA's template list and sets it again |
+| C4-07 | Fix before merge | script text, small | migration | The rollback leaves the directory pointing at the new server |
+| C4-08 | **Merge blocker** | engine, small to medium | migration | The offline-root import refuses every genuine file |
+| C4-09 | Fix before merge | engine, small | migration | A refused file's whole text becomes the "reason" in the plan; raw .NET wording; no size limit |
+| C4-10 | Fix before merge | engine, small | migration | A bad "before" file throws away the finished plan |
+| C4-11 | Fix before merge | engine, small | migration | Evidence dated in the future counts as fresh |
+| C4-12 | Fix before merge | script text, small | migration | Steps are named that the plan does not have |
+| C4-13 | Fix before merge | mechanical, small | migration | "design section 10/11" in texts for users; the same placeholder in PROGRESS |
+| C4-14 | Later | engine, small | migration | The HTML plan leaves out each step's least-privilege right, the facts table and the step sequence, although its help says it holds the same content. The Markdown plan passes marks such as `<` from a file's computer name through, and a CA name with a quote or a dollar sign goes into a command as it is |
+| C4-15 | Later | mechanical, small | both branches | Tests with hand-made objects (sections 4 and 5c). C4-03 and C4-08 were hidden that way: build the object with the product's own export. The plain-words scan does not know "design section nn" |
+| C4-16 | Later | mechanical, small | migration | No user document names the planner. It can be started from the command line only; write the guide together with its page |
+
+The rule numbers in the plan ("MR-01") are fine in this check's view: they name a row of the plan's own table, as "PQ-03" does on the Quantum page.
+The owner may prefer otherwise.
+
+## 10. Numbers
+
+| What | Result |
+|---|---|
+| Frames and screen pictures opened | 17 of 60 allowed |
+| Area runs, `main` | 31 files: 619 run, 618 passed, 1 timing failure, which passed alone (section 3d) |
+| Area runs, migration branch | 19 files: 1144 run, 1140 passed, 2 skipped, 2 caused by where the copy lay and passed elsewhere (section 5d) |
+| Lab runs, read-only, `-NoOpen` | 4: each branch once per account; plus the release once in its window as the standard account |
+| Full suites | None: they belong to a merge |
+| Contrast theme of the standard account | Off; confirmed again at the end (100 %, 3840 x 1080) |
+
+Not proven here: the import with a file really made on an offline root, the settings read on a real standalone root, and any runbook step (nothing in the
+lab may be changed for this check).
