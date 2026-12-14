@@ -74,6 +74,11 @@ BeforeAll {
             Select-MspkiGuiTab -Index 0; & $settle
             $ui.ExpOptions.IsExpanded = $true; & $settle; $win.UpdateLayout()
             $scroll = $ui.OptionsScroll
+            # REL-2D (C3C-10): the read-only bar of an open results file keeps its place under the options.
+            $bar = $ui.ReadOnlyBar; $ui.ExpOptions.IsExpanded = $false; & $settle; $win.UpdateLayout(); $barClosed = [double]$bar.ActualHeight
+            $ui.ExpOptions.IsExpanded = $true; & $settle; $win.UpdateLayout()
+            $barWhy = & $wholeOf $bar; $barOpen = [double]$bar.ActualHeight
+            $barTop = [double]$bar.TranslatePoint((New-Object System.Windows.Point(0, 0)), $root).Y; $optTop = [double]$ui.ExpOptions.TranslatePoint((New-Object System.Windows.Point(0, 0)), $root).Y
             $bad = @(& $buttonsOf 'run options' @('BtnOptionsRun', 'BtnOptionsClose'))
             $before = $cutHard.Count
             & $cutAudit ('{0} Light run-options' -f $sz[0]) $ui.ExpOptions
@@ -81,7 +86,7 @@ BeforeAll {
             $reach = ''
             if ($null -ne $scroll) { $scroll.ScrollToBottom(); & $settle; $reach = & $wholeOf $ui.TxtOutput; $badAfter = @(& $buttonsOf 'run options, scrolled to the end' @('BtnOptionsRun', 'BtnOptionsClose')); $scroll.ScrollToTop(); & $settle } else { $reach = & $wholeOf $ui.TxtOutput; $badAfter = @() }
             $status = $ui.StatusIcon
-            [void]$r.Options.Add([pscustomobject]@{ Size = $sz[0]; Bad = @($bad) + @($badAfter); HasScroll = [bool]($null -ne $scroll)
+            [void]$r.Options.Add([pscustomobject]@{ Size = $sz[0]; Bar = [string]$barWhy; BarClosed = $barClosed; BarOpen = $barOpen; BarBelow = ($barTop -gt $optTop); BarRun = [string](& $wholeOf $ui.BtnReadOnlyRun); Bad = @($bad) + @($badAfter); HasScroll = [bool]($null -ne $scroll)
                     Scrolls = [bool]($null -ne $scroll -and $scroll.ScrollableHeight -gt 0.5)
                     ButtonsFixed = [bool]($null -ne $scroll -and -not (& $insideOf $ui.BtnOptionsRun $scroll) -and -not (& $insideOf $ui.BtnOptionsClose $scroll))
                     LastOptionReached = [string]$reach; StatusBar = $(if ($null -ne $status) { [string](& $wholeOf $status) } else { '' })
@@ -97,6 +102,8 @@ BeforeAll {
         $next = $ui.TxtOutput.PredictFocus([System.Windows.Input.FocusNavigationDirection]::Down)
         $moved = $ui.TxtOutput.MoveFocus((New-Object System.Windows.Input.TraversalRequest([System.Windows.Input.FocusNavigationDirection]::Next))); & $settle
         $r.TabAfterLastOption = [string]([System.Windows.Input.Keyboard]::FocusedElement).Name
+        [void]$ui.BtnOptionsClose.Focus(); [void]$ui.BtnOptionsClose.MoveFocus((New-Object System.Windows.Input.TraversalRequest([System.Windows.Input.FocusNavigationDirection]::Next))); & $settle
+        $r.TabAfterClose = [string]([System.Windows.Input.Keyboard]::FocusedElement).Name
         $ui.ExpOptions.IsExpanded = $false; & $settle
 
         # ---- the three sheets, the palette, the tour ---------------------------------------------------------------------------------------
@@ -177,6 +184,15 @@ Describe 'GUI-9 item 4: the run options keep their buttons on show' {
         $at.StatusBar | Should -Be ''
         (@($at.Hard) -join "`n") | Should -Be ''
     }
+    It 'at <_> the read-only bar of an open results file is as high as with the options closed, whole, and under the options (REL-2D, C3C-10)' -ForEach @('min', 'w150', 's150', 'fhd') {
+        $want = [string]$_
+        $at = @($script:R.Options | Where-Object { $_.Size -eq $want })[0]
+        $at.BarClosed | Should -BeGreaterThan 20 -Because 'a results file is open'
+        $at.Bar | Should -Be ''; $at.BarRun | Should -Be ''
+        [math]::Abs($at.BarOpen - $at.BarClosed) | Should -BeLessThan 0.6
+        $at.BarBelow | Should -BeTrue
+    }
+    It 'keyboard: after the options Tab goes to the bar''s "Run the check now", as before' { $script:R.TabAfterClose | Should -Be 'BtnReadOnlyRun' }
     It 'at the minimum height there is something to scroll; at 1920 x 1080 there is not' {
         @($script:R.Options | Where-Object { $_.Size -eq 'min' })[0].Scrolls | Should -BeTrue
         @($script:R.Options | Where-Object { $_.Size -eq 'fhd' })[0].Scrolls | Should -BeFalse

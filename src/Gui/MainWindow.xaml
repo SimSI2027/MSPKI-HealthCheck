@@ -1124,8 +1124,29 @@
           </StackPanel>
         </Border>
 
+        <!-- REL-2D (C3C-10): the run options, the progress line and the read-only bar, top to bottom. The bar and the line are laid out first, from
+             the bottom, so open options in a low window take what is left and scroll; the bar is never squeezed. TabIndex keeps the order on
+             screen for the Tab key. -->
+        <DockPanel DockPanel.Dock="Top" KeyboardNavigation.TabNavigation="Local">
+        <!-- GUI-7 Priority 3b (owner decisions D27 and D28): a results file opened from disk is a read-only report. This bar stands over
+             every page while one is on show: what is on show, one plain line saying why fix scripts are off, and "Run the check now". -->
+        <!-- One slim line (28 px): at the minimum window size the Findings page still shows its eight rows (A6A-11). Which run it is
+             ("An earlier run from ...") shows where there is room for it and is always in the bar's tooltip and in the Overview note. -->
+        <Border x:Name="ReadOnlyBar" DockPanel.Dock="Bottom" KeyboardNavigation.TabNavigation="Local" KeyboardNavigation.TabIndex="2" Visibility="Collapsed" Background="{DynamicResource B.InfoBack}" BorderBrush="{DynamicResource B.InfoLine}" BorderThickness="0,0,0,1" Padding="24,5,24,5" AutomationProperties.Name="Read-only report">
+          <DockPanel>
+            <TextBlock DockPanel.Dock="Left" Style="{StaticResource Glyph}" Text="&#xE72E;" FontSize="13" Foreground="{DynamicResource B.InfoFore}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+            <Button x:Name="BtnReadOnlyRun" DockPanel.Dock="Right" Style="{StaticResource LinkButton}" Margin="16,-2,0,-2" VerticalAlignment="Center" IsEnabled="{Binding IsEnabled, ElementName=BtnRun}" AutomationProperties.Name="Run the check now" ToolTip="Start a new read-only run on this computer (F5). Fix scripts are offered for what that run confirms."><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Glyph}" Text="&#xE768;" FontSize="12" Margin="0,1,6,0"/><TextBlock Text="Run the check now"/></StackPanel></Button>
+            <WrapPanel VerticalAlignment="Center">
+              <TextBlock x:Name="TxtReadOnlyTitle" FontWeight="SemiBold" Margin="0,0,6,0"/>
+              <TextBlock x:Name="TxtReadOnlyWhen" Style="{StaticResource PageSub}" Foreground="{DynamicResource B.Text}" Margin="0,0,6,0"/>
+              <TextBlock x:Name="TxtReadOnlyText"/>
+            </WrapPanel>
+          </DockPanel>
+        </Border>
+        <ProgressBar x:Name="Progress" Opacity="0" DockPanel.Dock="Bottom" Minimum="0" Maximum="100" Value="0" Visibility="Hidden" AutomationProperties.Name="Run progress"/>
+
         <!-- Run options -->
-        <Border DockPanel.Dock="Top" Background="{DynamicResource B.Card}" BorderBrush="{DynamicResource B.Border}" BorderThickness="0,0,0,1" Padding="16,4">
+        <Border KeyboardNavigation.TabNavigation="Local" KeyboardNavigation.TabIndex="1" Background="{DynamicResource B.Card}" BorderBrush="{DynamicResource B.Border}" BorderThickness="0,0,0,1" Padding="16,4">
           <Expander x:Name="ExpOptions" IsExpanded="False" AutomationProperties.Name="Run options">
             <Expander.Header>
               <StackPanel Orientation="Horizontal">
@@ -1189,23 +1210,7 @@
           </Expander>
         </Border>
 
-        <ProgressBar x:Name="Progress" Opacity="0" DockPanel.Dock="Top" Minimum="0" Maximum="100" Value="0" Visibility="Hidden" AutomationProperties.Name="Run progress"/>
-
-        <!-- GUI-7 Priority 3b (owner decisions D27 and D28): a results file opened from disk is a read-only report. This bar stands over
-             every page while one is on show: what is on show, one plain line saying why fix scripts are off, and "Run the check now". -->
-        <!-- One slim line (28 px): at the minimum window size the Findings page still shows its eight rows (A6A-11). Which run it is
-             ("An earlier run from ...") shows where there is room for it and is always in the bar's tooltip and in the Overview note. -->
-        <Border x:Name="ReadOnlyBar" DockPanel.Dock="Top" Visibility="Collapsed" Background="{DynamicResource B.InfoBack}" BorderBrush="{DynamicResource B.InfoLine}" BorderThickness="0,0,0,1" Padding="24,5,24,5" AutomationProperties.Name="Read-only report">
-          <DockPanel>
-            <TextBlock DockPanel.Dock="Left" Style="{StaticResource Glyph}" Text="&#xE72E;" FontSize="13" Foreground="{DynamicResource B.InfoFore}" VerticalAlignment="Center" Margin="0,0,10,0"/>
-            <Button x:Name="BtnReadOnlyRun" DockPanel.Dock="Right" Style="{StaticResource LinkButton}" Margin="16,-2,0,-2" VerticalAlignment="Center" IsEnabled="{Binding IsEnabled, ElementName=BtnRun}" AutomationProperties.Name="Run the check now" ToolTip="Start a new read-only run on this computer (F5). Fix scripts are offered for what that run confirms."><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Glyph}" Text="&#xE768;" FontSize="12" Margin="0,1,6,0"/><TextBlock Text="Run the check now"/></StackPanel></Button>
-            <WrapPanel VerticalAlignment="Center">
-              <TextBlock x:Name="TxtReadOnlyTitle" FontWeight="SemiBold" Margin="0,0,6,0"/>
-              <TextBlock x:Name="TxtReadOnlyWhen" Style="{StaticResource PageSub}" Foreground="{DynamicResource B.Text}" Margin="0,0,6,0"/>
-              <TextBlock x:Name="TxtReadOnlyText"/>
-            </WrapPanel>
-          </DockPanel>
-        </Border>
+        </DockPanel>
 
         <!-- ===== Pages ===== -->
         <TabControl x:Name="Tabs" SelectedIndex="0">
