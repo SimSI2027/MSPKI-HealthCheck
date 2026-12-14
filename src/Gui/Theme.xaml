@@ -20,6 +20,22 @@
     <Setter Property="VerticalAlignment" Value="Center"/>
     <Setter Property="TextOptions.TextRenderingMode" Value="Grayscale"/>
   </Style>
+  <!-- REL-2D: an icon that is drawn only (the same pixels as a text of the style "Glyph"; its size is FontRenderingEmSize, its character
+       UnicodeString). For the rows and panes a page holds many of: each text is told to the accessibility service by itself when its page
+       is shown, and no screen reader can say an icon (its meaning is always in words beside it). The window code puts the icon font of
+       this Windows in F.IconFile before anything is shown. An icon without a character takes no room (Glyphs does not accept one). -->
+  <Style x:Key="Icon" TargetType="Glyphs">
+    <Setter Property="FontUri" Value="{DynamicResource F.IconFile}"/>
+    <Setter Property="FontRenderingEmSize" Value="16"/>
+    <Setter Property="Fill" Value="{Binding Path=(TextElement.Foreground), RelativeSource={RelativeSource Self}}"/>
+    <Setter Property="VerticalAlignment" Value="Center"/>
+    <Setter Property="TextOptions.TextRenderingMode" Value="Grayscale"/>
+    <Style.Triggers>
+      <Trigger Property="UnicodeString" Value=""><Setter Property="Visibility" Value="Collapsed"/></Trigger>
+      <Trigger Property="UnicodeString" Value="{x:Null}"><Setter Property="Visibility" Value="Collapsed"/></Trigger>
+      <Trigger Property="FontUri" Value="{x:Null}"><Setter Property="Visibility" Value="Collapsed"/></Trigger>
+    </Style.Triggers>
+  </Style>
   <Style x:Key="Muted" TargetType="TextBlock">
     <Setter Property="Foreground" Value="{DynamicResource B.Muted}"/>
     <Setter Property="TextWrapping" Value="Wrap"/>
@@ -119,8 +135,8 @@
          by side (as before) the words were never told how much room they had, and their end was cut off. -->
     <Border Style="{StaticResource PillBorder}" ToolTip="{Binding Text}">
       <DockPanel VerticalAlignment="Center">
-        <TextBlock DockPanel.Dock="Left" Style="{StaticResource Glyph}" Text="{Binding Glyph}" FontSize="12" Margin="0,0,5,0"/>
-        <TextBlock Text="{Binding Text}" FontWeight="SemiBold" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+        <Glyphs DockPanel.Dock="Left" Style="{StaticResource Icon}" UnicodeString="{Binding Glyph}" FontRenderingEmSize="12"/>
+        <TextBlock Text="{Binding Text}" FontWeight="SemiBold" FontSize="12" Margin="5,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
       </DockPanel>
     </Border>
   </DataTemplate>
@@ -160,6 +176,17 @@
       <DataTrigger Binding="{Binding Tone}" Value="Bad"><Setter Property="Foreground" Value="{DynamicResource B.BadFore}"/></DataTrigger>
       <DataTrigger Binding="{Binding Tone}" Value="Info"><Setter Property="Foreground" Value="{DynamicResource B.InfoFore}"/></DataTrigger>
       <DataTrigger Binding="{Binding Tone}" Value="Admin"><Setter Property="Foreground" Value="{DynamicResource B.AdminFore}"/></DataTrigger>
+    </Style.Triggers>
+  </Style>
+  <!-- The same for an icon that is drawn only (see "Icon"). -->
+  <Style x:Key="ToneIcon" TargetType="Glyphs" BasedOn="{StaticResource Icon}">
+    <Setter Property="Fill" Value="{DynamicResource B.NeutralFore}"/>
+    <Style.Triggers>
+      <DataTrigger Binding="{Binding Tone}" Value="Good"><Setter Property="Fill" Value="{DynamicResource B.GoodFore}"/></DataTrigger>
+      <DataTrigger Binding="{Binding Tone}" Value="Warn"><Setter Property="Fill" Value="{DynamicResource B.WarnFore}"/></DataTrigger>
+      <DataTrigger Binding="{Binding Tone}" Value="Bad"><Setter Property="Fill" Value="{DynamicResource B.BadFore}"/></DataTrigger>
+      <DataTrigger Binding="{Binding Tone}" Value="Info"><Setter Property="Fill" Value="{DynamicResource B.InfoFore}"/></DataTrigger>
+      <DataTrigger Binding="{Binding Tone}" Value="Admin"><Setter Property="Fill" Value="{DynamicResource B.AdminFore}"/></DataTrigger>
     </Style.Triggers>
   </Style>
   <!-- A 4 px stripe in the tone of the DataContext (left edge of tiles). -->
@@ -203,6 +230,26 @@
       <Setter.Value>
         <ControlTemplate>
           <Rectangle Margin="1" Stroke="{DynamicResource B.FocusRing}" StrokeThickness="2" RadiusX="4" RadiusY="4" SnapsToDevicePixels="True"/>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+  <!-- REL-2D (C3C-11): the same ring for a row that can be selected. The ring is drawn over the row, outside it, so it cannot see the
+       colours of a selected row; it asks the row it stands on whether it is selected, and follows when that changes. -->
+  <Style x:Key="FocusRingRow">
+    <Setter Property="Control.Template">
+      <Setter.Value>
+        <ControlTemplate>
+          <Rectangle Margin="1" StrokeThickness="2" RadiusX="4" RadiusY="4" SnapsToDevicePixels="True">
+            <Rectangle.Style>
+              <Style TargetType="Rectangle">
+                <Setter Property="Stroke" Value="{DynamicResource B.FocusRing}"/>
+                <Style.Triggers>
+                  <DataTrigger Binding="{Binding AdornedElement.(Selector.IsSelected), RelativeSource={RelativeSource AncestorType=Adorner}}" Value="True"><Setter Property="Stroke" Value="{DynamicResource B.FocusRingSelected}"/></DataTrigger>
+                </Style.Triggers>
+              </Style>
+            </Rectangle.Style>
+          </Rectangle>
         </ControlTemplate>
       </Setter.Value>
     </Setter>
@@ -722,7 +769,9 @@
     <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}"/>
     <Setter Property="Template">
       <Setter.Value>
-        <ControlTemplate TargetType="TextBox"><ScrollViewer x:Name="PART_ContentHost" Focusable="False" VerticalScrollBarVisibility="Disabled" HorizontalScrollBarVisibility="Disabled"/></ControlTemplate>
+        <!-- REL-2D: a plain host, not a ScrollViewer with both bars off: the box grows with its text and never scrolls, and a details pane
+             full of values had to lay out (and tell the accessibility service about) a scroll viewer and two hidden bars for each. -->
+        <ControlTemplate TargetType="TextBox"><Decorator x:Name="PART_ContentHost"/></ControlTemplate>
       </Setter.Value>
     </Setter>
   </Style>
@@ -986,7 +1035,7 @@
     <Setter Property="Foreground" Value="{DynamicResource B.Text}"/>
     <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
     <Setter Property="Cursor" Value="Hand"/>
-    <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRingInset}"/>
+    <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRingRow}"/>
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="ListBoxItem">

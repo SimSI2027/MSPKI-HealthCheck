@@ -52,6 +52,20 @@ function Test-MspkiGuiApartment {
     return ([System.Threading.Thread]::CurrentThread.GetApartmentState() -eq [System.Threading.ApartmentState]::STA)
 }
 
+function Get-MspkiGuiIconFace {
+    <#
+    .SYNOPSIS
+    The icon fonts of this Windows (GlyphTypeface objects), in the order the theme names them: Windows 11's first, then Windows 10's.
+    Nothing when this Windows has none of them.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)]$Window)
+    foreach ($name in ([string]$Window.FindResource('F.Icons').Source -split ',')) {
+        $face = $null
+        if ((New-Object System.Windows.Media.Typeface($name.Trim())).TryGetGlyphTypeface([ref]$face) -and @($face.FamilyNames.Values) -contains $name.Trim()) { $face }
+    }
+}
+
 function New-MspkiGuiWindow {
     <#
     .SYNOPSIS
@@ -68,6 +82,9 @@ function New-MspkiGuiWindow {
     $window = $null
     try { $window = [System.Windows.Markup.XamlReader]::Load($stream, $ctx) }
     finally { $stream.Dispose() }
+    # The icon font of this Windows, for the icons that are drawn only (theme styles Icon and ToneIcon).
+    $faces = @(Get-MspkiGuiIconFace -Window $window)
+    if ($faces.Count -gt 0) { $window.Resources['F.IconFile'] = $faces[0].FontUri }
     $ui = @{}
     foreach ($m in [regex]::Matches($xaml, 'x:Name="(\w+)"')) {
         $n = $m.Groups[1].Value
@@ -1385,6 +1402,11 @@ function Set-MspkiGuiTreeRoot {
     [CmdletBinding()]
     param([Parameter(Mandatory = $true)]$Root, [int]$Count = 0)
     $g = $script:MspkiGui; $ui = $g.Ui
+    # REL-2D: while the map is on show the tree has no visual parts. Once it had been opened, its rows were made again, hidden, for every
+    # results file, and laid out with the map (about 45 ms). They are made when the tree is shown; until the next results file it then keeps
+    # its selection and its open branches.
+    $ui.MapTree.ItemsSource = $null
+    if ($ui.RbMapCanvas.IsChecked) { $ui.MapTree.Template = $null } else { $ui.MapTree.ClearValue([System.Windows.Controls.Control]::TemplateProperty) }
     $ui.MapTree.ItemsSource = @($Root)
     $ui.TxtMapCount.Text = Format-MspkiGuiCount -Count $Count -Singular 'item'
     Show-MspkiGuiNodePane -Node $Root

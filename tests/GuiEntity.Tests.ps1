@@ -281,6 +281,20 @@ Describe 'Property names and times in the details pane (GX7 round 1: no raw name
         Get-MspkiGuiPropertyLabel -Name 'NextCRLPublish' | Should -BeExactly 'Next CRL publish'
         Get-MspkiGuiPropertyLabel -Name 'Sha1' | Should -BeExactly 'SHA-1'
     }
+    It 'names the class of a key and of a signature in the words every other place uses, never the raw value (REL-2D, C3C-13)' {
+        . (Join-Path $script:RepoRoot 'src\Model\CryptoAlgorithm.ps1')
+        foreach ($class in @($script:MspkiCryptoClassLabels.Keys)) {
+            $g = [pscustomobject]@{ Entities = @([pscustomobject]@{ Id = 'cacert:bb'; Type = 'CACertificate'; Name = 'CN=Example Issuing CA'; Properties = [pscustomobject]@{ KeyClass = $class; SignatureClass = $class; KeyText = 'RSA 4096' } }); Relations = @(); Observations = @() }
+            $pane = Get-MspkiGuiEntityPane -Index (New-MspkiGuiGraphIndex -Graph $g -Findings @()) -Id 'cacert:bb'
+            $word = [string]$script:MspkiCryptoClassLabels[$class]
+            foreach ($name in 'Key class', 'Signature class') {
+                $fact = @($pane.Facts | Where-Object { $_.Name -eq $name })[0]
+                $fact.Value | Should -BeExactly $word -Because $name
+                $fact.Shown | Should -BeExactly $word -Because $name
+            }
+            if ($word -cne $class) { $pane.CopyText | Should -Not -MatchExactly $class }
+        }
+    }
     It 'shows a UTC time as people read it, in any culture, and leaves other text alone' {
         $old = [System.Threading.Thread]::CurrentThread.CurrentCulture
         try {

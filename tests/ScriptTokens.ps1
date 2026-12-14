@@ -12,8 +12,11 @@ function Get-MspkiScriptTextHash {
 function Get-MspkiScriptMessage {
     # The message statements of a parsed script: Write-Host, Write-Warning or Write-Output with one or more plain quoted strings and
     # nothing else, standing alone as a statement (no pipeline, no redirection, not the value of something). Write-Output inside a function or
-    # a script block is NOT a message: what it writes can be the value that the rest of the script uses.
+    # a script block is NOT a message: what it writes can be the value that the rest of the script uses. Nor is any of them a message where the
+    # script asks $? next, or inside a loop whose condition asks $?: the test would then judge the message (REL-2D, C3C-08).
     param([Parameter(Mandatory = $true)]$Ast)
+    $asks = { param($n) $n -is [System.Management.Automation.Language.VariableExpressionAst] -and [string]$n.VariablePath -eq '?' }
+    $found = New-Object System.Collections.ArrayList
     $isCommand = { param($n) $n -is [System.Management.Automation.Language.CommandAst] }
     foreach ($c in $Ast.FindAll($isCommand, $true)) {
         $name = [string]$c.GetCommandName()
@@ -27,10 +30,18 @@ function Get-MspkiScriptMessage {
         while ($null -ne $up) {
             # Inside a function or a script block, or inside a statement whose output is taken ($x = if (...) { ... }, $( ... ), @( ... )).
             if ($name -eq 'Write-Output' -and ($up -is [System.Management.Automation.Language.FunctionDefinitionAst] -or $up -is [System.Management.Automation.Language.ScriptBlockExpressionAst])) { $used = $true; break }
-            if ($up -is [System.Management.Automation.Language.AssignmentStatementAst] -or $up -is [System.Management.Automation.Language.SubExpressionAst] -or $up -is [System.Management.Automation.Language.ArrayExpressionAst]) { $used = $true; break }
+            if ($up -is [System.Management.Automation.Language.AssignmentStatementAst] -or $up -is [System.Management.Automation.Language.SubExpressionAst] -or $up -is [System.Management.Automation.Language.ArrayExpressionAst] -or $up -is [System.Management.Automation.Language.HashtableAst]) { $used = $true; break }
+            if ($up -is [System.Management.Automation.Language.LoopStatementAst] -and $null -ne $up.Condition -and $null -ne $up.Condition.Find($asks, $true)) { $used = $true; break }
             $up = $up.Parent
         }
-        if (-not $used) { $pipe }
+        if (-not $used) { [void]$found.Add($pipe) }
+    }
+    # The statement that runs next in the text (messages do not count): when it asks $?, the message before it is code.
+    $starts = @{}; foreach ($m in $found) { $starts[[int]$m.Extent.StartOffset] = $true }
+    $next = @($Ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.PipelineBaseAst] }, $true) | Where-Object { -not $starts.ContainsKey([int]$_.Extent.StartOffset) } | Sort-Object { $_.Extent.StartOffset })
+    foreach ($m in $found) {
+        $after = $null; foreach ($s in $next) { if ($s.Extent.StartOffset -ge $m.Extent.EndOffset) { $after = $s; break } }
+        if ($null -eq $after -or $null -eq $after.Find($asks, $true)) { $m }
     }
 }
 
@@ -43,6 +54,8 @@ function Get-MspkiScriptCode {
     $messages = @(Get-MspkiScriptMessage -Ast $ast)
     $spans = @($messages | ForEach-Object { , @($_.Extent.StartOffset, $_.Extent.EndOffset) })
     $out = New-Object System.Collections.ArrayList
+    # A message before param(...) leaves every token in place, but the script has no parameters any more (REL-2D, C3C-08).
+    [void]$out.Add(('Parameters {0}' -f @($ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.ParamBlockAst] }, $true)).Count))
     $sep = [string][char]10
     foreach ($t in $tokens) {
         $kind = [string]$t.Kind
@@ -53,7 +66,7 @@ function Get-MspkiScriptCode {
         if ($inside) { continue }
         if ($kind -in @('NewLine', 'Semi')) {
             # One separator for any run of them; none right after an opening bracket or at the start.
-            if ($out.Count -eq 0 -or $out[$out.Count - 1] -ceq $sep -or $out[$out.Count - 1] -match '^(LCurly|LParen|AtCurly|AtParen|DollarParen) ') { continue }
+            if ($out.Count -eq 1 -or $out[$out.Count - 1] -ceq $sep -or $out[$out.Count - 1] -match '^(LCurly|LParen|AtCurly|AtParen|DollarParen) ') { continue }
             [void]$out.Add($sep); continue
         }
         if ($kind -in @('RCurly', 'RParen') -and $out.Count -gt 0 -and $out[$out.Count - 1] -ceq $sep) { $out.RemoveAt($out.Count - 1) }

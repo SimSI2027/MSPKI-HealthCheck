@@ -227,6 +227,36 @@ function Measure-MspkiGuiTextWidth {
     return $TextBlock.DesiredSize.Width
 }
 
+$script:MspkiGuiIconFaces = $null
+
+function New-MspkiGuiMapIcon {
+    <#
+    .SYNOPSIS
+    An icon of the map (a character of Windows' icon font), centred, drawn with the same pixels as a text of the style "Glyph" but as a
+    Glyphs element. REL-2D: a text is told to the accessibility service one by one when its page is shown, and a map holds a hundred
+    icons whose private-use characters no screen reader can say; a Glyphs element is drawn only. The two icon fonts are tried in the order
+    of the style (Windows 11, Windows 10); without either, or for a character neither has, it is a text as before.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)][string]$Text, [Parameter(Mandatory = $true)][double]$Size, $Brush, [switch]$Bold)
+    if ($null -eq $script:MspkiGuiIconFaces) { $script:MspkiGuiIconFaces = @(Get-MspkiGuiIconFace -Window $script:MspkiGui.Window) }
+    $uri = $null
+    if ($Text.Length -eq 1) { foreach ($face in $script:MspkiGuiIconFaces) { if ($face.CharacterToGlyphMap.ContainsKey([int][char]$Text)) { $uri = $face.FontUri; break } } }
+    if ($null -ne $uri) {
+        $el = New-Object System.Windows.Documents.Glyphs
+        $el.FontUri = $uri; $el.FontRenderingEmSize = $Size; $el.UnicodeString = $Text; $el.Fill = $Brush
+        if ($Bold) { $el.StyleSimulations = 'BoldSimulation' }
+        [System.Windows.Media.TextOptions]::SetTextRenderingMode($el, 'Grayscale')
+    }
+    else {
+        $el = New-Object System.Windows.Controls.TextBlock
+        $el.Style = $script:MspkiGui.Window.FindResource('Glyph'); $el.Text = $Text; $el.FontSize = $Size; $el.Foreground = $Brush
+        if ($Bold) { $el.FontWeight = 'Bold' }
+    }
+    $el.HorizontalAlignment = 'Center'; $el.VerticalAlignment = 'Center'
+    return $el
+}
+
 function New-MspkiGuiMapNodeVisual {
     <#
     .SYNOPSIS
@@ -275,11 +305,14 @@ function New-MspkiGuiMapNodeVisual {
     $circle.Stroke = New-MspkiGuiBrushOf -Key $keys[1]
     $circle.StrokeThickness = 1.5
     if ($n.Kind -eq 'Unknown' -or $untrusted -or $cand -or ($null -ne $n.PSObject.Properties['NoAnswer'] -and [bool]$n.NoAnswer)) { $circle.StrokeDashArray = [System.Windows.Media.DoubleCollection]::Parse('2.0 2.0') }
-    $icon = New-Object System.Windows.Controls.TextBlock
-    if ($n.Kind -eq 'Cluster') { $icon.Text = [string]$n.Count; $icon.FontSize = $(if ($n.Count -ge 100) { 9 } else { 11 }); $icon.FontWeight = 'Bold' }
-    else { $icon.Style = $w.FindResource('Glyph'); $icon.Text = [string]$n.Glyph; $icon.FontSize = 12 }
-    $icon.Foreground = New-MspkiGuiBrushOf -Key $keys[2]
-    $icon.HorizontalAlignment = 'Center'; $icon.VerticalAlignment = 'Center'
+    if ($n.Kind -eq 'Cluster' -or -not [string]$n.Glyph) {
+        # The count of a group is words, so it stays a text.
+        $icon = New-Object System.Windows.Controls.TextBlock
+        if ($n.Kind -eq 'Cluster') { $icon.Text = [string]$n.Count; $icon.FontSize = $(if ($n.Count -ge 100) { 9 } else { 11 }); $icon.FontWeight = 'Bold' }
+        $icon.Foreground = New-MspkiGuiBrushOf -Key $keys[2]
+        $icon.HorizontalAlignment = 'Center'; $icon.VerticalAlignment = 'Center'
+    }
+    else { $icon = New-MspkiGuiMapIcon -Text ([string]$n.Glyph) -Size 12 -Brush (New-MspkiGuiBrushOf -Key $keys[2]) }
     [void]$body.Children.Add($circle); [void]$body.Children.Add($icon)
     [System.Windows.Controls.Canvas]::SetLeft($body, $x); [System.Windows.Controls.Canvas]::SetTop($body, $y - 13)
     [System.Windows.Controls.Panel]::SetZIndex($body, 3)
@@ -293,10 +326,7 @@ function New-MspkiGuiMapNodeVisual {
         $mark.Width = 18; $mark.Height = 18; $mark.CornerRadius = New-Object System.Windows.CornerRadius(9)
         $mark.Background = $w.FindResource($keys[2]); $mark.BorderBrush = $w.FindResource('B.Card'); $mark.BorderThickness = New-Object System.Windows.Thickness(2)
         $mark.IsHitTestVisible = $false
-        $mg = New-Object System.Windows.Controls.TextBlock
-        $mg.Style = $w.FindResource('Glyph'); $mg.Text = [string][char]$badge[[string]$n.Tone]; $mg.FontSize = 9; $mg.FontWeight = 'Bold'; $mg.Foreground = $w.FindResource('B.OnData')
-        $mg.HorizontalAlignment = 'Center'; $mg.VerticalAlignment = 'Center'
-        $mark.Child = $mg
+        $mark.Child = New-MspkiGuiMapIcon -Text ([string][char]$badge[[string]$n.Tone]) -Size 9 -Brush $w.FindResource('B.OnData') -Bold
         [System.Windows.Controls.Canvas]::SetLeft($mark, $x + 18); [System.Windows.Controls.Canvas]::SetTop($mark, $y - 23)
         [System.Windows.Controls.Panel]::SetZIndex($mark, 4)
         [void]$Canvas.Children.Add($mark)
@@ -308,10 +338,24 @@ function New-MspkiGuiMapNodeVisual {
     $t2 = New-Object System.Windows.Controls.TextBlock
     $t2.Text = $(if ($n.Context) { [string]$n.Sub + ' ' + [char]0x00B7 + ' shown for context' } else { [string]$n.Sub }); $t2.Style = $w.FindResource('Small'); $t2.TextTrimming = 'CharacterEllipsis'; $t2.TextWrapping = 'NoWrap'
     if ($untrusted) { $t2.SetResourceReference([System.Windows.Controls.TextBlock]::ForegroundProperty, 'B.WarnFore'); $t2.FontWeight = 'SemiBold' }
-    [void]$sp.Children.Add($t1); [void]$sp.Children.Add($t2)
     $max = [math]::Max(40.0, [double]$n.LabelWidth)
-    $used = [math]::Min($max, [math]::Max((Measure-MspkiGuiTextWidth -TextBlock $t1), (Measure-MspkiGuiTextWidth -TextBlock $t2)))
+    $need = [math]::Max((Measure-MspkiGuiTextWidth -TextBlock $t1), (Measure-MspkiGuiTextWidth -TextBlock $t2))
+    $used = [math]::Min($max, $need)
     $sp.Width = $used + 1
+    if ($need -le $max) {
+        # REL-2D: both lines fit, so they are one text of two lines (the same pixels; the accessibility service is told of one object, not
+        # two, for each of a hundred nodes). A line that must end in an ellipsis keeps a text of its own.
+        $both = New-Object System.Windows.Controls.TextBlock
+        $both.FontSize = 12; $both.TextWrapping = 'NoWrap'; $both.TextTrimming = 'CharacterEllipsis'; $both.LineHeight = 16
+        $both.SetResourceReference([System.Windows.Controls.TextBlock]::ForegroundProperty, 'B.Text')
+        $r1 = New-Object System.Windows.Documents.Run($t1.Text); $r1.FontWeight = 'SemiBold'
+        $r2 = New-Object System.Windows.Documents.Run($t2.Text); $r2.FontWeight = $t2.FontWeight
+        $r2.SetResourceReference([System.Windows.Documents.TextElement]::ForegroundProperty, $(if ($untrusted) { 'B.WarnFore' } else { 'B.Muted' }))
+        $both.Inlines.Add($r1); $both.Inlines.Add((New-Object System.Windows.Documents.LineBreak)); $both.Inlines.Add($r2)
+        [System.Windows.Automation.AutomationProperties]::SetName($both, ('{0}, {1}' -f $t1.Text, $t2.Text))
+        [void]$sp.Children.Add($both)
+    }
+    else { [void]$sp.Children.Add($t1); [void]$sp.Children.Add($t2) }
     $lab = New-Object System.Windows.Controls.Border
     $lab.Child = $sp; $lab.Padding = New-Object System.Windows.Thickness(4, 1, 4, 1); $lab.CornerRadius = New-Object System.Windows.CornerRadius(4)
     $lab.SetResourceReference([System.Windows.Controls.Border]::BackgroundProperty, 'B.Card')
@@ -393,10 +437,7 @@ function New-MspkiGuiMapLinkVisual {
         $marker.Width = 16; $marker.Height = 16; $marker.CornerRadius = New-Object System.Windows.CornerRadius(8)
         $marker.Background = $w.FindResource($markKey); $marker.BorderBrush = $w.FindResource('B.Card'); $marker.BorderThickness = New-Object System.Windows.Thickness(1.5)
         $marker.ToolTip = [string]$Link.Text
-        $mg = New-Object System.Windows.Controls.TextBlock
-        $mg.Style = $w.FindResource('Glyph'); $mg.Text = [string][char]$markGlyph; $mg.FontSize = 8; $mg.FontWeight = 'Bold'; $mg.Foreground = $w.FindResource('B.OnData')
-        $mg.HorizontalAlignment = 'Center'; $mg.VerticalAlignment = 'Center'
-        $marker.Child = $mg
+        $marker.Child = New-MspkiGuiMapIcon -Text ([string][char]$markGlyph) -Size 8 -Brush $w.FindResource('B.OnData') -Bold
         [System.Windows.Controls.Canvas]::SetLeft($marker, $mx - 8); [System.Windows.Controls.Canvas]::SetTop($marker, $my - 8)
         [System.Windows.Controls.Panel]::SetZIndex($marker, 2)
         [void]$Canvas.Children.Add($marker)
@@ -482,6 +523,7 @@ function New-MspkiGuiBuildPaths {
         FillC = New-Object System.Windows.PropertyPath('(0).(1)', [System.Windows.Shapes.Shape]::FillProperty, [System.Windows.Media.SolidColorBrush]::ColorProperty)
         LineC = New-Object System.Windows.PropertyPath('(0).(1)', [System.Windows.Shapes.Shape]::StrokeProperty, [System.Windows.Media.SolidColorBrush]::ColorProperty)
         ForeC = New-Object System.Windows.PropertyPath('(0).(1)', [System.Windows.Controls.TextBlock]::ForegroundProperty, [System.Windows.Media.SolidColorBrush]::ColorProperty)
+        IconC = New-Object System.Windows.PropertyPath('(0).(1)', [System.Windows.Documents.Glyphs]::FillProperty, [System.Windows.Media.SolidColorBrush]::ColorProperty)
         DashOff = New-Object System.Windows.PropertyPath([System.Windows.Shapes.Shape]::StrokeDashOffsetProperty)
         Out = $out; InOut = (New-MspkiGuiEase -Mode InOut)
     }
@@ -548,7 +590,7 @@ function Add-MspkiGuiNodeBuild {
         $tr = 200.0 + 40 * $SettleIndex
         Add-MspkiGuiKeyAnimation -Storyboard $sb -Target $D.Circle -Path $P.FillC -StartMs $tr -DurationMs 280 -From $D.NeutralFill -To $D.Fill -Color
         Add-MspkiGuiKeyAnimation -Storyboard $sb -Target $D.Circle -Path $P.LineC -StartMs $tr -DurationMs 280 -From $D.NeutralLine -To $D.Line -Color
-        Add-MspkiGuiKeyAnimation -Storyboard $sb -Target $D.Icon -Path $P.ForeC -StartMs $tr -DurationMs 280 -From $D.NeutralFore -To $D.Fore -Color
+        Add-MspkiGuiKeyAnimation -Storyboard $sb -Target $D.Icon -Path $(if ($D.Icon -is [System.Windows.Documents.Glyphs]) { $P.IconC } else { $P.ForeC }) -StartMs $tr -DurationMs 280 -From $D.NeutralFore -To $D.Fore -Color
         if ($null -ne $D.Mark) { Add-MspkiGuiKeyAnimation -Storyboard $sb -Target $D.Mark -Path $P.Op -StartMs ($tr + 160) -DurationMs 200 -From 0 -To 1 -Ease $P.Out }
         return
     }
@@ -562,7 +604,7 @@ function Add-MspkiGuiNodeBuild {
     $tr = [math]::Max([double]$n.ResultMs, $t0 + 200)
     Add-MspkiGuiKeyAnimation -Storyboard $sb -Target $D.Circle -Path $P.FillC -StartMs $tr -DurationMs 240 -From $D.NeutralFill -To $D.Fill -Color
     Add-MspkiGuiKeyAnimation -Storyboard $sb -Target $D.Circle -Path $P.LineC -StartMs $tr -DurationMs 240 -From $D.NeutralLine -To $D.Line -Color
-    Add-MspkiGuiKeyAnimation -Storyboard $sb -Target $D.Icon -Path $P.ForeC -StartMs $tr -DurationMs 240 -From $D.NeutralFore -To $D.Fore -Color
+    Add-MspkiGuiKeyAnimation -Storyboard $sb -Target $D.Icon -Path $(if ($D.Icon -is [System.Windows.Documents.Glyphs]) { $P.IconC } else { $P.ForeC }) -StartMs $tr -DurationMs 240 -From $D.NeutralFore -To $D.Fore -Color
     if ($null -ne $D.Mark) { Add-MspkiGuiKeyAnimation -Storyboard $sb -Target $D.Mark -Path $P.Op -StartMs ($tr + 120) -DurationMs 200 -From 0 -To $dim -Ease $P.Out }
     # A probe: two pulses expand from the address and fade out (base opacity 0, so nothing stays behind).
     if ($null -ne $D.Pulse -and [double]$n.ProbeMs -gt 0) {

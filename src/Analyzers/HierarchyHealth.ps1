@@ -384,6 +384,24 @@ function Test-MspkiNtAuthAiaMatch {
         $life = $(if ($conf -eq 'Confirmed') { '{0} (confirmed by the CA: {1})' -f $c.Lifecycle, $basis } elseif ($conf -and $conf -ne 'Unknown') { '{0} ({1}: {2})' -f $c.Lifecycle, $conf, ($basis -replace '^Inferred:\s*', '') } elseif ($basis) { '{0} ({1})' -f $c.Lifecycle, $basis } else { [string]$c.Lifecycle })
         $leftover = [bool](& $prop $c 'Leftover')
         $ev = @(('In NTAuth: yes; in AIA: no; lifecycle: {0}' -f $life), ('Valid {0:yyyy-MM-dd} to {1:yyyy-MM-dd}' -f $c.NotBefore, $c.NotAfter))
+        # REL-2D (D59, CHECK-3B C3B-16): the name above is only the common name in the certificate. When another certificate is tied to a CA
+        # of that name by the CA's own keys and this one is tied to no CA, it is a stranger (an earlier installation with another suffix,
+        # another forest): never "the current certificate" of that CA, and never to be published in AIA.
+        if (-not [string](& $prop $c 'CAName') -and -not [string](& $prop $c 'LookalikeOf')) {
+            $own = @($CACertificates | Where-Object { [string](& $prop $_ 'CAName') -and ([string]$_.CAName -eq $name -or (Get-MspkiShortName $_.Subject) -eq $name) })
+            if ($own.Count -gt 0 -and @($own | Where-Object { [string]$_.Subject -eq [string]$c.Subject }).Count -eq 0) {
+                $ev = @('In NTAuth: yes; in AIA: no', ('Subject: {0}' -f $c.Subject), ('Issuer: {0}' -f [string](& $prop $c 'Issuer')), ('Thumbprint (SHA-1): {0}; valid {1:yyyy-MM-dd} to {2:yyyy-MM-dd}' -f $c.Thumbprint, $c.NotBefore, $c.NotAfter)
+                    ('Certificates of {0} read in this run: {1}. This certificate has another subject and none of their public keys, and none of them names it as its previous CA certificate.' -f $name, (@($own | ForEach-Object { '{0} ({1})' -f $_.Subject, $_.Thumbprint }) -join '; ')))
+                [void]$out.Add((New-MspkiHierarchyFinding -EntityIds @((Get-MspkiEntityId -Type 'CACertificate' -Key $c.Thumbprint)) -P @{
+                    Category = 'Hierarchy'; Role = 'IssuingCA'; Target = ('{0} ({1})' -f $c.Subject, $c.Thumbprint); RelatedCA = $name
+                    Status = 'Warning'; StatusCode = 'CONFIG_MISMATCH'; Severity = 'Medium'; Confidence = 'Confirmed'; Sources = @('AD:NTAuthCertificates', 'AD:AIA')
+                    Message = ('A certificate in NTAuth has only the common name of {0} (valid to {1:yyyy-MM-dd}), not its full subject and none of its keys: a lookalike leftover, not a generation of that CA. It is trusted for logon.' -f $name, $c.NotAfter)
+                    Evidence = $ev
+                    Notes = 'NTAuth decides which CAs may issue logon certificates (smart card, Windows Hello, NDES/Intune device logon). Whoever holds the key of this certificate is trusted for that under the name of another CA.'
+                    Remediation = 'Find out where it came from (an earlier installation of a CA with the same name, a test, or a copy from another forest). If nothing depends on it, the PKI owner keeps a copy and removes it from NTAuth (Enterprise Admins; the Enterprise PKI console, Manage AD Containers).' }))
+                continue
+            }
+        }
         $mine = [string](& $prop $c 'CAVersion')
         $cur = @($CACertificates | Where-Object { $_ -ne $c -and [string]$_.Lifecycle -eq 'Current' -and (([string]$_.CAName -and [string]$_.CAName -eq [string]$c.CAName) -or [string]$_.Subject -eq [string]$c.Subject) })[0]
         if ($mine -and $null -ne $cur -and [string](& $prop $cur 'CAVersion')) {

@@ -2,6 +2,9 @@
 # window, off-screen, in the 20 places of GUI-8's audit (eleven pages, five more views of "CAs and templates", the command palette
 # and three sheets) and its three palettes (light, dark, high contrast) at the minimum size, and in the light palette also at
 # 1280 x 672 (a 1920 x 1080 screen at 150 %, maximised) and at 1920 x 1080.
+# REL-2D (CHECK-3C C3C-07): all nine pairs of size and palette now, and four kinds of place that were not looked at: the run options, every
+# stop of the tour, the notices (one of each tone, with their longest real texts) and the welcome page (as it opens, and after a run that
+# failed). A text squeezed to less than three letters is a fault also when it has a tooltip; a check at the end proves the rule sees it.
 # The rule (the owner's): text is never cut where nobody can tell. Cut text ends in an ellipsis and its full text is in a tooltip
 # (the accessible name of a text is always its full text), or it wraps. What counts as cut, and the limits of the audit, are said
 # where the audit lives: $script:Gui9CutAudit in tests\Gui9.Shared.ps1.
@@ -51,6 +54,20 @@ BeforeAll {
             foreach ($tp in @($g.Data.Inventory.CACertificates | ForEach-Object { [string]$_.Thumbprint } | Where-Object { $_ })) {
                 if (Open-MspkiGuiCaCertSheet -Thumbprint $tp) { & $settle; & $cutAudit ('{0} sheet-certificate' -f $label); [void](Close-MspkiGuiSheet); & $settle; break }
             }
+            # C3C-07: the run options, the tour and the notices.
+            $ui.ExpOptions.IsExpanded = $true; & $settle; & $cutAudit ('{0} options' -f $label); $ui.ExpOptions.IsExpanded = $false; & $settle
+            Start-MspkiGuiTour; & $settle
+            foreach ($stop in 1..@($g.TourStops).Count) { if ($ui.TourLayer.Visibility -eq 'Visible') { & $cutAudit ('{0} tour-{1}' -f $label, $stop) }; if ($stop -lt @($g.TourStops).Count) { Step-MspkiGuiTour -By 1; & $settle } }
+            Stop-MspkiGuiTour; & $settle
+            $ui.ToastHost.Children.Clear()
+            foreach ($n in @(
+                    @{ Title = 'Export finished'; Text = '1,234 findings written to C:\Users\a.long.account.name\Documents\MSPKI Health Check\findings-of-the-forest-corp.example.test-20261120-092900.csv'; Tone = 'Good' },
+                    @{ Title = 'Not copied'; Text = 'The clipboard is in use by another program. Try again.'; Tone = 'Warn' },
+                    @{ Title = 'The run stopped with an error'; Text = 'The Overview says what it means and what to try.'; Tone = 'Bad' })) { [void](Show-MspkiGuiToast @n -Seconds 600) }
+            & $settle; & $cutAudit ('{0} notices' -f $label) $ui.ToastHost
+            $ui.ToastHost.Children.Clear()
+            [void](Show-MspkiGuiToast -Text 'Building a read-only report of these results (no fix scripts, because they were opened from a file)...' -Tone Info -Seconds 600); & $settle
+            & $cutAudit ('{0} notice' -f $label) $ui.ToastHost; $ui.ToastHost.Children.Clear(); & $settle
         }
         $minSize = Get-MspkiGuiSnapshotMinimumSize -Window $win
         $size = { param([double]$w, [double]$h) Set-MspkiGuiSnapshotLayout -Window $win -Width $w -Height $h; & $settle }
@@ -92,22 +109,51 @@ BeforeAll {
         if ($null -ne $g.MapPageDrawn) { Update-MspkiGuiMapPage }
         & $settle
         & $everywhere 'min High'; & $mark 'min High'
+        $high = { Set-MspkiGuiPalette -Window $win -Theme HighContrast; $g.ThemeEffective = 'HighContrast'; & $settle }
+        & $size 1280 672; & $everywhere 'w150 High'; & $mark 'w150 High'
+        & $size 1920 1080; & $everywhere 'fhd High'; & $mark 'fhd High'
+        Set-MspkiGuiTheme -Mode Dark -Force; & $settle
+        & $everywhere 'fhd Dark'; & $mark 'fhd Dark'
+        & $size 1280 672; & $everywhere 'w150 Dark'; & $mark 'w150 Dark'
+        # The rule about squeezed text sees a real one: a name with a tooltip, given no room, is found; then the name gets its room back.
+        Select-MspkiGuiTab -Index 9; & $settle; Set-MspkiGuiPkiView -Mode Hierarchy; & $settle
+        $was = $cutHard.Count; $probe = $ui.TxtPkiHierSummary; $probe.ToolTip = [string]$probe.Text
+        $holder = [System.Windows.Media.VisualTreeHelper]::GetParent($probe); $around = [double]$holder.Padding.Left + [double]$holder.Padding.Right
+        $proof = @(foreach ($room in 0.0, 10.0) { $holder.Width = $around + $room; & $settle; $null = $cutSeen.RemoveWhere([Predicate[string]]{ param($k) $k -like 'none|*' }); & $cutAudit 'proof Dark TabPki' $ui.PkiHierPanel; $cutHard.Count - $was; while ($cutHard.Count -gt $was) { $cutHard.RemoveAt($was) } })
+        $holder.ClearValue([System.Windows.FrameworkElement]::WidthProperty); $probe.ClearValue([System.Windows.FrameworkElement]::ToolTipProperty); & $settle
+        # The welcome page: as it opens, and after a run that ended without results.
+        Select-MspkiGuiTab -Index 0; Clear-MspkiGuiResult; & $settle
+        foreach ($theme in 'Dark', 'Light', 'High') {
+            if ($theme -eq 'High') { & $high } else { Set-MspkiGuiTheme -Mode $theme -Force; & $settle }
+            foreach ($at in @(@('min', $minSize.Width, $minSize.Height), @('w150', 1280, 672), @('fhd', 1920, 1080))) {
+                & $size $at[1] $at[2]
+                $ui.WelcomeError.Visibility = 'Collapsed'; $ui.WelcomeSteps.Visibility = 'Visible'; & $settle; & $cutAudit ('{0} {1} welcome' -f $at[0], $theme)
+                Show-MspkiGuiRunError -Problem 'The specified domain either does not exist or could not be contacted.'; & $settle; & $cutAudit ('{0} {1} welcome-after-an-error' -f $at[0], $theme)
+            }
+        }
+        & $mark 'welcome'
         $win.Close(); Stop-MspkiGuiWatchCheck
-        [pscustomobject]@{ Hard = $cutHard.ToArray(); Soft = $cutSoft.ToArray(); Text = [int]$cutCount.Text; Trimmed = [int]$cutCount.Trimmed; Places = [int]$cutCount.Places; Names = ($cutPlaces.ToArray() -join ', '); RowBad = $rowBad.ToArray(); RowsSeen = [int]$rowSeen.Rows }
+        [pscustomobject]@{ Hard = $cutHard.ToArray(); Soft = $cutSoft.ToArray(); Text = [int]$cutCount.Text; Trimmed = [int]$cutCount.Trimmed; Places = [int]$cutCount.Places; Names = ($cutPlaces.ToArray() -join ', '); RowBad = $rowBad.ToArray(); RowsSeen = [int]$rowSeen.Rows; Proof = $proof }
     }.ToString()
     $script:R = Invoke-Gui9Sta -Arguments @($script:GuiFolder, $script:ModulePath, $runFile, (Join-Path $TestDrive 'out')) -Script ($script:Gui9Open + "`n" + $script:Gui9Measure + "`n" + $script:Gui9CutAudit + "`n" + $body) | Select-Object -Last 1
     Save-Gui9Dump -Name 'Gui9.CutText' -Value $script:R
 }
 
-Describe 'GUI-9 item 3: no text of the window is cut where nobody can tell (20 places, three palettes, three sizes)' {
-    It 'looked at the 20 places in each palette at the minimum size, and in the light palette at two more sizes' {
-        # 5 x 20, and the two lists of certificates three times each while the window changes size.
-        $script:R.Places | Should -Be 106 -Because $script:R.Names
-        $script:R.Text | Should -BeGreaterThan 15000
+Describe 'GUI-9 item 3: no text of the window is cut where nobody can tell (30 places, three palettes, three sizes)' {
+    It 'looked at every place in each of the three palettes at each of the three sizes' {
+        # 9 x 28 (the 20 places, the run options, five stops of the tour, two looks at the notices), the two lists of certificates three
+        # times each while the window changes size, the proof twice, and the welcome page twice in each of the nine pairs.
+        $script:R.Places | Should -Be (252 + 6 + 2 + 18) -Because $script:R.Names
+        $names = [string]$script:R.Names
+        foreach ($size in 'min', 'w150', 'fhd') { foreach ($theme in 'Light', 'Dark', 'High') { foreach ($place in 'TabSummary', 'TabPki-Issued', 'sheet-certificate', 'options', 'tour-1', 'tour-5', 'notices', 'notice', 'welcome', 'welcome-after-an-error') { ($names -split ', ') | Should -Contain ('{0} {1} {2}' -f $size, $theme, $place) } } }
+        $script:R.Text | Should -BeGreaterThan 30000
         # The audit sees text that ends in an ellipsis too (it is allowed, with a tooltip).
         $script:R.Trimmed | Should -BeGreaterThan 50
     }
-    It 'no text is cut without an ellipsis' {
+    It 'a text squeezed to nothing is found, tooltip or not (the audit proves it on a real name)' {
+        (@($script:R.Proof) -join ' ') | Should -Be '1 1'
+    }
+    It 'no text is cut without an ellipsis, and none is squeezed to nothing' {
         (@($script:R.Hard) -join "`n") | Should -Be ''
     }
     It 'C3C-02: every row of the two lists of certificates is as wide as its list after the window shrank, after coming back and after it grew' {

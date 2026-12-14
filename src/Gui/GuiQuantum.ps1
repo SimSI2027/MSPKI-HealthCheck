@@ -494,7 +494,8 @@ function Get-MspkiGuiQuantumColumnPlan {
     $nameMin = 170; $nameGood = 240
     # Each column: the least it needs and the width it is given when there is room.
     # GUI-9: the class column holds its longest words whole ("Quantum-vulnerable" with its mark needs 158 px; it had 156).
-    $min = [ordered]@{ ItemText = 124; ClassOrder = 160; KeyText = $key; SignatureText = $sig; Hierarchy = 170; Touchpoint = 140; ValidTo = 92; AfterText = 120 }
+    # REL-2D (C3C-13): the date column holds its widest date ("20 May 2026", 75 px) and the cell's padding (20 px); it had 92.
+    $min = [ordered]@{ ItemText = 124; ClassOrder = 160; KeyText = $key; SignatureText = $sig; Hierarchy = 170; Touchpoint = 140; ValidTo = 96; AfterText = 120 }
     $good = @{ ItemText = 150; ClassOrder = 170; KeyText = $key + 10; SignatureText = $sig + 10; Hierarchy = 220; Touchpoint = 200; ValidTo = 104; AfterText = 130 }
     $p = [ordered]@{}; foreach ($k in $min.Keys) { $p[$k] = [double]$min[$k] }
     $sum = { $s = 0.0; foreach ($k in @($p.Keys)) { $s += [double]$p[$k] }; $s }

@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### Fixed
+- With an earlier results file open, the blue read-only bar keeps its height while the run options are open, at every window size.
+- Windows contrast themes: the focus ring on a selected row (the page list, the Timeline) stands out clearly from the row.
+- "CAs and templates": the Hierarchy list shows four CAs at the smallest window size (it showed three), and the rounded corners of the
+  card are whole in the Watch-list view too.
+- An object's details say "Quantum-vulnerable" instead of an internal word, and the date column of the Quantum inventory holds its dates.
+- A certificate that has only a CA's common name is called a lookalike, with its own advice, no longer that CA's current certificate.
+- Quantum Readiness says "could not check", and why, in three uncommon cases where it said "Not met".
+
 ## 0.1.0-test2 - 2026-12-13
 
 A test release. It lists everything that changed since **v0.1.0-test1** (2026-11-29).

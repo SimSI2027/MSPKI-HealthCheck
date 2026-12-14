@@ -5,12 +5,13 @@
 # (Case-sensitive. The catalog's own entry numbers, RP-nn, and the codes of the quantum findings, PQ-nn, are names a user sees on
 # purpose: the backup folder and the finding carry them.)
 $script:MspkiInternalLabelPatterns = [ordered]@{
-    'decision number'    = '(?i:\bowner\s+decisions?\b)|(?<!\{\d:)\bD[1-9]\d?\b(?![-:.]\d)|(?i:\bchief of staff\b)'
+    'decision number'    = '(?i:\bowner\s+decisions?\b)|(?<!\{\d:)\bD[1-9]\d{0,2}\b(?![-:.]\d)|(?i:\bchief of staff\b)'
     'rule number'        = '(?i:\bhard rules?\b)|\b[Rr]ules? \d+\b'
     'project plan'       = '\bROADMAP\b|\bPROGRESS\.md\b|(?i:\bcoverage gap\b)'
+    'project paper'      = '(?i:\bplaybook\b)|\b(?:REQUIREMENTS|SCENARIOS|FIX-MODE|GUI-DESIGN|GUI-EXPERIENCE|LAB-BUILD|LAB-FACTS|LAB-SECRETS|NAME-MAP|NAMING|DEMO-WORLD|REF-INVENTORY|KNOWLEDGE-SOURCES|REMEDIATION-PLAYBOOK|MIGRATION-DESIGN|MIGRATION-EVIDENCE|PARITY|RESEARCH|LEDGER)\.(?:md|txt)\b|\b(?:FIX-MODE|REMEDIATION-PLAYBOOK|KNOWLEDGE-SOURCES|DEMO-WORLD|REF-INVENTORY|MIGRATION-DESIGN)\b'
     'requirement number' = '\bREQUIREMENTS\b|\b(?:FS|FX|PW|GX|DS|UX|SC|NF|FR)-\d+[a-z]?\b'
     'session name'       = '\b(?:FIX|NIGHT|GUI|PQC|BUILD|CHECK|VERIFY|LAB|LAB-BATCH|FINISH|AUDIT|DAY|WAVE|MIG|RECOVER|DOCS|TRUST-FW|TEST-ROUND|REVIEW-GUI)-\d+[A-Z]?\b|\bAudit \d\b'
-    'finding number'     = '(?<!A-)\b[A-Z]{1,2}\d[A-Z]?-\d{1,2}\b|\b(?!S-1\b)[A-Z]-\d{1,2}\b(?!-)|\b[Rr]uling\b'
+    'finding number'     = '(?<!A-)\b[A-Z]{1,2}\d{1,2}[A-Z]?-\d{1,2}\b|\b(?!S-1\b)[A-Z]-\d{1,2}\b(?!-)|\b[Rr]uling\b'
 }
 
 $script:MspkiRunbookStepIds = $null
@@ -32,7 +33,7 @@ function Get-MspkiCodeText {
     $kinds = { param($n) $n -is [System.Management.Automation.Language.StringConstantExpressionAst] -or $n -is [System.Management.Automation.Language.ExpandableStringExpressionAst] }
     foreach ($s in $ast.FindAll($kinds, $true)) {
         if ([string]$s.StringConstantType -eq 'BareWord') { continue }
-        if ([string]$s.Value -cmatch '^D\d{1,2}$') { continue }
+        if ([string]$s.Value -cmatch '^D\d{1,3}$') { continue }
         [pscustomobject]@{ Line = $s.Extent.StartLineNumber; Where = 'string'; Text = [string]$s.Value }
     }
     if ($Help) {

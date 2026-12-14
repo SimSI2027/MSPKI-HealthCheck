@@ -51,6 +51,22 @@ Describe 'The comparison itself' {
         $now = $script:Base.Replace($From, $To); $now | Should -Not -BeExactly $script:Base
         Compare-MspkiProvenScript -Proven $script:Base -Current $now | Should -Not -BeExactly ''
     }
+    # REL-2D (CHECK-3C C3C-08): three changes that only look like text and alter what a script does.
+    It 'refuses <What>' -ForEach @(
+        @{ What = 'a message before param(...): the parameters stop working'; Proven = ''; Now = "Write-Host 'Read this first.'`n{0}" }
+        @{ What = 'a message between a command and the $? test after it'; Proven = "Set-Thing`nif (-not `$?) { exit 1 }`n"; Now = "Set-Thing`nWrite-Host 'done'`nif (-not `$?) { exit 1 }`n" }
+        @{ What = 'the same with a comment and a second message between'; Proven = "Set-Thing`n`$ok = `$?`n"; Now = "Set-Thing`nWrite-Host 'a'`n# note`nWrite-Warning 'b'`n`$ok = `$?`n" }
+        @{ What = 'a message at the end of the block before the $? test'; Proven = "if (`$v) { Set-Thing }`nif (`$?) { exit 0 }`n"; Now = "if (`$v) { Set-Thing; Write-Host 'x' }`nif (`$?) { exit 0 }`n" }
+        @{ What = 'a message in a loop that asks $?'; Proven = "while (-not `$?) { Set-Thing }`n"; Now = "while (-not `$?) { Set-Thing; Write-Host 'x' }`n" }
+        @{ What = 'a changed Write-Output value inside a hashtable argument'; Proven = "Set-Thing @{{ A = if (`$v) {{ Write-Output 'one' }} }}`n" -f 0; Now = "Set-Thing @{{ A = if (`$v) {{ Write-Output 'two' }} }}`n" -f 0 }
+    ) {
+        $was = $(if ($Proven) { $Proven } else { $script:Base }); $now = $(if ($Proven) { $Now } else { $Now.Replace('{0}', $script:Base) })
+        Compare-MspkiProvenScript -Proven $was -Current $now | Should -Not -BeExactly ''
+        Compare-MspkiProvenScript -Proven $now -Current $now | Should -BeExactly '' -Because 'a text equals itself'
+    }
+    It 'still allows a message where nothing asks $?' {
+        Compare-MspkiProvenScript -Proven "Set-Thing`n`$v = 1`nif (`$?) { exit 0 }`n" -Current "Set-Thing`nWrite-Host 'x'`n`$v = 1`nif (`$?) { exit 0 }`n" | Should -BeExactly ''
+    }
     It 'gives one hash for a text, whatever its line ends' {
         Get-MspkiScriptTextHash -Text "a`r`nb`r`n" | Should -BeExactly (Get-MspkiScriptTextHash -Text "a`nb")
         Get-MspkiScriptTextHash -Text 'a' | Should -Match '^[0-9a-f]{64}$'

@@ -177,6 +177,18 @@ Describe 'RECOVER-1: the leftover check' {
         finally { if (-not $proc.HasExited) { $proc.Kill() } }
     }
 
+    It 'a window title counts only when the page is one the product or a test opens, not the project''s web page in a browser (REL-2D, C3B-02)' {
+        foreach ($t in 'MSPKI Health Check', 'MSPKI Health Check - corp.example.test - Microsoft Edge', 'MSPKI Health Check - corp.example.test and 3 more pages - Work - Browser',
+            ('MSPKI Health Check ' + [char]0xB7 + ' interactive demo - Browser'), 'PKI health summary: corp.example.test - Browser', 'PKI health summary - Browser') {
+            Test-TestLeftoverTitle -Title $t | Should -BeTrue -Because $t
+        }
+        foreach ($t in ('Release MSPKI Health Check v0.1.0-test2 (test release 2) ' + [char]0xB7 + ' owner/MSPKI-HealthCheck ' + [char]0xB7 + ' GitHub - Browser'),
+            'GitHub - owner/MSPKI-HealthCheck: MSPKI Health Check, a read-only check - Browser', 'MSPKI Health Check v0.1.0-test2 (test release 2) - Mail', 'Notes about the MSPKI Health Check - Editor', '') {
+            Test-TestLeftoverTitle -Title $t | Should -BeFalse -Because $t
+        }
+        (Get-Content -LiteralPath (Join-Path $PSScriptRoot 'TestHelpers.ps1') -Raw) | Should -Match '(?s)function Get-TestLeftover \{.*elseif \(Test-TestLeftoverTitle -Title \$title\)'
+    }
+
     It 'never lists the process that asks, or its ancestors (the harness itself)' {
         $mine = @(Get-TestLeftover | Where-Object { $_.ProcessId -eq $PID })
         $mine.Count | Should -Be 0

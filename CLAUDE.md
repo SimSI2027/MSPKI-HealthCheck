@@ -288,6 +288,11 @@ An optional Fix mode (remediation, off by default, a separate module) is being d
 - **D96. Full version everywhere.** Reports, result files and exports name the full build version (for example 0.1.0-test2), from the same
   source the window uses.
 
+### Owner decision of 2026-12-13, later (standing; given for session REL-2D)
+- **D97. Timing limits stay.** The window's timing limits stay as they are (150 ms, median of 5 after a warm-up). When a page is near its
+  limit, the page is made faster; a limit is never raised to pass. Target for the Timeline and the map: a median of 120 ms or less on the
+  dev VM, so normal variation stays under the limit.
+
 ## Hard rules (never break these)
 1. **The scan engine is read-only. The only exception is the Remediation module, which acts only when the user has turned on Fix
    mode and confirmed one specific fix.** The scan engine never installs, enrolls, requests, revokes, publishes, restarts, repairs or

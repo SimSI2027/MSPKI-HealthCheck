@@ -140,6 +140,61 @@ Describe 'C3B-11: a run without network requests' {
     }
 }
 
+# REL-2D (CHECK-3C C3C-05): three uncommon ways to a "not met" without evidence.
+Describe 'C3C-05: refused in part is "could not check" too' {
+    It 'the Enrollment Services container refused: "no Enterprise CA was found" is not said, and the right is named' {
+        $refused = New-MspkiFinding -Category 'CA' -Target 'Enrollment Services' -Status 'Skipped' -StatusCode 'PERMISSION_DENIED' -Sources @('AD:EnrollmentServices') -Message 'x'
+        $r = & $script:Analyze (& $script:Classical -CAs @() -Findings @($refused))
+        foreach ($like in 'At least one CA platform*', 'CA certificates and CRLs of a capable CA*') {
+            $c = & $script:C $r 2 $like
+            ($null -eq $c.Met) | Should -BeTrue -Because $like
+            $c.Evidence | Should -Match 'Read permission on CN=Enrollment Services'
+        }
+        $r.Model.Stage.Number | Should -Be 1
+        # No answer is not a missing right.
+        $late = New-MspkiFinding -Category 'CA' -Target 'Enrollment Services' -Status 'Error' -StatusCode 'TIMEOUT' -Sources @('AD:EnrollmentServices') -Message 'x'
+        $c = & $script:C (& $script:Analyze (& $script:Classical -CAs @() -Findings @($late))) 2 'At least one CA platform*'
+        ($null -eq $c.Met) | Should -BeTrue; $c.Evidence | Should -Not -Match 'permission'
+    }
+    It 'the container read and empty (or absent) is still "not met"' {
+        $none = New-MspkiFinding -Category 'CA' -Target 'Enrollment Services' -Status 'Information' -StatusCode 'NOT_DISCOVERED' -Sources @('AD:EnrollmentServices') -Message 'x'
+        $c = & $script:C (& $script:Analyze (& $script:Classical -CAs @() -Findings @($none))) 2 'At least one CA platform*'
+        $c.Met | Should -Be $false; $c.Evidence | Should -Match 'no Enterprise CA was found'
+    }
+    It 'a pilot whose Enrollment Services container was refused: no issuing CA found and no template published are "could not check"' {
+        $e = & $script:Estate; $e.Discovery.Inventory.EnterpriseCAs = @()
+        $e.Findings = @(New-MspkiFinding -Category 'CA' -Target 'Enrollment Services' -Status 'Skipped' -StatusCode 'PERMISSION_DENIED' -Sources @('AD:EnrollmentServices') -Message 'x')
+        $r = & $script:Analyze $e
+        foreach ($like in 'A post-quantum hierarchy*', 'At least one post-quantum template*') { $c = & $script:C $r 3 $like; $c.Met | Should -Not -Be $true; ($null -eq $c.Met) | Should -BeTrue -Because ($like + ': ' + $c.Evidence) }
+    }
+    It 'a capable CA that answered, but refused its publication addresses: "could not check"; one list read without HTTP is enough for "not met"' {
+        $mk = { param([string[]]$Failed, $Aia, $Cdp)
+            $e = & $script:Classical -CAs @(@{ Name = 'CA01'; Outcome = 'Read'; Build = 26100; Scheme = 'http' })
+            $e.Discovery.Inventory.EnterpriseCAs[0].Properties = [pscustomobject]@{ SigningCertificates = @([pscustomobject]@{ Index = 0; AiaUrls = @($Aia); CdpUrls = @($Cdp); BaseCrl = $null; DeltaCrl = $null })
+                PropertyErrors = @($Failed | ForEach-Object { [pscustomobject]@{ Property = $_; HResult = '0x80070005'; Class = 'PermissionDenied'; Message = 'x' } }) }
+            & $script:C (& $script:Analyze $e) 2 'CA certificates and CRLs of a capable CA*' }
+        $c = & $mk @('CertAiaUrls[0]', 'CertCdpUrls[0]') @() @()
+        ($null -eq $c.Met) | Should -BeTrue; $c.Evidence | Should -Match 'CA01'; $c.Evidence | Should -Match 'did not give'; $c.Evidence | Should -Not -Match 'did not answer'
+        $c = & $mk @('CertCdpUrls[0]') @('http://pki.example.test/a.crt') @()
+        ($null -eq $c.Met) | Should -BeTrue
+        $c = & $mk @('CertCdpUrls[0]') @('ldap:///CN=x') @()
+        $c.Met | Should -Be $false
+        $c = & $mk @() @() @()
+        $c.Met | Should -Be $false -Because 'the CA answered and has no such addresses'
+    }
+    It 'one of several watched addresses gave no certificate: "could not check", and the line names it' {
+        $stage4 = { param([string[]]$Answered, [string]$Watch)
+            $rows = @($Answered | ForEach-Object { [pscustomobject]@{ Touchpoint = 'WatchList'; Class = 'QuantumVulnerable'; SignatureClass = 'QuantumVulnerable'; SourceAddress = $_; Hierarchy = '' } })
+            $inv = (& $script:Classical -CAs @()).Discovery.Inventory
+            @((InModuleScope MspkiHealthCheck -Parameters @{ I = $inv; R = $rows; W = $Watch } { param($I, $R, $W) Get-MspkiQuantumStageCriteria -Inventory $I -Rows $R -WatchAddress $W }).Stage4)[0] }
+        $c = & $stage4 @('www.example.test') 'www.example.test, shop.example.test:8443'
+        ($null -eq $c.Met) | Should -BeTrue; $c.Evidence | Should -Match 'shop\.example\.test:8443'; $c.Evidence | Should -Not -Match 'www\.example\.test'
+        (& $stage4 @('www.example.test', 'shop.example.test:8443') 'www.example.test, shop.example.test:8443').Met | Should -Be $false
+        # An address that has no certificate to show (plain HTTP) is not waited for.
+        (& $stage4 @('www.example.test') 'www.example.test, http://ndes01.corp.example.test/certsrv/mscep/mscep.dll').Met | Should -Be $false
+    }
+}
+
 Describe 'C3B-11: the rule for every criterion, every stage and every place that shows them' {
     BeforeAll {
         $one = @{ Name = 'CA01'; Outcome = 'Read'; Build = 20348; Scheme = 'http' }

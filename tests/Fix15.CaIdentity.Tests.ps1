@@ -134,6 +134,26 @@ Describe 'C3-02 (D59): a certificate that only copies a CA''s subject is a looka
         $f[0].Message | Should -Match 'the CA itself does not list'
         @($f[0].ConfirmedCauses | ForEach-Object { $_.Cause }) | Should -Contain 'ca-installation-retired'
     }
+    # REL-2D (CHECK-3B C3B-16): a certificate with only the CA's common name (another suffix: an earlier installation, another forest).
+    It 'the NTAuth check never calls a foreign certificate with only the CA''s common name a certificate of that CA' -TestCases @(@{ Read = $true }, @{ Read = $false }) {
+        param($Read)
+        $cur = New-TestCertificate -Subject 'CN=Example-Sub-CA2, DC=corp, DC=example, DC=test' -Signer $script:Root.Full -DaysBefore 60 -DaysValid 730 -WithAki
+        $ca = $script:CaObj | Select-Object *; $ca.Certificates = @($cur.Public)
+        $pr = $script:Props | Select-Object *; $pr.SigningCertificates = @([pscustomobject]@{ Index = 0; Certificate = $cur.Public; StateName = 'Valid'; CAVersion = 'V0.0'; CrlStateName = 'Valid' })
+        $ad = @($script:LookNt, [pscustomobject]@{ Certificate = $cur.Public; Source = 'AD:AIA'; ObjectName = 'Example-Sub-CA2' }, [pscustomobject]@{ Certificate = $cur.Public; Source = 'AD:NTAuthCertificates'; ObjectName = 'NTAuthCertificates' })
+        $entries = @(& $script:Merge $Read $ad $ca $pr)
+        foreach ($e in $entries) { if ($e.Thumbprint -eq $cur.Public.Thumbprint) { $e | Add-Member -NotePropertyName Certificate -NotePropertyValue $cur.Public -Force } }
+        $gens = & $script:Gens $entries
+        $out = @(InModuleScope MspkiHealthCheck -Parameters @{ G = $gens } { param($G) Reset-MspkiEntityGraph; $f = @(Test-MspkiNtAuthAiaMatch -CACertificates $G | Where-Object { $_.Status -eq 'Warning' }); [void](Add-MspkiFindingDiagnosis -Findings $f); $f })
+        $l = @($out | Where-Object { $_.Target -match $script:LookTp })
+        $l.Count | Should -Be 1
+        $l[0].Message | Should -Not -Match '(current certificate|generation) of Example-Sub-CA2'
+        $l[0].Message | Should -Match 'only the common name of Example-Sub-CA2'
+        $l[0].StatusCode | Should -Be 'CONFIG_MISMATCH'; $l[0].Severity | Should -Be 'Medium'
+        ($l[0].Remediation + ' ' + (@($l[0].Diagnosis.Causes | ForEach-Object { $_.Fix }) -join ' ')) | Should -Not -Match 'dspublish|[Pp]ublish (it|the current)' -Because 'publishing a stranger''s certificate in AIA would make it worse'
+        $l[0].Diagnosis.Topic | Should -Be 'CA_CERT_LOOKALIKE'
+        @($l[0].ConfirmedCauses | Where-Object { $null -ne $_ }).Count | Should -Be 0 -Because 'no removal script is offered for it'
+    }
     It 'no per-certificate finding calls the lookalike a (historical) CA certificate of the CA' {
         $entries = @(& $script:WithCert (& $script:Merge $true @($script:LookNt)))
         $out = InModuleScope MspkiHealthCheck -Parameters @{ E = $entries } { param($E)
