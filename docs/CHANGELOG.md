@@ -10,6 +10,13 @@
 - An object's details say "Quantum-vulnerable" instead of an internal word, and the date column of the Quantum inventory holds its dates.
 - A certificate that has only a CA's common name is called a lookalike, with its own advice, no longer that CA's current certificate.
 - Quantum Readiness says "could not check", and why, in three uncommon cases where it said "Not met".
+- Every list, table, tree and drop-down of the window shows where the keyboard is, with a ring that stands out from the row in the light
+  and the dark theme and in every Windows contrast theme. (History showed nothing; others showed only which row was chosen.)
+- The fix scripts and their guide no longer name documents that are not part of the product.
+
+### Changed
+- RP-16 (Web Enrollment sign-in) checks that `/CertSrv` exists on this server and stops, with nothing changed, where it does not.
+- RP-16 and RP-34 end with the exit codes 0, 1 and 2 like the other scripts (43 of the 44; RP-33 is withdrawn).
 
 ## 0.1.0-test2 - 2026-12-13
 
