@@ -2195,7 +2195,7 @@
                           <ListBox.ItemContainerStyle>
                             <Style TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">
                               <Setter Property="Padding" Value="0"/>
-                              <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRingInset}"/>
+                              <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRingRow}"/>
                               <Setter Property="AutomationProperties.Name" Value="{Binding AutomationName}"/>
                               <Setter Property="AutomationProperties.HelpText" Value="{Binding Tip}"/>
                             </Style>

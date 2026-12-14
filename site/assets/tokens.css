@@ -76,6 +76,7 @@
   --c-on-data: #FFFFFF;
   --c-focus-ring: #1B1B1B;
   --c-focus-ring-inner: #FFFFFF;
+  --c-focus-ring-selected: #1B1B1B;
   --c-hover-line: #C7C7C7;
   --c-close-hover-pressed: #A52317;
   --c-field-hover: #FCFCFC;
@@ -149,6 +150,7 @@
     --c-on-data: #101215;
     --c-focus-ring: #FFFFFF;
     --c-focus-ring-inner: #1B1B1B;
+    --c-focus-ring-selected: #FFFFFF;
     --c-hover-line: #5A5F68;
     --c-close-hover-pressed: #A52317;
     --c-field-hover: #2C2F34;
@@ -222,6 +224,7 @@
   --c-on-data: #101215;
   --c-focus-ring: #FFFFFF;
   --c-focus-ring-inner: #1B1B1B;
+  --c-focus-ring-selected: #FFFFFF;
   --c-hover-line: #5A5F68;
   --c-close-hover-pressed: #A52317;
   --c-field-hover: #2C2F34;
