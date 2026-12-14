@@ -437,7 +437,7 @@ function Get-MspkiGuiQuantumCoverage {
     <#
     .SYNOPSIS
     What the page is based on: one row per place the engine reads (its coverage list), with the state in words and an icon ("Read",
-    "Not read", "Needs rights", "Not used", "Not built yet") and the engine's own detail. Partial evidence is shown, never hidden:
+    "Partly read", "Not read", "Needs rights", "Not used", "Not built yet") and the engine's own detail. Partial evidence is shown, never hidden:
     Partial is true when a place that matters was not read. Pure.
     #>
     [CmdletBinding()]
@@ -447,6 +447,7 @@ function Get-MspkiGuiQuantumCoverage {
             $pill = switch ([string]$c.State) {
                 'Read' { New-MspkiGuiPill -Text 'Read' -Tone Good -Code 0xE73E }
                 'NeedsRights' { New-MspkiGuiPill -Text 'Needs rights' -Tone Admin -Code 0xE72E }
+                'Partial' { New-MspkiGuiPill -Text 'Partly read' -Tone Admin -Code 0xE9CE }
                 'NotUsed' { New-MspkiGuiPill -Text 'Not used' -Tone Neutral -Code 0xE738 }
                 'NotBuilt' { New-MspkiGuiPill -Text 'Not built yet' -Tone Neutral -Code 0xE946 }
                 'NotRead' { New-MspkiGuiPill -Text 'Not read' -Tone Neutral -Code 0xE9CE }
@@ -457,9 +458,11 @@ function Get-MspkiGuiQuantumCoverage {
                 AutomationName = ('{0}: {1}. {2}' -f [string]$c.Touchpoint, [string]$pill.Text, $detail) }
         })
     $gaps = @($rows | Where-Object { $_.State -in @('NeedsRights', 'NotRead') })
+    $cut = @($rows | Where-Object { $_.State -eq 'Partial' })
+    $cutText = $(if ($cut.Count -gt 0) { ' {0} read only in part.' -f (Format-MspkiGuiCount -Count $cut.Count -Singular 'place was' -Plural 'places were') } else { '' })
     return [pscustomobject][ordered]@{
-        Rows = $rows; HasRows = ($rows.Count -gt 0); Partial = ($gaps.Count -gt 0)
-        Summary = $(if ($rows.Count -eq 0) { '' } elseif ($gaps.Count -eq 0) { 'Every place this page reads was read in this run.' } else { '{0} of {1} places were read; {2} not read in this run.' -f @($rows | Where-Object { $_.State -eq 'Read' }).Count, $rows.Count, (Format-MspkiGuiCount -Count $gaps.Count -Singular 'place was' -Plural 'places were') })
+        Rows = $rows; HasRows = ($rows.Count -gt 0); Partial = ($gaps.Count + $cut.Count -gt 0)
+        Summary = $(if ($rows.Count -eq 0) { '' } elseif ($gaps.Count + $cut.Count -eq 0) { 'Every place this page reads was read in this run.' } elseif ($gaps.Count -eq 0) { '{0} of {1} places were read.{2}' -f @($rows | Where-Object { $_.State -eq 'Read' }).Count, $rows.Count, $cutText } else { '{0} of {1} places were read; {2} not read in this run.' -f @($rows | Where-Object { $_.State -eq 'Read' }).Count, $rows.Count, (Format-MspkiGuiCount -Count $gaps.Count -Singular 'place was' -Plural 'places were') + $cutText })
         Scope = $(if ($null -ne $Model.PSObject.Properties['RelyingPartiesScope']) { [string]$Model.RelyingPartiesScope } else { '' })
     }
 }

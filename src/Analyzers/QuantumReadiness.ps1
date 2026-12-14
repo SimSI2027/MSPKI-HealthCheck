@@ -276,7 +276,8 @@ function Get-MspkiQuantumStageCriteria {
         [AllowEmptyCollection()][object[]]$HierarchyFacts = @(),
         [AllowEmptyCollection()][object[]]$Findings = @(),
         [AllowEmptyString()][string]$WatchAddress = '',
-        # PQC-2 (PQ1-2): what the issued-certificate reader counted: { CAs; Read; Others; Self }; $null when it was not asked for.
+        # PQC-2 (PQ1-2): what the issued-certificate reader counted: { CAs; Read; Others; Self; Short }; $null when it was not asked for.
+        # Short (C4-02): one sentence for every CA whose certificates were read only in part.
         $Issued = $null,
         [switch]$SkipNetwork
     )
@@ -408,9 +409,10 @@ function Get-MspkiQuantumStageCriteria {
     $seen = @($Rows | Where-Object { $_.Touchpoint -in @('WatchList', 'TLS') })
     $inUse = @($seen | Where-Object { & $isPq $_.Class }).Count
     $local = @($Rows | Where-Object { $_.Touchpoint -eq 'ThisComputer' -and (& $isPq $_.Class) }).Count
-    $icRead = $(if ($null -ne $Issued) { [int]$Issued.Read } else { 0 }); $icAll = ($null -ne $Issued -and [int]$Issued.CAs -gt 0 -and $icRead -eq [int]$Issued.CAs)
+    $icRead = $(if ($null -ne $Issued) { [int]$Issued.Read } else { 0 }); $icCut = @($(if ($null -ne $Issued -and $null -ne $Issued.PSObject.Properties['Short']) { $Issued.Short }) | Where-Object { $_ }); $icAll = ($null -ne $Issued -and [int]$Issued.CAs -gt 0 -and $icRead -eq [int]$Issued.CAs -and $icCut.Count -eq 0)
     $icText = $(if ($icRead -gt 0) { '{0} valid post-quantum certificate(s) issued to other requesters, {1} to this computer or the running account (pilot evidence)' -f [int]$Issued.Others, [int]$Issued.Self } else { 'issued certificates were not read' })
-    if ($icRead -gt 0 -and -not $icAll) { $icText += '; the issued certificates of {0} of {1} CA(s) were not read' -f ([int]$Issued.CAs - $icRead), [int]$Issued.CAs }
+    if ($icRead -gt 0 -and $icRead -lt [int]$Issued.CAs) { $icText += '; the issued certificates of {0} of {1} CA(s) were not read' -f ([int]$Issued.CAs - $icRead), [int]$Issued.CAs }
+    if ($icCut.Count -gt 0) { $icText += '; ' + ($icCut -join '; ') }
     $open4 = $(if ($seen.Count -eq 0) { $(if ($SkipNetwork) { $noNet } else { 'this run saw no certificate of a watched address or a PKI service' }) }
         elseif ($WatchAddress -and @($seen | Where-Object { $_.Touchpoint -eq 'WatchList' }).Count -eq 0) { 'no watched address gave a certificate in this run' } else { '' })
     $counts = '{0} in use, {1} certificate(s) seen; {2}; {3} on this computer (counted as pilot evidence)' -f $inUse, $seen.Count, $icText, $local
@@ -533,10 +535,14 @@ function Invoke-MspkiQuantumReadinessAnalysis {
     $icCas = @($(if ($null -ne $ic) { @($ic.CAs | Where-Object { $null -ne $_ }) } else { @() }))
     $icRead = @($icCas | Where-Object { $null -ne $_.Summary })
     $icCounted = 0; foreach ($x in $icRead) { $icCounted += [int]$x.Summary.Total }
-    $icState = $(if ($null -eq $ic) { 'NotUsed' } elseif ($icCas.Count -gt 0 -and $icRead.Count -eq $icCas.Count) { 'Read' } elseif ($icRead.Count -gt 0) { 'Partial' }
+    # FIX-4 of 2026-12-14 (C4-02): a read that was cut short is not a read of all. The oldest certificates come first, so the newest are missing.
+    $icShort = @(foreach ($x in @($icRead | Where-Object { [string]$_.Status -ne 'Read' })) {
+            if ([string]$x.Status -eq 'Cancelled') { '{0}: the read was cancelled after {1} certificate(s), so its newest certificates are not counted' -f $x.CA, [int]$x.Summary.Total }
+            else { '{0}: only the first {1} were read (the row limit of this run), so its newest certificates are not counted' -f $x.CA, [int]$x.Summary.Total } })
+    $icState = $(if ($null -eq $ic) { 'NotUsed' } elseif ($icCas.Count -gt 0 -and $icRead.Count -eq $icCas.Count -and $icShort.Count -eq 0) { 'Read' } elseif ($icRead.Count -gt 0) { 'Partial' }
         elseif (@($icCas | Where-Object { [string]$_.Status -eq 'PermissionDenied' }).Count -gt 0) { 'NeedsRights' } else { 'NotRead' })
     $icDetail = $(if ($null -eq $ic) { 'Not asked for in this run (the issued-certificate reader is opt-in: -IncludeIssuedCertificates).' }
-        else { '{0} certificate(s) of {1} of {2} CA(s) counted per algorithm family and level{3}' -f $icCounted, $icRead.Count, $icCas.Count, $(if ($icRead.Count -lt $icCas.Count) { '; not read: ' + ((@($icCas | Where-Object { $null -eq $_.Summary } | ForEach-Object { '{0} ({1})' -f $_.CA, $_.Status })) -join ', ') } else { '' }) })
+        else { '{0} certificate(s) of {1} of {2} CA(s) counted per algorithm family and level{3}' -f $icCounted, $icRead.Count, $icCas.Count, $(if ($icRead.Count -lt $icCas.Count) { '; not read: ' + ((@($icCas | Where-Object { $null -eq $_.Summary } | ForEach-Object { '{0} ({1})' -f $_.CA, $_.Status })) -join ', ') } else { '' }) + $(if ($icShort.Count -gt 0) { '; ' + ($icShort -join '; ') } else { '' }) })
     & $addCov 'Issued certificates' $icState $icDetail 'Rights to the CA database'
     $issuedAlgorithms = @(foreach ($x in $icRead) { foreach ($a in @($x.Summary.ByAlgorithm | Where-Object { $null -ne $_ })) {
                 [pscustomobject][ordered]@{ CA = [string]$x.CA; Family = [string]$a.Family; Algorithm = [string]$a.Algorithm; NistCategory = [int]$a.NistCategory; Class = [string]$a.Class
@@ -754,7 +760,7 @@ function Invoke-MspkiQuantumReadinessAnalysis {
     # Each line met, not met or "could not check", always with its evidence (FIX-3B, C3B-11).
     $criteria = Get-MspkiQuantumStageCriteria -Inventory $inv -CaRows $caRows -Rows @($rows) -Platforms @($platforms) -Templates @($templates) -HierarchyFacts @($hierFacts) `
         -Findings @($Findings | Where-Object { $null -ne $_ }) -WatchAddress $wl -SkipNetwork:$SkipNetwork `
-        -Issued $(if ($null -ne $ic) { [pscustomobject]@{ CAs = $icCas.Count; Read = $icRead.Count; Others = $pqIssuedOthers; Self = $pqIssuedSelf } } else { $null })
+        -Issued $(if ($null -ne $ic) { [pscustomobject]@{ CAs = $icCas.Count; Read = $icRead.Count; Others = $pqIssuedOthers; Self = $pqIssuedSelf; Short = $icShort } } else { $null })
     $c1 = @($criteria.Stage1); $c2 = @($criteria.Stage2); $c3 = @($criteria.Stage3); $c4 = @($criteria.Stage4)
     foreach ($r in @($criteria.Partial)) { [void]$partial.Add([string]$r) }
     $met = { param($list) @($list | Where-Object { $_.Met -ne $true }).Count -eq 0 }
