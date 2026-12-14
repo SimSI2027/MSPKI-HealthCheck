@@ -1865,3 +1865,5 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
 - Not proven live, recorded (ROADMAP F4B-2, F4B-3): the rollback of the enrolment entry, and the installation while the directory still holds the CA's entry.
 - CHECK-4B, on this branch: C4-05 (order, citations); C4-06 (P-11, X-18); C4-07 (R-06); C4-08 (genuine and refused files); C4-09 (reasons, size);
   C4-10 (bad "before" file); C4-11 (future date); C4-12 (step names in every kind of plan); C4-13 (texts).
+- Full suite: first on `ad9af75`, 5470 run, 2 failed, both this session's own new test (a bare time limit, which the rules for tests forbid; removed); then on
+  `3d6df9c`, 5470 run, 5466 passed, 0 failed, 4 skipped, 40 min 47 s; no timing failure; leftover check clean.
