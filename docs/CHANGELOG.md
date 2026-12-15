@@ -3,6 +3,9 @@
 ## Unreleased
 
 ### Fixed
+- A CA that was uninstalled properly no longer leaves the NTAuth check at Pass while its certificate is still trusted for sign-in: a
+  warning names the certificate and shows that no Enterprise CA of the forest has it (it may be there on purpose, which the finding says).
+  When the Enterprise CAs could not all be read, the check says "could not check" and names the right and the domain controller.
 - With an earlier results file open, the blue read-only bar keeps its height while the run options are open, at every window size.
 - Windows contrast themes: the focus ring on a selected row (the page list, the Timeline) stands out clearly from the row.
 - "CAs and templates": the Hierarchy list shows four CAs at the smallest window size (it showed three), and the rounded corners of the
