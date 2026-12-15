@@ -831,13 +831,22 @@ completely (C4B-04, C4B-06).
 
 | # | Class | Item | State |
 |---|---|---|---|
-| C4B-04 | Before a merge, `feature/quantum-readiness-2` | Two texts of the page "Issued certificates" leave out the key algorithm and length | Open |
-| C4B-05 | Before a merge, `feature/migration-planner` | Where an offline-root import is shown, say that a consistently forged file cannot be detected | Open |
-| C4B-06 | Before a merge, `feature/migration-planner` | The import accepts the root's thumbprint written over another root's line; the test's fixture has a shape that real results never have | Open |
-| C4B-01 | Later, text | RP-30's risk text names an internal paper (not shown today) | Open |
-| C4B-02 | Later, script, live cycle | RP-16 in a window that is not elevated says Web Enrollment is not installed | Open |
-| C4B-03 | Later, script, live cycle | RP-34: undo line for an IPv6 binding; `-RemoveHttpBinding` and the finding seen live with the present text (`cepces01`, IIS) | Open |
-| C4B-07 | Later, script and text, live cycle | RP-41: its stated reason, the only certificate on the list, a renewed CA | Waiting: the owner's decision on RP-41 (paper: `docs/CHECK-4B.md` section 5) |
-| C4B-08 | Later, engine | A CA that was uninstalled properly stays in NTAuth and the product says Pass | Open |
-| C4B-09 | Later | Raw JSON in the facts table of the Markdown plan | Open, with C4-14 |
+| C4B-04 | Before a merge, `feature/quantum-readiness-2` | Two texts of the page "Issued certificates" leave out the key algorithm and length | **Fixed in FIX-4C** on `feature/quantum-readiness-2` (`12cdf81`; `tests/Fix4b.IssuedTexts.Tests.ps1`, the page and its pane built by the product's own view functions). Closes C4-04. CHECK-4C confirms |
+| C4B-05 | Before a merge, `feature/migration-planner` | Where an offline-root import is shown, say that a consistently forged file cannot be detected | **Fixed in FIX-4C** on `feature/migration-planner` (`4b7b4e6`; `tests/Fix4c.ImportLimit.Tests.ps1`): one sentence in the import result, the plan (JSON, Markdown, HTML), both facts taken from the file, the console, the run log and the help of both entry scripts. CHECK-4C confirms |
+| C4B-06 | Before a merge, `feature/migration-planner` | The import accepts the root's thumbprint written over another root's line; the test's fixture has a shape that real results never have | **Fixed in FIX-4C** on `feature/migration-planner` (`23bf9ae`; `tests/MigrationRealFiles.ps1` writes both files with the product's own functions; checked privately with both roots' real published certificates). Closes C4-08. CHECK-4C confirms |
+| C4B-01 | Later (after test release 2), text | RP-30's risk text names an internal paper (not shown today) | Later |
+| C4B-02 | Later (after test release 2), script, live cycle | RP-16 in a window that is not elevated says Web Enrollment is not installed | Later |
+| C4B-03 | Later (after test release 2), script, live cycle | RP-34: undo line for an IPv6 binding; `-RemoveHttpBinding` and the finding seen live with the present text (`cepces01`, IIS) | Later |
+| C4B-07 | Later (after test release 2), script and text, live cycle | RP-41: its stated reason, the only certificate on the list, a renewed CA | Later: with the directory session below; waiting for the owner's decision on RP-41 (paper: `docs/CHECK-4B.md` section 5) |
+| C4B-08 | Later, engine (built now on `main`) | A CA that was uninstalled properly stays in NTAuth and the product says Pass | **Fixed in FIX-4C** on `main` (`bacf369`; `tests/Fix4c.NtAuthOwner.Tests.ps1`): a Warning for a certificate in NTAuth that no Enterprise CA of the forest has, "could not check" with the right and the domain controller when the Enterprise CAs were not all read. No fix script (RP-41's work). The lab has no such CA: no new finding there. CHECK-4C confirms |
+| C4B-09 | Later (after test release 2) | Raw JSON in the facts table of the Markdown plan | Later, with C4-14 |
 | F4B-3 | MIG-LAB | Prove live: the installation on the target while the CA's old directory entry exists, and the rollback of that entry. The overwrite switch does not go with a certificate file | Waiting: MIG-LAB (D2) |
+| DIR-1 | Directory session (needs the owner's authorisation by name) | RP-41 and RP-37 in one live cycle on a planted test entry in `CN=Enrollment Services` and `CN=NTAuthCertificates` (`docs/CHECK-4B.md` section 5: plant, warn from both accounts, RP-37 refuses, RP-41 fixes and undoes, RP-37 finishes and undoes, "nothing to do", container hash equal). Settles F3B-10 (the decision on RP-41) and F3C-1 (RP-37 refuses while the certificate is in NTAuth); C4B-07 is repaired first | Waiting: the owner's named authorisation of the directory change |
+
+### For CHECK-4C (one line per FIX-4C item)
+1. `feature/quantum-readiness-2`, C4B-04: both "Issued certificates" texts (page and details pane) name the key algorithm and length; the report and exports carry no such text.
+2a. `feature/migration-planner`, C4B-06: a root's thumbprint written over another root's line is refused; the import tests' files are written by the product's own functions.
+2b. `feature/migration-planner`, C4B-05: every place that shows an import says that a consistently forged file cannot be detected and what that means for trusting it.
+3. `main`, C4B-08: a CA that is gone but still in NTAuth is never a Pass; the finding names the certificate, the evidence, and the right and host when not read.
+4. Both branches hold the new `main` (merges `21e7dc4`, `a43f225`), both sides kept in every conflict.
+5. ROADMAP and PROGRESS on all three: the later items, the directory session, F4B-3 under MIG-LAB, this list.
