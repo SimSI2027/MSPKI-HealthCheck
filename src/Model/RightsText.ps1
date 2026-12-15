@@ -12,12 +12,14 @@ function Get-MspkiRightPhrase {
                     platform, IIS, NDES configuration).
       CaRead        "the Read permission on the CA <CA>" (the CA database: issued certificates, NDES requests).
       CaAdmin       "CA Administrator on <CA>".
+      AdRead        "the Read permission on <object> in Active Directory, through the domain controller <host>" (FIX-4C, C4B-08: a
+                    directory object every domain user may read by default; -Role names the domain controller).
     With no name the phrase names the role of the host or CA ("the CA host", "this CA") so it is never empty; callers pass the name
     whenever the run knows it.
     #>
     [CmdletBinding()]
     param(
-        [Parameter(Mandatory = $true)][ValidateSet('LocalAdmin', 'CaRead', 'CaAdmin')][string]$Kind,
+        [Parameter(Mandatory = $true)][ValidateSet('LocalAdmin', 'CaRead', 'CaAdmin', 'AdRead')][string]$Kind,
         [string]$Name,
         [string]$Role = 'the host'
     )
@@ -26,5 +28,6 @@ function Get-MspkiRightPhrase {
         'LocalAdmin' { return ('local Administrators on {0}' -f $(if ($n) { $n } else { $Role })) }
         'CaRead' { if ($n) { return ('the Read permission on the CA {0}' -f $n) } else { return 'the Read permission on this CA' } }
         'CaAdmin' { return ('CA Administrator on {0}' -f $(if ($n) { $n } else { 'this CA' })) }
+        'AdRead' { return ('the Read permission on {0} in Active Directory, through the domain controller {1}' -f $(if ($n) { $n } else { 'the object' }), $(if ($Role -and $Role -ne 'the host') { $Role } else { 'this run used' })) }
     }
 }

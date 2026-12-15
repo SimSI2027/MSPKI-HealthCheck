@@ -365,15 +365,28 @@ function Test-MspkiCaLookalike {
 function Test-MspkiNtAuthAiaMatch {
     <#
     .SYNOPSIS
-    A CA certificate generation that is in NTAuth (trusted for logon) but not in AIA (where clients find issuers): Warning per generation;
-    Pass when every non-expired NTAuth generation is also in AIA.
+    A CA certificate generation that is in NTAuth (trusted for logon) but not in AIA (where clients find issuers): Warning per generation.
+    FIX-4C (CHECK-4B C4B-08), with -Owners: a certificate in NTAuth that has not expired and that no Enterprise CA of this forest has (not
+    on an Enrollment Services object, not the key of a certificate a CA publishes, not named as a previous CA certificate by one: the ties
+    discovery makes, D59) is a Warning of its own, with the evidence that its CA is gone; when the Enterprise CAs were not all read, it is
+    "could not check" with the right and the domain controller. Pass only when every non-expired NTAuth certificate is in AIA and, with
+    -Owners, belongs to an Enterprise CA of this forest.
+    .PARAMETER Owners
+    What this run knows of the forest's Enterprise CAs: { Read (all of them and their certificates were read); CAs (names); Problems (what
+    was not read); Right (the right and domain controller that unlock the read); CdpObjects }. Without it the owner check is not made.
     #>
     [CmdletBinding()]
-    param([AllowEmptyCollection()][object[]]$CACertificates = @(), [datetime]$Now = (Get-MspkiUtcNow))
+    param([AllowEmptyCollection()][object[]]$CACertificates = @(), [datetime]$Now = (Get-MspkiUtcNow), $Owners = $null)
     $out = New-Object System.Collections.ArrayList
     $nt = @($CACertificates | Where-Object { $_.InNTAuth })
     if ($nt.Count -eq 0) { return , $out.ToArray() }
+    $pp = { param($o, $n) if ($null -ne $o -and $null -ne $o.PSObject.Properties[$n]) { $o.$n } else { $null } }
+    # C4B-08: certificates in NTAuth that no Enterprise CA of this forest has (lookalikes have their own finding, Test-MspkiCaLookalike).
+    $orphans = @()
+    if ($null -ne $Owners) { $orphans = @($nt | Where-Object { $_.NotAfter -gt $Now -and -not [string](& $pp $_ 'CAName') -and -not [bool](& $pp $_ 'Lookalike') }) }
+    $strangers = @{}
     $gap = @($nt | Where-Object { -not $_.InAIA -and $_.NotAfter -gt $Now })
+    $gapCount = 0
     foreach ($c in $gap) {
         $name = Get-MspkiShortName $c.Subject
         # Batch 2 item 5: the evidence says where the lifecycle came from (the CA itself, or an inference from AD), so the walkthrough marks a
@@ -399,9 +412,13 @@ function Test-MspkiNtAuthAiaMatch {
                     Evidence = $ev
                     Notes = 'NTAuth decides which CAs may issue logon certificates (smart card, Windows Hello, NDES/Intune device logon). Whoever holds the key of this certificate is trusted for that under the name of another CA.'
                     Remediation = 'Find out where it came from (an earlier installation of a CA with the same name, a test, or a copy from another forest). If nothing depends on it, the PKI owner keeps a copy and removes it from NTAuth (Enterprise Admins; the Enterprise PKI console, Manage AD Containers).' }))
+                $strangers[[string]$c.Thumbprint] = $true; $gapCount++
                 continue
             }
         }
+        # C4B-08: a certificate that no Enterprise CA of this forest has gets the owner finding below (which says whether it is in AIA),
+        # not the advice to publish it to AIA.
+        if (@($orphans | Where-Object { $_.Thumbprint -eq $c.Thumbprint }).Count -gt 0) { continue }
         $mine = [string](& $prop $c 'CAVersion')
         $cur = @($CACertificates | Where-Object { $_ -ne $c -and [string]$_.Lifecycle -eq 'Current' -and (([string]$_.CAName -and [string]$_.CAName -eq [string]$c.CAName) -or [string]$_.Subject -eq [string]$c.Subject) })[0]
         if ($mine -and $null -ne $cur -and [string](& $prop $cur 'CAVersion')) {
@@ -435,13 +452,93 @@ function Test-MspkiNtAuthAiaMatch {
             if ($proof.Proven) { Add-MspkiConfirmedCause -Finding $ntFinding -Cause 'ca-installation-retired' -Evidence $proof.Evidence -Proof $proof }
         }
         [void]$out.Add($ntFinding)
+        $gapCount++
     }
-    if ($gap.Count -eq 0) {
+    $orphans = @($orphans | Where-Object { -not $strangers.ContainsKey([string]$_.Thumbprint) })
+    foreach ($c in $orphans) { [void]$out.Add((New-MspkiNtAuthOwnerFinding -Certificate $c -Owners $Owners -CACertificates $CACertificates)) }
+    if ($gapCount -eq 0 -and $orphans.Count -eq 0) {
+        $msg = $(if ($null -ne $Owners) { 'Every CA certificate in NTAuth that has not expired ({0}) is also in AIA, and each belongs to an Enterprise CA of this forest.' -f @($nt | Where-Object { $_.NotAfter -gt $Now }).Count }
+            else { 'Every CA certificate in NTAuth that has not expired ({0}) is also in AIA.' -f $nt.Count })
         [void]$out.Add((New-MspkiHierarchyFinding -EntityIds @($nt | ForEach-Object { Get-MspkiEntityId -Type 'CACertificate' -Key $_.Thumbprint }) -P @{
             Category = 'Hierarchy'; Role = 'ADContainer'; Target = 'NTAuthCertificates'; Status = 'Pass'; StatusCode = 'OK'; Confidence = 'Confirmed'
-            Sources = @('AD:NTAuthCertificates', 'AD:AIA'); Message = ('Every CA certificate in NTAuth that has not expired ({0}) is also in AIA.' -f $nt.Count) }))
+            Sources = @(@('AD:NTAuthCertificates', 'AD:AIA') + $(if ($null -ne $Owners) { @('AD:EnrollmentServices') } else { @() })); Message = $msg }))
     }
     return $out.ToArray()
+}
+
+function Get-MspkiNtAuthOwnerInfo {
+    <#
+    .SYNOPSIS
+    FIX-4C (C4B-08): what this run knows of the forest's Enterprise CAs, for the owner check of NTAuth (Test-MspkiNtAuthAiaMatch -Owners).
+    Read is true only when the Enrollment Services container was listed and every Enterprise CA object and its certificate were decoded.
+    Pure: reads the inventory and the findings of discovery.
+    #>
+    [CmdletBinding()]
+    param($Inventory, [AllowEmptyCollection()][object[]]$Findings = @())
+    $pp = { param($o, $n) if ($null -ne $o -and $null -ne $o.PSObject.Properties[$n]) { $o.$n } else { $null } }
+    $problems = New-Object System.Collections.ArrayList
+    $cas = @(@(& $pp $Inventory 'EnterpriseCAs') | Where-Object { $null -ne $_ -and [string](& $pp $_ 'Name') })
+    # The read of the container itself (Get-MspkiEnterpriseCA): the listing (target "Enrollment Services") and the decoding of each object
+    # (target its distinguished name). A refusal is Skipped/PERMISSION_DENIED, a failure Error or a time-out; "none registered" is a read.
+    foreach ($f in @($Findings | Where-Object { $null -ne $_ -and @($_.Sources) -contains 'AD:EnrollmentServices' -and [string]$_.Status -in @('Error', 'Skipped', 'Fail', 'Warning') -and
+                ([string]$_.Target -eq 'Enrollment Services' -or [string]$_.Target -match '(?i)^CN=[^,]+,CN=Enrollment Services,') })) {
+        [void]$problems.Add(('{0}: {1}' -f [string]$f.Target, [string]$f.Message))
+    }
+    foreach ($ca in $cas) {
+        $ce = @(@(& $pp $ca 'CertificateErrors') | Where-Object { $_ })
+        if ($ce.Count -gt 0) { [void]$problems.Add(('The certificate on the Enrollment Services object of {0} could not be read: {1}' -f $ca.Name, ($ce -join '; '))) }
+    }
+    $ctx = & $pp $Inventory 'AdContext'
+    $dc = [string](& $pp $ctx 'DomainController')
+    $pks = [string](& $pp $ctx 'PksDN')
+    $obj = $(if ($pks) { 'CN=Enrollment Services,' + $pks } else { 'the Enrollment Services container of the Configuration partition' })
+    return [pscustomobject][ordered]@{
+        Read = ($problems.Count -eq 0); CAs = @($cas | ForEach-Object { [string]$_.Name }); Problems = @($problems)
+        Right = (Get-MspkiRightPhrase -Kind AdRead -Name $obj -Role $(if ($dc) { $dc } else { 'the domain controller this run used' }))
+        CdpObjects = @(@(& $pp $Inventory 'CdpObjects') | Where-Object { $null -ne $_ })
+    }
+}
+
+function New-MspkiNtAuthOwnerFinding {
+    <#
+    .SYNOPSIS
+    FIX-4C (C4B-08): the finding for one certificate in NTAuth that no Enterprise CA of this forest has: a Warning with the evidence that
+    its CA is gone, or, when the Enterprise CAs were not all read, "could not check" naming the right and the domain controller.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)]$Certificate, [Parameter(Mandatory = $true)]$Owners, [AllowEmptyCollection()][object[]]$CACertificates = @())
+    $c = $Certificate
+    $pp = { param($o, $n) if ($null -ne $o -and $null -ne $o.PSObject.Properties[$n]) { $o.$n } else { $null } }
+    $name = Get-MspkiShortName $c.Subject
+    $yn = { param([bool]$b) if ($b) { 'yes' } else { 'no' } }
+    $ev = New-Object System.Collections.ArrayList
+    [void]$ev.Add(('Subject: {0}' -f $c.Subject))
+    [void]$ev.Add(('Issuer: {0}' -f [string](& $pp $c 'Issuer')))
+    [void]$ev.Add(('Thumbprint (SHA-1): {0}; valid {1:yyyy-MM-dd} to {2:yyyy-MM-dd}' -f $c.Thumbprint, $c.NotBefore, $c.NotAfter))
+    [void]$ev.Add(('In NTAuth (trusted for sign-in): yes; in AIA: {0}; in Certification Authorities (trusted root): {1}' -f (& $yn ([bool]$c.InAIA)), (& $yn ([bool](& $pp $c 'InCertificationAuthorities')))))
+    $ids = @((Get-MspkiEntityId -Type 'CACertificate' -Key $c.Thumbprint))
+    $p = @{ Category = 'Hierarchy'; Role = 'ADContainer'; Target = ('{0} ({1})' -f $c.Subject, $c.Thumbprint); RelatedCA = $name
+        Sources = @('AD:NTAuthCertificates', 'AD:EnrollmentServices') }
+    if (-not [bool]$Owners.Read) {
+        foreach ($x in @($Owners.Problems)) { [void]$ev.Add(('Not read: {0}' -f $x)) }
+        $p += @{ Status = 'Skipped'; StatusCode = 'NOT_TESTED'; Confidence = 'Unknown'; Evidence = @($ev)
+            Message = ('Could not check whether the certificate of {0} (valid to {1:yyyy-MM-dd}), which NTAuth trusts for sign-in, still belongs to an Enterprise CA of this forest: the Enterprise CAs were not all read. It needs {2}.' -f $name, $c.NotAfter, $Owners.Right)
+            Notes = 'NTAuth decides which CAs may issue sign-in certificates (smart cards, Windows Hello for Business with certificates, some Wi-Fi and device sign-ins). Whether a CA that is gone is still trusted there can only be said when every Enterprise CA of the forest was read.'
+            Remediation = ('Run the check again with an account that has {0}; a normal domain user has it by default.' -f $Owners.Right) }
+        return (New-MspkiHierarchyFinding -P $p -EntityIds $ids)
+    }
+    $names = @($Owners.CAs)
+    [void]$ev.Add(('Enterprise CAs of this forest read in this run from Enrollment Services ({0}): {1}. None has this certificate on its entry, none has its public key in a certificate it publishes, and none names it as its previous CA certificate.' -f $names.Count, $(if ($names.Count -gt 0) { $names -join ', ' } else { 'none' })))
+    $cdp = @($Owners.CdpObjects | Where-Object { [string](& $pp $_ 'CAName') -ieq $name })
+    if ($cdp.Count -gt 0) { [void]$ev.Add(('The CDP container still has an entry named {0} (under {1}), as an uninstall leaves it.' -f $name, ((@($cdp | ForEach-Object { [string](& $pp $_ 'HostName') } | Where-Object { $_ } | Select-Object -Unique)) -join ', '))) }
+    $par = @(& $pp $c 'Parents' | Where-Object { $null -ne $_ })
+    if ([bool](& $pp $c 'SelfIssued')) { [void]$ev.Add('Chain: self-signed (a root CA)') }
+    elseif ($par.Count -gt 0) { foreach ($x in $par) { [void]$ev.Add(('Chain: issued by {0} ({1})' -f $x.Subject, $x.Thumbprint)) } }
+    $p += @{ Status = 'Warning'; StatusCode = 'CONFIG_MISMATCH'; Severity = 'Medium'; Confidence = 'Confirmed'; Evidence = @($ev)
+        Message = ('NTAuth still trusts the certificate of {0} (valid to {1:yyyy-MM-dd}) for sign-in, but no Enterprise CA of this forest has it: its CA seems to be gone (uninstalled or removed), unless it is a CA from outside this forest that was added on purpose.' -f $name, $c.NotAfter)
+        Notes = 'NTAuth decides which CAs may issue sign-in certificates (smart cards, Windows Hello for Business with certificates, some Wi-Fi and device sign-ins). Uninstalling a CA removes its Enrollment Services entry but leaves its certificate in NTAuth, so whoever still has that CA''s key (an old backup, the disk of a removed server) can issue sign-in certificates this forest accepts. It may be there on purpose: a CA of another forest or a third-party smart-card CA is sometimes added to NTAuth by hand.'
+        Remediation = 'Ask the PKI owner whether this CA is retired or added on purpose. If it is retired and nobody signs in with certificates it issued, the owner exports the certificate and then removes only this certificate from NTAuth (Enterprise Admins; the Enterprise PKI console, Manage AD Containers > NTAuthCertificates). If it is there on purpose, record why.' }
+    return (New-MspkiHierarchyFinding -P $p -EntityIds $ids)
 }
 
 function Test-MspkiOfflineRootCrl {
@@ -744,7 +841,10 @@ function Invoke-MspkiHierarchyAnalysis {
     }
     foreach ($f in (Test-MspkiCaGeneration -Generations $gens -Now $now)) { [void]$out.Add($f) }
     foreach ($f in (Test-MspkiCaLookalike -Generations $gens -Now $now)) { [void]$out.Add($f) }
-    foreach ($f in (Test-MspkiNtAuthAiaMatch -CACertificates $gens -Now $now)) { [void]$out.Add($f) }
+    # FIX-4C (C4B-08): with what this run read of the forest's Enterprise CAs, so a CA that is gone but still trusted for sign-in is said.
+    $owners = $null
+    if ([bool]$inv.AdRead) { $owners = Get-MspkiNtAuthOwnerInfo -Inventory $inv -Findings @($Findings) }
+    foreach ($f in (Test-MspkiNtAuthAiaMatch -CACertificates $gens -Now $now -Owners $owners)) { [void]$out.Add($f) }
 
     # URL design and retrieval order, per issuing CA: from the certificates it issued (exact order) and from its own URL properties.
     $urlOutcome = Get-MspkiRetrievalOutcome -Findings @($Findings)

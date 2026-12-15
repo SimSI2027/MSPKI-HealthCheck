@@ -150,6 +150,8 @@
         @{ StatusCode = 'NOT_APPLICABLE'; Match = 'CA database|CertificateAuthority\.View'; Topic = 'CA_DB_NOT_READ' }
         @{ StatusCode = 'TLS_HANDSHAKE_FAIL'; Match = 'closes every TLS handshake'; Topic = 'TLS_CLOSED_BY_SERVER' }
         @{ StatusCode = 'NOT_DISCOVERED'; Match = 'no clear current/historical split|marked Unknown'; Topic = 'CA_GENERATION_UNKNOWN' }
+        @{ Category = 'Hierarchy'; StatusCode = 'CONFIG_MISMATCH'; Match = '^NTAuth still trusts the certificate of .* but no Enterprise CA of this forest has it'; Topic = 'NTAUTH_CA_GONE' }
+        @{ Category = 'Hierarchy'; StatusCode = 'NOT_TESTED'; Match = '^Could not check whether the certificate of .* which NTAuth trusts for sign-in'; Topic = 'NTAUTH_OWNER_NOT_CHECKED' }
         @{ StatusCode = 'CONFIG_MISMATCH'; Match = 'in NTAuth but not in the AIA'; Topic = 'NTAUTH_AIA_MISMATCH' }
         @{ Category = 'Hierarchy'; StatusCode = 'CONFIG_MISMATCH'; Match = 'a lookalike leftover, not a generation'; Topic = 'CA_CERT_LOOKALIKE' }
         @{ Match = 'is not in NTAuthCertificates'; Topic = 'NTAUTH_MISSING' }
