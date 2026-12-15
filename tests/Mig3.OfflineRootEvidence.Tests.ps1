@@ -1,31 +1,27 @@
 # MIG-3 (owner decision D82; docs/MIG-3.md): the Migration Planner imports a results file made by running the product on the offline root
 # itself, as additional evidence for that root only: labelled with its source computer and date, read-only, never offering scripts; older
 # than 30 days shown as stale. Foreign, edited and unreadable files are refused with a plain reason, never a crash. Red then green: every
-# test failed before the import existed. Synthetic files only (example.test names).
+# test failed before the import existed. example.test names only.
+# FIX-4C (CHECK-4B C4B-06): both files are written by the product's own functions (tests\MigrationRealFiles.ps1), never by hand: the root's
+# file by its local analysis, certificate list and results writer; the domain-side run by its merge, hierarchy, entity graph and writer, so
+# the offline root carries no CA name, as in real results. Edited files are edits of those files.
 BeforeAll {
     . (Join-Path $PSScriptRoot 'TestHelpers.ps1')
     Import-Module $script:ModulePath -Force
     . (Join-Path $PSScriptRoot 'MigrationFixture.ps1')
-    # A results file as the product writes it on the offline root: its machine store holds the root's own certificate.
+    . (Join-Path $PSScriptRoot 'MigrationRealFiles.ps1')
+    $script:Run = & $script:RealRunOf
+    # A results file as the product writes it on the offline root: its machine store holds the root's own certificate. -EditText changes
+    # the written file (an edited file).
     $script:RootFile = {
-        param([int]$AgeDays = 3, [string]$Thumbprint = $script:TpRoot, [string]$Store = 'Cert:\LocalMachine\My', [string]$Computer = 'ROOTCA01', [scriptblock]$Mutate = $null)
-        $o = [ordered]@{
-            Schema = 'mspki-healthcheck/2'; SchemaVersion = 2; ExitCode = 3
-            RunInfo = [ordered]@{ ComputerName = $Computer; StartedUtc = $script:Now.AddDays(-$AgeDays).ToString('yyyy-MM-ddTHH:mm:ssZ'); OSVersion = '10.0.20348.0'
-                ToolVersion = '0.1.0'; IsAdmin = $true; UserContext = 'ROOTCA01\Administrator' }
-            Findings = @([ordered]@{ Id = 'F0001'; Category = 'CRL'; Status = 'Fail'; StatusCode = 'HTTP_404'; Target = 'http://pki.example.test/root.crl'; Message = 'x'
-                    Diagnosis = [ordered]@{ Topic = 'CRL_MISSING'; Causes = @([ordered]@{ Id = 'crl-file-missing-on-web'; Confirmed = $true }) } })
-            Inventory = [ordered]@{ LocalCertificates = [ordered]@{ Counts = [ordered]@{ Certificates = 1 }
-                    Rows = @([ordered]@{ Subject = 'CN=Example Root CA'; Issuer = 'CN=Example Root CA'; Thumbprint = $Thumbprint; Stores = $Store; NotAfter = '2045-01-01T00:00:00Z' }) } }
-        }
-        if ($null -ne $Mutate) { & $Mutate $o }
-        $p = Join-Path $TestDrive ('root-{0}.json' -f [guid]::NewGuid().ToString('N'))
-        [IO.File]::WriteAllText($p, ($o | ConvertTo-Json -Depth 12), (New-Object Text.UTF8Encoding($false)))
+        param([int]$AgeDays = 3, [object[]]$My = @($script:cRoot.Public), [string]$Computer = 'ROOTCA01', [scriptblock]$EditText = $null)
+        $p = & $script:FileOf -My $My -Trusted @($script:cRoot.Public) -Computer $Computer -AgeDays $AgeDays
+        if ($null -ne $EditText) { [void](& $script:Edit $p $EditText) }
         return $p
     }
-    $script:Import = { param([string]$Path, $Run = (& $script:NewRun))
+    $script:Import = { param([string]$Path, $Run = $script:Run)
         InModuleScope MspkiHealthCheck -Parameters @{ P = $Path; R = $Run; N = $script:Now } { param($P, $R, $N) Import-MspkiOfflineRootEvidence -Path $P -Results $R -Now $N } }
-    $script:PlanWith = { param($Evidence, [string]$Server = 'Example Root CA', $Run = (& $script:NewRun))
+    $script:PlanWith = { param($Evidence, [string]$Server = 'Example Root CA', $Run = $script:Run)
         InModuleScope MspkiHealthCheck -Parameters @{ R = $Run; S = $Server; E = $Evidence; N = $script:Now } { param($R, $S, $E, $N) New-MspkiMigrationPlan -Results $R -Server $S -OfflineRootEvidence $E -Now $N } }
     $script:Fact = { param($Plan, [string]$Id) @($Plan.Plans[0].Facts | Where-Object { $_.Id -eq $Id })[0] }
 }
@@ -53,10 +49,13 @@ Describe 'MIG-3 D82: a results file from the offline root itself is accepted for
         $plan.OfflineRootEvidence.UsedFor | Should -Be 'Example Root CA'
     }
     It 'never brings findings or fix scripts from the file into the plan (read-only)' {
-        $plan = & $script:PlanWith (& $script:Import (& $script:RootFile))
+        $p = & $script:RootFile
+        $doc = InModuleScope MspkiHealthCheck -Parameters @{ P = $p } { param($P) Read-MspkiResultsJson -Path $P }
+        @($doc.Findings).Count | Should -BeGreaterThan 0 -Because 'the root''s own run has findings that must stay out of the plan'
+        $plan = & $script:PlanWith (& $script:Import $p)
         $json = $plan | ConvertTo-Json -Depth 20
-        $json | Should -Not -Match 'crl-file-missing-on-web'
-        $json | Should -Not -Match 'F0001'
+        foreach ($f in @($doc.Findings)) { $json | Should -Not -Match ('"' + [regex]::Escape([string]$f.Id) + '"') -Because ('finding ' + $f.Id) }
+        $json | Should -Not -Match 'Certificate of a certification authority on this computer'
         $json | Should -Not -Match 'RP-\d\d'
         $plan.OfflineRootEvidence.Note | Should -Match 'read-only'
     }
@@ -85,7 +84,7 @@ Describe 'MIG-3 D82: stale evidence (older than 30 days)' {
         (& $script:Import (& $script:RootFile -AgeDays 31)).Stale | Should -BeTrue
     }
     It 'a run date that cannot be read is treated as stale and says so' {
-        $e = & $script:Import (& $script:RootFile -Mutate { param($o) $o.RunInfo.StartedUtc = 'yesterday-ish' })
+        $e = & $script:Import (& $script:RootFile -EditText { param($t) ([regex]'"StartedUtc"\s*:\s*"[^"]*"').Replace($t, '"StartedUtc": "yesterday-ish"', 1) })
         $e.State | Should -Be 'Accepted'; $e.Stale | Should -BeTrue
         $e.Label | Should -Match 'date not readable: stale'
     }
@@ -93,19 +92,19 @@ Describe 'MIG-3 D82: stale evidence (older than 30 days)' {
 
 Describe 'MIG-3 D82: foreign files are refused, for that root only' {
     It 'a file from a computer whose machine store does not hold the root''s certificate is foreign' {
-        $e = & $script:Import (& $script:RootFile -Thumbprint ('D' * 40) -Computer 'WS01')
+        $e = & $script:Import (& $script:RootFile -My @($script:cSelf.Public) -Computer 'WS01')
         $e.State | Should -Be 'Foreign'
         $e.Reason | Should -Match 'WS01'
         $e.Reason | Should -Match 'Example Root CA'
     }
     It 'the root''s certificate in the trusted root store only (every computer has that) is not proof' {
-        $e = & $script:Import (& $script:RootFile -Store 'Cert:\LocalMachine\Root' -Computer 'WS02')
+        $e = & $script:Import (& $script:RootFile -Computer 'WS02' -EditText { param($t) $t.Replace('Cert:\\LocalMachine\\My', 'Cert:\\LocalMachine\\Root') })
         $e.State | Should -Be 'Foreign'
         $e.Reason | Should -Match 'trusted root store'
     }
     It 'a foreign file changes nothing in the plan, and the plan says why it was not used' {
-        $plain = & $script:Plan (& $script:NewRun) 'Example Root CA'
-        $plan = & $script:PlanWith (& $script:Import (& $script:RootFile -Thumbprint ('D' * 40) -Computer 'WS01'))
+        $plain = & $script:Plan $script:Run 'Example Root CA'
+        $plan = & $script:PlanWith (& $script:Import (& $script:RootFile -My @($script:cSelf.Public) -Computer 'WS01'))
         (& $script:Fact $plan 'ca.host').State | Should -Be 'NotApplicable'
         @($plan.Plans[0].Facts | Where-Object Id -eq 'root.evidence').Count | Should -Be 0
         ($plan.Plans[0].Facts | ConvertTo-Json -Depth 12) | Should -Be ($plain.Plans[0].Facts | ConvertTo-Json -Depth 12)
@@ -126,16 +125,23 @@ Describe 'MIG-3 D82 and D61: edited or unreadable files are refused with a plain
         $e.State | Should -Be 'Unreadable'; $e.Reason | Should -Match 'could not be read'
     }
     It 'a file that is not a results file of this product' {
-        $e = & $script:Import (& $script:RootFile -Mutate { param($o) $o.Schema = 'something-else/1' })
+        $e = & $script:Import (& $script:RootFile -EditText { param($t) $t.Replace('mspki-healthcheck/', 'something-else/') })
         $e.State | Should -Be 'Unreadable'; $e.Reason | Should -Match 'not a results file of this product'
     }
     It 'a results file that names no source computer' {
-        $e = & $script:Import (& $script:RootFile -Mutate { param($o) $o.RunInfo.Remove('ComputerName') })
+        $e = & $script:Import (& $script:RootFile -EditText { param($t) ([regex]'"ComputerName"\s*:\s*"ROOTCA01"\s*,?').Replace($t, '', 1) })
         $e.State | Should -Be 'Unreadable'; $e.Reason | Should -Match 'names no computer'
     }
     It 'a results file without the computer''s certificates' {
-        $e = & $script:Import (& $script:RootFile -Mutate { param($o) $o.Inventory.Remove('LocalCertificates') })
+        $e = & $script:Import (& $script:RootFile -EditText { param($t) $t.Replace('"LocalCertificates"', '"LocalCertificatesRemoved"') })
         $e.State | Should -Be 'Foreign'; $e.Reason | Should -Match 'holds no list of its computer''s certificates'
+    }
+    It 'a file in which one root''s thumbprint was written over another root''s line (C4B-06)' {
+        $p = & $script:FileOf -My @($script:cRoot2.Public) -Trusted @($script:cRoot2.Public) -Computer 'ROOTCA02'
+        $e = & $script:Import (& $script:Edit $p { param($t) $t.Replace($script:cRoot2.Public.Thumbprint, $script:cRoot.Public.Thumbprint) })
+        $e.State | Should -Be 'Foreign'; $e.Reason | Should -Match 'has been changed'
+        $plan = & $script:PlanWith $e
+        (& $script:Fact $plan 'ca.host').State | Should -Be 'NotApplicable'
     }
     It 'a file that does not exist' {
         $e = & $script:Import (Join-Path $TestDrive 'nothing-here.json')

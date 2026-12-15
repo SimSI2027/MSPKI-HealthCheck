@@ -6,48 +6,26 @@ BeforeAll {
     . (Join-Path $PSScriptRoot 'TestHelpers.ps1')
     Import-Module $script:ModulePath -Force
     . (Join-Path $PSScriptRoot 'MigrationFixture.ps1')
-    $script:cRoot = New-TestCertificate -Subject 'CN=Example Root CA, DC=example, DC=test'
-    $script:cOther = New-TestCertificate -Subject 'CN=Example Foreign Root, DC=example, DC=test'
-    $script:cSame = New-TestCertificate -Subject 'CN=Example Root CA, DC=example, DC=test'
-    $script:cSub = New-TestCertificate -Subject 'CN=Example Issuing CA, DC=example, DC=test' -Signer $script:cRoot.Full -WithAki
-    $script:cSelf = New-TestCertificate -Subject 'CN=rootca01' -IsCA $false
-    # The run on the domain side: the same synthetic run, its offline root being the real certificate above.
-    $script:RunFor = { param($Cert = $script:cRoot.Public)
-        $tp = $Cert.Thumbprint
-        $r = & $script:NewRun
-        foreach ($n in @($r.Inventory.Hierarchy.Hierarchies[0].Nodes | Where-Object Kind -eq 'OfflineRoot')) { $n.Thumbprint = $tp }
-        foreach ($e in @($r.Graph.Entities | Where-Object { $_.Id -eq ('cacert:' + $script:TpRoot.ToLowerInvariant()) })) { $e.Id = 'cacert:' + $tp.ToLowerInvariant(); $e.Properties.Subject = $Cert.Subject }
-        return $r
-    }
-    # A results file written by the product on a computer without a directory: $My = its machine store, $Trusted = its trusted roots.
-    $script:FileOf = {
-        param([object[]]$My = @($script:cRoot.Public), [object[]]$Trusted = @($script:cRoot.Public), [string]$Computer = 'ROOTCA01', [object[]]$User = @())
-        $p = Join-Path $TestDrive ('real-{0}.json' -f [guid]::NewGuid().ToString('N'))
-        $script:LastFindings = InModuleScope MspkiHealthCheck -Parameters @{ My = $My; Trusted = $Trusted; User = $User; Computer = $Computer; P = $p; N = $script:Now } {
-            param($My, $Trusted, $User, $Computer, $P, $N)
-            Reset-MspkiEntityGraph
-            Mock Read-MspkiLocalStore {
-                $c = $(if ($Name -eq 'My' -and $Location -eq 'LocalMachine') { $My } elseif ($Name -eq 'My') { $User } elseif ($Name -eq 'Root') { $Trusted } else { @() })
-                [pscustomobject]@{ Store = ('Cert:\{0}\{1}' -f $Location, $Name); Certificates = @($c); Error = $null }
-            }
-            Mock Get-MspkiEnterpriseStoreThumbprint { [pscustomobject]@{ Store = $Name; Thumbprints = @(); Exists = $false; Error = $null } }
-            Mock Get-MspkiLifecycleEvent { [pscustomobject]@{ Events = @(); Logs = @([pscustomobject]@{ Name = 'Lifecycle-System'; Read = $true; Count = 0; Error = $null }) } }
-            Mock Get-MspkiEnrollmentEvent { [pscustomobject]@{ Events = @(); Read = $true; Error = $null } }
-            Mock Get-MspkiEnrollmentPolicyState { [pscustomobject]@{ TemplateCache = @(); AutoEnrollment = @(); RdpTemplate = [pscustomobject]@{ Path = 'HKLM\y'; Template = ''; Error = $null } } }
-            $inv = [pscustomobject]@{ AdRead = $false; Templates = @(); CACertificates = @(); EnterpriseCAs = @() }
-            $f = @(Invoke-MspkiLocalEvidenceAnalysis -Inventory $inv)
-            $g = Get-MspkiEntityGraphExport
-            $inv | Add-Member -NotePropertyName LocalCertificates -NotePropertyValue (Get-MspkiLocalCertificateList -Graph $g)
-            $ri = [pscustomobject]@{ ComputerName = $Computer; StartedUtc = $N.AddDays(-3).ToString('yyyy-MM-ddTHH:mm:ssZ'); OSVersion = '10.0.20348.0'; ToolVersion = '0.1.0'; IsAdmin = $true; UserContext = ($Computer + '\Administrator') }
-            Set-MspkiOutputFolder -Path (Split-Path -Parent $P)
-            [void](Export-MspkiJson -Path $P -RunInfo $ri -Inventory $inv -Findings $f -ExitCode 3 -Graph $g)
-            , $f
-        }
-        return $p
-    }
-    $script:Imp = { param([string]$Path, $Run = (& $script:RunFor))
+    # FIX-4C (C4B-06): both sides are written by the product's own functions (tests\MigrationRealFiles.ps1): the domain-side run is no longer
+    # the synthetic run, whose offline root carried a CA name that real results never have.
+    . (Join-Path $PSScriptRoot 'MigrationRealFiles.ps1')
+    $script:Run = & $script:RealRunOf
+    $script:RunFor = { return $script:Run }
+    $script:Imp = { param([string]$Path, $Run = $script:Run)
         InModuleScope MspkiHealthCheck -Parameters @{ P = $Path; R = $Run; N = $script:Now } { param($P, $R, $N) Import-MspkiOfflineRootEvidence -Path $P -Results $R -Now $N } }
-    $script:Edit = { param([string]$Path, [scriptblock]$Change) $t = [IO.File]::ReadAllText($Path); $n = & $Change $t; $n | Should -Not -BeExactly $t -Because 'the edit must change the file'; [IO.File]::WriteAllText($Path, $n, (New-Object Text.UTF8Encoding($false))); return $Path }
+}
+
+Describe 'C4B-06: the domain-side run has the shape of real results' {
+    It 'two offline roots, and their certificates carry no CA name (an offline root has no Enrollment Services object)' {
+        $roots = @($script:Run.Inventory.Hierarchy.Hierarchies | ForEach-Object { $_.Nodes } | Where-Object { $_.Kind -eq 'OfflineRoot' })
+        @($roots | ForEach-Object { $_.Name } | Sort-Object) | Should -Be @('Example Root CA', 'Example Second Root CA')
+        foreach ($n in $roots) {
+            $e = @($script:Run.Graph.Entities | Where-Object { $_.Type -eq 'CACertificate' -and $_.Id -eq ('cacert:' + ([string]$n.Thumbprint).ToLowerInvariant()) })
+            $e.Count | Should -Be 1 -Because $n.Name
+            [string]$e[0].Properties.CAName | Should -BeNullOrEmpty -Because ('real results carry no CA name for an offline root: ' + $n.Name)
+            [string]$e[0].Properties.Subject | Should -Match ('^CN=' + [regex]::Escape($n.Name) + ',')
+        }
+    }
 }
 
 Describe 'C4-08: a genuine results file from an offline root is accepted' {
@@ -104,6 +82,36 @@ Describe 'C4-08: the refusals still hold, on files the product really writes' {
         $p = & $script:FileOf -My @($script:cOther.Public) -Computer 'WS03'
         $e = & $script:Imp (& $script:Edit $p { param($t) $t.Replace($script:cOther.Public.Thumbprint, $script:cRoot.Public.Thumbprint) })
         $e.State | Should -Be 'Foreign'; $e.Reason | Should -Match 'names another certificate|does not match'
+    }
+    It 'genuine: the second root''s own file is accepted for that root only' {
+        $e = & $script:Imp (& $script:FileOf -My @($script:cRoot2.Public) -Trusted @($script:cRoot2.Public) -Computer 'ROOTCA02')
+        $e.State | Should -Be 'Accepted' -Because $e.Reason
+        $e.Root | Should -Be 'Example Second Root CA'; $e.SourceComputer | Should -Be 'ROOTCA02'
+        $plan = InModuleScope MspkiHealthCheck -Parameters @{ R = $script:Run; E = $e; N = $script:Now } { param($R, $E, $N) New-MspkiMigrationPlan -Results $R -Server 'Example Root CA' -OfflineRootEvidence $E -Now $N }
+        $plan.OfflineRootEvidence.UsedFor | Should -Be ''
+        $plan.OfflineRootEvidence.Note | Should -Match '^Not used'
+    }
+    It 'edited (C4B-06): a root''s thumbprint written over another root''s line is refused' {
+        $p = & $script:FileOf -My @($script:cRoot2.Public) -Trusted @($script:cRoot2.Public) -Computer 'ROOTCA02'
+        $e = & $script:Imp (& $script:Edit $p { param($t) $t.Replace($script:cRoot2.Public.Thumbprint, $script:cRoot.Public.Thumbprint) })
+        $e.State | Should -Be 'Foreign' -Because $e.Reason
+        $e.Reason | Should -Match 'names another certificate'
+        $e.Reason | Should -Match 'the thumbprint of Example Root CA on a line that names another certificate \(CN=Example Second Root CA'
+        $e.Root | Should -BeNullOrEmpty
+    }
+    It 'C4B-06: when the run holds no name for the root''s certificate, the line cannot be checked and the file is refused, never let through' {
+        $r = & $script:RealRunOf
+        foreach ($n in @($r.Inventory.Hierarchy.Hierarchies | ForEach-Object { $_.Nodes } | Where-Object { $_.Kind -eq 'OfflineRoot' })) { $n.Subject = '' }
+        foreach ($x in @($r.Graph.Entities | Where-Object { $_.Type -eq 'CACertificate' })) { $x.Properties.Subject = '' }
+        $e = & $script:Imp (& $script:FileOf) $r
+        $e.State | Should -Be 'Foreign'
+        $e.Reason | Should -Match 'does not hold that certificate''s name'
+    }
+    It 'edited (C4B-06): the same, the other way round' {
+        $p = & $script:FileOf -Computer 'ROOTCA01'
+        $e = & $script:Imp (& $script:Edit $p { param($t) $t.Replace($script:cRoot.Public.Thumbprint, $script:cRoot2.Public.Thumbprint) })
+        $e.State | Should -Be 'Foreign' -Because $e.Reason
+        $e.Reason | Should -Match 'names another certificate'
     }
     It 'truncated: cut at a quarter, a half and one character before the end' {
         $t = [IO.File]::ReadAllText((& $script:FileOf))
