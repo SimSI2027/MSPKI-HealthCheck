@@ -46,6 +46,28 @@ Describe 'C4-04: the texts name everything the reader of issued certificates rea
     }
 }
 
+Describe 'C4B-04: the page "Issued certificates" and its details pane name every column the reader reads' {
+    BeforeAll {
+        foreach ($g in 'GuiModel.ps1', 'GuiView.ps1', 'GuiEntity.ps1', 'GuiMission.ps1', 'GuiLifecycle.ps1', 'GuiPki.ps1') { . (Join-Path $script:RepoRoot ('src\Gui\' + $g)) }
+        # The inventory shape of a real run with the option off: Requested false, no CA rows (as results.json carries it).
+        $inv = [pscustomobject]@{ IssuedCertificates = [pscustomobject]@{ Requested = $false; CAs = @() } }
+        $script:IssuedView = Get-MspkiGuiIssuedView -Inventory $inv
+        $script:IssuedPane = Get-MspkiGuiIssuedStatePane -View $script:IssuedView
+        $script:Columns = @(InModuleScope MspkiHealthCheck { $script:MspkiIssuedColumns })
+    }
+    It '<Where> names every column, and that no certificate and no key is read' -ForEach @(
+        @{ Where = 'the main text of the page' }
+        @{ Where = 'the details pane, "What the option reads"' }
+    ) {
+        if ($Where -like 'the main text*') { $t = [string]$script:IssuedView.Text }
+        else { $t = [string](@($script:IssuedPane.Sections | Where-Object { $_.Title -eq 'What the option reads' })[0]).Text }
+        $t | Should -Not -BeNullOrEmpty
+        $script:Columns.Count | Should -Be 10
+        foreach ($c in $script:Columns) { $t | Should -Match ('(?i)' + $script:Word[$c]) -Because $c }
+        $t | Should -Match '(?i)never reads a certificate, a request or a key'
+    }
+}
+
 Describe 'C4-04: the weak-today check is in the user documents' {
     It '<File> says what it checks' -ForEach $weak {
         $t = & $script:Part $File $Pattern
