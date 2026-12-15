@@ -1873,3 +1873,20 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
 - **Neither branch was merged**: C4B-04 (quantum) and C4B-05, C4B-06 (migration) stand before a merge; all three are small. No full suite was run (the order asks for one after a merge).
 - Six findings for later: C4B-01 to 03, C4B-07 to 09. RP-41: decision paper in section 5; recommended: two repairs, then one directory cycle together with RP-37.
 - Next: one short builder session for C4B-04 to C4B-06, a check of those three, then the merges (quantum first). The owner decides on RP-41.
+
+## 2026-12-14: FIX-4C, the last fixes before the merges, plus one false Pass on `main` (neither branch merged into `main`)
+- C4B-04 (`feature/quantum-readiness-2`, `12cdf81`): the page "Issued certificates" and its details pane name the key algorithm and length; the
+  report and exports carry no such text. `tests/Fix4b.IssuedTexts.Tests.ps1`: failed first 2 of 2. Closes C4-04.
+- C4B-06 (`feature/migration-planner`, `23bf9ae`): a root's thumbprint written over another root's line is refused, naming that root; a file whose root
+  this run cannot name is refused. The import tests' files are now written by the product's own functions (`tests/MigrationRealFiles.ps1`): failed first
+  5. Checked privately with both offline roots' real published certificates (4 of 4). Closes C4-08.
+- C4B-05 (`feature/migration-planner`, `4b7b4e6`): one sentence, wherever an import is shown (import result, plan JSON, Markdown and HTML, both facts
+  taken from the file, console, run log, help of both entry scripts): a file forged consistently cannot be told from a genuine one, so the plan is only
+  as trustworthy as the file. `tests/Fix4c.ImportLimit.Tests.ps1`: failed first 10 of 11. Lab run (read-only): the sentence in every output.
+- C4B-08 (`main`, `bacf369`): a certificate in NTAuth that has not expired and that no Enterprise CA of the forest has is a Warning, never a Pass;
+  "could not check" with the right and the domain controller when the Enterprise CAs were not all read. No fix script. `tests/Fix4c.NtAuthOwner.Tests.ps1`:
+  failed first 7 of 8. Lab: all five NTAuth certificates belong to Enterprise CAs, so no new finding, only the Pass sentence changes; a private proof
+  with the real certificates and one CA left out gives exactly one Warning naming it.
+- Merges of `main` into both branches (`21e7dc4`, `a43f225`): conflicts in documents only, both sides kept.
+- Doubts, recorded: the window's own copy of the rights phrase knows three kinds and not the new directory one (the finding's text comes from the
+  engine, so the window shows it whole); README and the user guide do not describe the Migration Planner, so the import sentence is not there (C4-16).
