@@ -43,7 +43,10 @@ function Start-MspkiHealthCheck {
 
     .PARAMETER MigrationOfflineRootEvidence
     MIG-3 (D82): a results.json made by running this tool on the offline root itself; extra evidence for that root only, labelled with its
-    source computer and date, read-only, stale past 30 days (Import-MspkiOfflineRootEvidence).
+    source computer and date, read-only, stale past 30 days (Import-MspkiOfflineRootEvidence). A file forged with care, consistently in every
+    place, cannot be told from a genuine one: the import only checks that the file is complete, was written by this product and fits this
+    run. So what the plan takes from it is only as trustworthy as the file: use a file you made on the root yourself, or one from a person
+    you trust, kept where no one else could change it.
 
     .PARAMETER Control
     Optional object from New-MspkiRunControl, for a caller that runs this function in another runspace (the GUI). Setting
@@ -491,7 +494,7 @@ function Start-MspkiHealthCheck {
             $ore = $null
             if ($MigrationOfflineRootEvidence) {
                 $ore = Import-MspkiOfflineRootEvidence -Path $MigrationOfflineRootEvidence -Results $mres
-                Write-MspkiLog -Message ('Offline-root evidence {0}: {1}. {2}' -f $ore.File, $ore.State, $ore.Reason)
+                Write-MspkiLog -Message ('Offline-root evidence {0}: {1}. {2}{3}' -f $ore.File, $ore.State, $ore.Reason, $(if ([string]$ore.State -eq 'Accepted') { ' ' + $ore.Limit } else { '' }))
             }
             $mp = New-MspkiMigrationPlan -Results $mres -Server $MigrationPlan -TargetHost $MigrationTarget -TargetOS $MigrationTargetOS -OfflineRootEvidence $ore
                     $inventory | Add-Member -NotePropertyName 'MigrationPlan' -NotePropertyValue $mp -Force

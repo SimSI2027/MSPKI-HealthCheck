@@ -76,6 +76,9 @@ A results.json saved before the move: the plan's CA is compared with it (migrati
 .PARAMETER MigrationOfflineRootEvidence
 A results.json made by running this tool on the offline root itself: extra evidence for that root only, labelled
 with its source computer and date, read-only (never a finding, never a fix script), shown as stale when older than 30 days.
+A file forged with care, consistently in every place, cannot be told from a genuine one: the import only checks that the file is
+complete, was written by this product and fits this run. So what the plan takes from it is only as trustworthy as the file: use a
+file you made on the root yourself, or one from a person you trust, kept where no one else could change it.
 
 .EXAMPLE
 .\Invoke-MspkiHealthCheck.ps1
@@ -167,6 +170,8 @@ if ($null -ne $result.Inventory -and $null -ne $result.Inventory.PSObject.Proper
         Write-Host ('Migration: {0}' -f (Join-Path $result.OutputFolder 'migration-plan.html'))
         if ($null -ne $mp.PSObject.Properties['BeforeFile'] -and $null -ne $mp.BeforeFile -and [string]$mp.BeforeFile.State -ne 'Read') { Write-Host ('  {0}' -f $mp.BeforeFile.Reason) }
         if ($null -ne $mp.OfflineRootEvidence -and [string]$mp.OfflineRootEvidence.State -ne 'Accepted') { Write-Host ('  {0}' -f $mp.OfflineRootEvidence.Reason) }
+        elseif ($null -ne $mp.OfflineRootEvidence -and [string]$mp.OfflineRootEvidence.UsedFor) { Write-Host ('  Offline-root evidence: {0}. {1}' -f $mp.OfflineRootEvidence.Label, $mp.OfflineRootEvidence.Limit) }
+        elseif ($null -ne $mp.OfflineRootEvidence) { Write-Host ('  Offline-root evidence: {0}' -f $mp.OfflineRootEvidence.Note) }
     }
 }
 if ($result.ReportPath) { Write-Host ('Report:  {0}' -f $result.ReportPath) }

@@ -5,6 +5,10 @@
 
 $script:MspkiOfflineEvidenceStaleDays = 30
 
+# FIX-4C (C4B-05): the limit of the import, said wherever an imported file is shown. The import checks that a file is complete, made by this
+# product and fits this run; a file changed consistently in every place passes those checks, and nothing on the domain side can tell.
+$script:MspkiOfflineEvidenceLimit = 'A file forged with care, consistently in every place, cannot be told from a genuine one: the import only checks that the file is complete, was written by this product and fits this run. So what the plan takes from it is only as trustworthy as the file: use a file you made on the root yourself, or one from a person you trust, kept where no one else could change it.'
+
 # FIX-4 of 2026-12-14 (C4-09): the largest file the planner reads. A real results file is a few megabytes.
 $script:MspkiMigrationFileMaxBytes = 100MB
 
@@ -74,7 +78,7 @@ function Import-MspkiOfflineRootEvidence {
     $read = Read-MspkiMigrationFile -Path $Path -MaxBytes $MaxBytes
     $leaf = $read.File
     $out = [pscustomobject][ordered]@{ State = 'Unreadable'; Reason = ''; File = $leaf; Root = ''; Thumbprint = ''; SourceComputer = ''; RunStartedUtc = ''; AgeDays = $null
-        Stale = $true; Label = ''; OSVersion = ''; ToolVersion = ''; IsAdmin = $false; UserContext = '' }
+        Stale = $true; Label = ''; OSVersion = ''; ToolVersion = ''; IsAdmin = $false; UserContext = ''; Limit = $script:MspkiOfflineEvidenceLimit }
     if (-not $read.Ok) { $out.Reason = $read.Reason; return $out }
     $doc = $read.Doc
     $ri = Get-MspkiMigrationProp $doc 'RunInfo'
@@ -169,7 +173,7 @@ function Add-MspkiOfflineRootEvidenceFact {
     param([AllowNull()]$Evidence, [Parameter(Mandatory = $true)]$Subject, [AllowEmptyCollection()][object[]]$Facts = @())
     if ($null -eq $Evidence) { return [pscustomobject]@{ Facts = @($Facts); Summary = $null } }
     $sum = [pscustomobject][ordered]@{ State = [string]$Evidence.State; File = [string]$Evidence.File; Label = [string]$Evidence.Label; Reason = [string]$Evidence.Reason
-        UsedFor = ''; Stale = [bool]$Evidence.Stale; Note = '' }
+        UsedFor = ''; Stale = [bool]$Evidence.Stale; Note = ''; Limit = $script:MspkiOfflineEvidenceLimit }
     if ([string]$Evidence.State -ne 'Accepted') {
         $sum.Note = ('Not used: {0} Nothing from the file was used (read-only).' -f $Evidence.Reason)
         return [pscustomobject]@{ Facts = @($Facts); Summary = $sum }
@@ -179,16 +183,17 @@ function Add-MspkiOfflineRootEvidenceFact {
         return [pscustomobject]@{ Facts = @($Facts); Summary = $sum }
     }
     $sum.UsedFor = [string]$Evidence.Root
-    $sum.Note = ('{0}. Used only for the offline root {1}: no finding, no fix script and no command comes from it (read-only).' -f $Evidence.Label, $Evidence.Root)
+    $sum.Note = ('{0}. Used only for the offline root {1}: no finding, no fix script and no command comes from it (read-only). {2}' -f $Evidence.Label, $Evidence.Root, $script:MspkiOfflineEvidenceLimit)
     $src = ('Offline-root evidence: results file made on {0}{1} ({2}); {3}' -f $Evidence.SourceComputer, $(if ($Evidence.RunStartedUtc) { ' at ' + $Evidence.RunStartedUtc } else { '' }), $Evidence.File, $Evidence.Reason)
     $staleWhy = ('Read {0} on the root itself: stale (older than 30 days, dated in the future, or its date could not be read), so it may no longer be true. Run the product on the root again and import the new file.' -f $(if ($null -ne $Evidence.AgeDays) { '{0} days ago' -f $Evidence.AgeDays } else { 'at an unknown date' }))
     $state = $(if ($Evidence.Stale) { 'Inferred' } else { 'Confirmed' })
-    $why = $(if ($Evidence.Stale) { $staleWhy } else { '' })
+    # C4B-05: a fact taken from the file is only as trustworthy as the file, so its reason says so, Confirmed or not.
+    $why = $(if ($Evidence.Stale) { $staleWhy + ' ' + $script:MspkiOfflineEvidenceLimit } else { $script:MspkiOfflineEvidenceLimit })
     $hostFact = New-MspkiMigrationFact -Id 'ca.host' -Name 'Host' -Value ([string]$Evidence.SourceComputer) -State $state -Source $src -Reason $why
     $evFact = New-MspkiMigrationFact -Id 'root.evidence' -Name 'Offline-root evidence' -State $state -Source $src -Reason $why -Value ([pscustomobject][ordered]@{
             SourceComputer = [string]$Evidence.SourceComputer; RunStartedUtc = [string]$Evidence.RunStartedUtc; AgeDays = $Evidence.AgeDays; Stale = [bool]$Evidence.Stale
             File = [string]$Evidence.File; Certificate = [string]$Evidence.Thumbprint; OSVersion = [string]$Evidence.OSVersion; ToolVersion = [string]$Evidence.ToolVersion
-            RunAsAdministrator = [bool]$Evidence.IsAdmin; Label = [string]$Evidence.Label })
+            RunAsAdministrator = [bool]$Evidence.IsAdmin; Label = [string]$Evidence.Label; Limit = $script:MspkiOfflineEvidenceLimit })
     $new = New-Object System.Collections.ArrayList
     foreach ($f in @($Facts)) { if ([string]$f.Id -eq 'ca.host') { [void]$new.Add($hostFact); [void]$new.Add($evFact) } else { [void]$new.Add($f) } }
     if (@($new | Where-Object { $_.Id -eq 'root.evidence' }).Count -eq 0) { [void]$new.Add($hostFact); [void]$new.Add($evFact) }
