@@ -755,8 +755,8 @@ work of GUI-9; the list with files and places is in `docs/FIX-3B.md`, "For GUI-9
 |---|---|---|
 | F3B-1 | C3B-02, tests. The leftover check matches window titles, so a browser tab that shows the project page counts as a leftover (`tests/TestHelpers.ps1`). | **Done in REL-2D:** only titles of pages the product or a test opens count. |
 | F3B-2 | C3B-09, developer tool. `tools/dev/Render-MspkiFixFrames.ps1` skips its five frames of the removal confirmation without a word, because its staged message no longer matches the entry. | **Done in REL-2D:** all 15 frames are drawn (the list to choose from was missing too); a frame that cannot be drawn fails the run. |
-| F3B-3 | C3B-12, engine. One post-quantum certificate on a watched address sets Quantum Readiness to stage 4 although stages 2 and 3 are not met; decide whether a stage needs the ones before it. | Decided (D100: a stage counts only when every earlier stage is met). To be built on `feature/quantum-readiness-2` |
-| F3B-4 | C3B-14, window. The four stage names are not explained on the Quantum Readiness page itself. | Decided (D101: one plain line under each name). To be built on `feature/quantum-readiness-2` |
+| F3B-3 | C3B-12, engine. One post-quantum certificate on a watched address sets Quantum Readiness to stage 4 although stages 2 and 3 are not met; decide whether a stage needs the ones before it. | **Built in FIX-4 of 2026-12-14** on `feature/quantum-readiness-2` (D100: a stage counts only when every earlier stage is met). CHECK-4B confirms |
+| F3B-4 | C3B-14, window. The four stage names are not explained on the Quantum Readiness page itself. | **Built in FIX-4 of 2026-12-14** on `feature/quantum-readiness-2` (D101: one plain line under each name). CHECK-4B confirms |
 | F3B-5 | C3B-15, window. The Quantum Readiness page has no Ctrl+digit (also G8-2). | Decided (D102): no key for now. Waits for the Migration Planner page (session MIG-GUI) |
 | F3B-6 | C3B-16, engine. A foreign certificate with only a CA's common name is called that CA's current certificate in one warning (`src/Analyzers/HierarchyHealth.ps1` takes the name from the subject, not from the CA's identity, D59). | **Done in REL-2D:** such a certificate is called a lookalike, with its own advice (never "publish it in AIA") and no removal script. |
 | F3B-7 | C3B-19, texts. Some shipped texts, script comments among them, name documents that are not in the release zip. | The advice texts: done in FIX-3C (`tests/Fix3c.Pointers.Tests.ps1`). The catalog scripts ("playbook RP-nn" in their headers, one message of RP-20): done in FIX-4 of 2026-12-14, with C3C-09 |
@@ -811,9 +811,9 @@ F3B-9, F3B-10, F3C-1, R2D-1) and the plan for C3C-09: sections 6 and 7.
 | # | Class | Item | State |
 |---|---|---|---|
 | C4-01 | Later, window | Lists that do not show where the keyboard is (History: nothing at all) | **Done in FIX-4 of 2026-12-14:** every list, table, tree and drop-down draws a ring round the row or cell the keyboard is on; 198 rows measured on frames, 4.8 to 1 or better (`tests/Gui9.ListFocus.Tests.ps1`) |
-| C4-02 | Before a merge, `feature/quantum-readiness-2` | Stage 4 "not met" after a cut-short or cancelled read of issued certificates | Open |
-| C4-03 | Before a merge, `feature/quantum-readiness-2` (curve table also on `main`) | A CA certificate on a curve under 256 bits passes the weak-today check | Open |
-| C4-04 | Before a merge, `feature/quantum-readiness-2` | Texts and user documents behind the code | Open |
+| C4-02 | Before a merge, `feature/quantum-readiness-2` | Stage 4 "not met" after a cut-short or cancelled read of issued certificates | **Fixed in FIX-4 of 2026-12-14** on `feature/quantum-readiness-2`; CHECK-4B confirms |
+| C4-03 | Before a merge, `feature/quantum-readiness-2` (curve table also on `main`) | A CA certificate on a curve under 256 bits passes the weak-today check | **Fixed in FIX-4 of 2026-12-14** on `feature/quantum-readiness-2`; CHECK-4B confirms. `main` gets the curve table with the merge of that branch |
+| C4-04 | Before a merge, `feature/quantum-readiness-2` | Texts and user documents behind the code | **Fixed in FIX-4 of 2026-12-14** on `feature/quantum-readiness-2`; CHECK-4B confirms |
 | C4-05 | **Merge blocker**, `feature/migration-planner` | Runbook step D-02 removes the CA role from the old server after the move | **Fixed in FIX-4 of 2026-12-14** (D105; `tests/Fix4b.RunbookOrder.Tests.ps1`): the old server is retired with its role, never started on the network again; CHECK-4B confirms |
 | C4-06, C4-07, C4-12 | Before a merge, `feature/migration-planner` | Runbook: the template list, the directory entry at rollback, steps that the plan does not have | **Fixed in FIX-4 of 2026-12-14** (`tests/Fix4b.RunbookTexts.Tests.ps1`, nine kinds of plan): steps P-11, X-18, R-06 and R-21; CHECK-4B confirms. The rollback of the directory entry is from Microsoft's text, not tried live |
 | C4-08 | **Merge blocker**, `feature/migration-planner` | The offline-root import refuses every genuine file | **Fixed in FIX-4 of 2026-12-14** (`tests/Fix4b.RootEvidence.Tests.ps1`, and both offline roots' real published certificates, the roots off); CHECK-4B confirms |
@@ -824,3 +824,20 @@ F3B-9, F3B-10, F3C-1, R2D-1) and the plan for C3C-09: sections 6 and 7.
 | F4B-1 | Later, window speed | Once a drop-down has been opened in the window, the actions on the template matrix of a large estate take 55 to 59 ms of the window's thread, not 29 (measured 2026-12-14; the limit is 50 ms and its test measures a fresh window only). REL-2D made the Timeline and the map faster in a used window; the matrix was not looked at then | Open |
 | F4B-2 | Later, `feature/migration-planner` | In the plan of a server without a CA the alias and the old name move (X-10, X-16) before the roles are installed on the target (X-20 to X-27), so there is a gap in service. Order the steps the other way round for such a server | Open |
 | F4B-3 | For MIG-LAB, `feature/migration-planner` | The plan keeps the role on the source, so the directory still holds the CA's entry when the CA is installed on the target. Step X-06 says `-OverwriteExistingCAinDS` is not needed; that is read from its reference page and not proven. Prove it, and R-06, in the real move | Open |
+
+## CHECK-4B follow-ups (2026-12-14; record: `docs/CHECK-4B.md`)
+Neither feature branch was merged. CHECK-4B confirmed C4-01 to C4-03, C4-05 to C4-07, C4-09 to C4-13, C3C-09, F3B-3, F3B-4, F3B-8, F3B-9 and R2D-1. C4-04 and C4-08 are not closed
+completely (C4B-04, C4B-06).
+
+| # | Class | Item | State |
+|---|---|---|---|
+| C4B-04 | Before a merge, `feature/quantum-readiness-2` | Two texts of the page "Issued certificates" leave out the key algorithm and length | Open |
+| C4B-05 | Before a merge, `feature/migration-planner` | Where an offline-root import is shown, say that a consistently forged file cannot be detected | Open |
+| C4B-06 | Before a merge, `feature/migration-planner` | The import accepts the root's thumbprint written over another root's line; the test's fixture has a shape that real results never have | Open |
+| C4B-01 | Later, text | RP-30's risk text names an internal paper (not shown today) | Open |
+| C4B-02 | Later, script, live cycle | RP-16 in a window that is not elevated says Web Enrollment is not installed | Open |
+| C4B-03 | Later, script, live cycle | RP-34: undo line for an IPv6 binding; `-RemoveHttpBinding` and the finding seen live with the present text (`cepces01`, IIS) | Open |
+| C4B-07 | Later, script and text, live cycle | RP-41: its stated reason, the only certificate on the list, a renewed CA | Waiting: the owner's decision on RP-41 (paper: `docs/CHECK-4B.md` section 5) |
+| C4B-08 | Later, engine | A CA that was uninstalled properly stays in NTAuth and the product says Pass | Open |
+| C4B-09 | Later | Raw JSON in the facts table of the Markdown plan | Open, with C4-14 |
+| F4B-3 | MIG-LAB | Prove live: the installation on the target while the CA's old directory entry exists, and the rollback of that entry. The overwrite switch does not go with a certificate file | Waiting: MIG-LAB (D2) |
