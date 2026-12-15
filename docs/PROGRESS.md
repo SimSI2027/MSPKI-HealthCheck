@@ -1917,3 +1917,8 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
 - Merges of `main` into both branches (`21e7dc4`, `a43f225`): conflicts in documents only, both sides kept.
 - Doubts, recorded: the window's own copy of the rights phrase knows three kinds and not the new directory one (the finding's text comes from the
   engine, so the window shows it whole); README and the user guide do not describe the Migration Planner, so the import sentence is not there (C4-16).
+- Full suites, machine quiet, each ending clean: `main` (`6890283`) 5252 run, 5248 passed, 0 failed, 4 skipped, 40 min 22 s; `feature/quantum-readiness-2`
+  (`c78b0dc`) 5355 run, 5351 passed, 0 failed, 40 min 17 s; `feature/migration-planner` (`4d84a2a`) 5497 run, 5493 passed, 0 failed, 45 min 16 s. No timing failure.
+- Final runs on `main`, read-only: normal user exit 3, 274 findings; administrator exit 3, 281 findings. The same findings as FIX-4's runs (274 and 281);
+  the only change is the NTAuth Pass sentence, which now also says that each certificate belongs to an Enterprise CA. Only documents changed after the suites.
+- Next: CHECK-4C on the list in ROADMAP, then the owner decides on the merges (quantum first) and on the directory session.
