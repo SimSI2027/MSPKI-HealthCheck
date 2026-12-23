@@ -92,7 +92,7 @@ function Get-MspkiMigrationPlaceholder {
 
 function ConvertTo-MspkiMigrationQuotedValue([string]$Value, [switch]$Native) {
     # A value for the inside of a double-quoted PowerShell string: a dollar sign, a backtick and every kind of double quote stay what they
-    # are. A program such as certutil reads a double quote inside a value only with a backslash before it.
+    # are. A program (not a cmdlet) reads a double quote inside a value only with a backslash before it.
     $t = [regex]::Replace($Value, '[`$"\u201C\u201D\u201E]', '`$0')
     if ($Native) { $t = $t.Replace('`"', '\`"') }
     return $t
@@ -108,7 +108,7 @@ function Expand-MspkiMigrationText([string]$Text, [hashtable]$Values, [switch]$C
                 if (-not $Command) { return $v }
                 $before = $Text.Substring(0, $m.Index)
                 if (([regex]::Matches($before, '(?<!`)"').Count % 2) -eq 0) { return $v }
-                return (ConvertTo-MspkiMigrationQuotedValue -Value $v -Native:((($before -split ' ; ')[-1]).Trim() -match '^(certutil|setspn)\b'))
+                return (ConvertTo-MspkiMigrationQuotedValue -Value $v -Native:((($before -split ' ; ')[-1]).Trim() -match '^[a-z]\w*(\.exe)?(?![-\w])'))
             }))
 }
 

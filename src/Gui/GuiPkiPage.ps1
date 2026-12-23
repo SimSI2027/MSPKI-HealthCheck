@@ -362,12 +362,12 @@ function New-MspkiGuiPkiCaColumn {
         $tbType = [System.Windows.Controls.TextBlock]; $drawn = [System.Windows.Documents.Glyphs]
         $panel = New-Object System.Windows.FrameworkElementFactory([System.Windows.Controls.DockPanel])
         $glyph = New-Object System.Windows.FrameworkElementFactory($drawn)
-        $glyph.SetValue([System.Windows.FrameworkElement]::StyleProperty, $ui.TabPki.FindResource('PkiCellIcon'))
+        $glyph.SetResourceReference([System.Windows.FrameworkElement]::StyleProperty, 'PkiCellIcon')
         $glyph.SetBinding([System.Windows.FrameworkElement]::TagProperty, (New-Object System.Windows.Data.Binding(('[T{0}]' -f $i))))
         $glyph.SetBinding($drawn::UnicodeStringProperty, (New-Object System.Windows.Data.Binding(('[G{0}]' -f $i))))
         if ($null -ne $ui.TabPki.TryFindResource('F.TextFile')) {
             $word = New-Object System.Windows.FrameworkElementFactory($drawn)
-            $word.SetValue([System.Windows.FrameworkElement]::StyleProperty, $ui.TabPki.FindResource('PkiCellWord'))
+            $word.SetResourceReference([System.Windows.FrameworkElement]::StyleProperty, 'PkiCellWord')
             $word.SetBinding($drawn::UnicodeStringProperty, (New-Object System.Windows.Data.Binding(('[W{0}]' -f $i))))
         }
         else {
@@ -379,18 +379,21 @@ function New-MspkiGuiPkiCaColumn {
         # Nothing is built in an empty cell (most cells of a large matrix are empty): the content appears only with a word to show.
         $ctl = [System.Windows.Controls.Control]
         $inner = New-Object System.Windows.Controls.ControlTemplate($ctl)
+        # (The two styles are looked up in the cell's own template first, so no cell walks up the window for them.)
+        foreach ($n in 'PkiCellIcon', 'PkiCellWord') { $s = $ui.TabPki.TryFindResource($n); if ($null -ne $s) { $inner.Resources.Add($n, $s) } }
         $inner.VisualTree = $panel
         $inner.Seal()
         $show = New-Object System.Windows.Style($ctl)
+        $show.Setters.Add((New-Object System.Windows.Setter([System.Windows.UIElement]::FocusableProperty, $false)))
         $show.Setters.Add((New-Object System.Windows.Setter($ctl::TemplateProperty, $inner)))
         $none = New-Object System.Windows.DataTrigger
         $none.Binding = New-Object System.Windows.Data.Binding(('[W{0}]' -f $i)); $none.Value = ''
         $none.Setters.Add((New-Object System.Windows.Setter($ctl::TemplateProperty, $null)))
         $show.Triggers.Add($none)
         $cell = New-Object System.Windows.FrameworkElementFactory($ctl)
-        $cell.SetValue([System.Windows.UIElement]::FocusableProperty, $false)
-        $cell.SetValue([System.Windows.FrameworkElement]::StyleProperty, $show)
+        $cell.SetResourceReference([System.Windows.FrameworkElement]::StyleProperty, 'PkiCell')
         $dt = New-Object System.Windows.DataTemplate
+        $dt.Resources.Add('PkiCell', $show)
         $dt.VisualTree = $cell
         $dt.Seal()
         $script:MspkiGuiPkiCellTemplates[$i] = $dt

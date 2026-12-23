@@ -91,7 +91,7 @@ Describe 'The HTML page holds what the Markdown holds' {
 
 Describe 'A text from a file or the directory stays text' {
     It 'a computer name with marks from an imported file' {
-        $f = & $script:FileOf -Computer '<b>R</b>[x](http://a.example)*y*'
+        $f = & $script:FileOf -Computer '<b>R</b>[x](http://a.example.test)*y*'
         $run = & $script:RealRunOf
         $p = InModuleScope MspkiHealthCheck -Parameters @{ R = $run; F = $f; N = $script:Now } { param($R, $F, $N) $e = Import-MspkiOfflineRootEvidence -Path $F -Results $R -Now $N; New-MspkiMigrationPlan -Results $R -Server 'Example Root CA' -Now $N -OfflineRootEvidence $e }
         $md = & $script:Md $p

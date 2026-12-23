@@ -402,7 +402,7 @@ function Get-MspkiMigrationFactText {
             $d = & $p 'DeltaCrl'
             return ('certificates for up to {0}; base CRL every {1}{2}; {3}' -f (Get-MspkiMigrationPeriodText (& $p 'Validity')), (Get-MspkiMigrationPeriodText (& $p 'Crl')), (& $x 'CrlOverlap'), $(if (-not $d -or $d -match '^\s*0\s') { 'no delta CRL' } else { 'delta CRL every ' + (Get-MspkiMigrationPeriodText $d) + (& $x 'DeltaCrlOverlap') }))
         }
-        'ca.publication' { return ('CRL: {0}; CA certificate: {1} (as certutil shows them: the number holds the options, %1 to %14 are filled in by the CA)' -f (& $list @(Get-MspkiMigrationProp $v 'Crl')), (& $list @(Get-MspkiMigrationProp $v 'CaCert'))) }
+        'ca.publication' { return ('CRL: {0}; CA certificate: {1} (as the CA stores them: the number holds the options, %1 to %14 are filled in by the CA)' -f (& $list @(Get-MspkiMigrationProp $v 'Crl')), (& $list @(Get-MspkiMigrationProp $v 'CaCert'))) }
         'ca.database' {
             $one = { param($what, $dir, $bytes, $files) '{0} in {1}: {2}{3}' -f $what, (& $p $dir), (Get-MspkiMigrationSizeText (Get-MspkiMigrationProp $v $bytes)), $(if ((& $p $files)) { ' in {0} file{1}' -f (& $p $files), $(if ((& $p $files) -ne '1') { 's' }) }) }
             return ((& $one 'database' 'DatabaseDirectory' 'DatabaseBytes' 'DatabaseFiles') + '; ' + (& $one 'log' 'LogDirectory' 'LogBytes' 'LogFiles'))

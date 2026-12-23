@@ -103,10 +103,10 @@ function Exit-Result([int]`$Code, [string]`$Line) { Write-Output `$Line; exit `$
     }
     It 'gives back <What>' -ForEach @(
         @{ What = 'the usual binding'; Bindings = @('*:80:') }
-        @{ What = 'a binding with a host name'; Bindings = @('10.0.0.5:8080:enroll.corp.example.test') }
+        @{ What = 'a binding with a host name'; Bindings = @('192.0.2.5:8080:enroll.corp.example.test') }
         @{ What = 'an IPv6 binding'; Bindings = @('[fd00::15]:80:') }
-        @{ What = 'two bindings on one port, each by its own name'; Bindings = @('*:80:', '10.0.0.5:80:') }
-        @{ What = 'an IPv6 binding with a host name, beside two others'; Bindings = @('*:80:', '[fd00::15]:8080:enroll.corp.example.test', '10.0.0.5:81:') }
+        @{ What = 'two bindings on one port, each by its own name'; Bindings = @('*:80:', '192.0.2.5:80:') }
+        @{ What = 'an IPv6 binding with a host name, beside two others'; Bindings = @('*:80:', '[fd00::15]:8080:enroll.corp.example.test', '192.0.2.5:81:') }
     ) {
         $r = & $script:Bind $Bindings
         $r.Text | Should -Match '(?m)^LEFT 0$'
