@@ -1,4 +1,4 @@
-# Static checks for the hard rules in CLAUDE.md: parses in Windows PowerShell 5.1, read-only, AV/EDR-safe
+﻿# Static checks for the hard rules in CLAUDE.md: parses in Windows PowerShell 5.1, read-only, AV/EDR-safe
 # patterns, naming, and no real environment names in the public repository.
 
 BeforeDiscovery {
@@ -518,19 +518,21 @@ Describe 'Audit 2 M14: the whole history is checked, author and committer, messa
                 foreach ($m in [regex]::Matches($Text, $script:email)) { if (& $isReal 'email' $m.Value) { [void]$set.Add($m.Value) } }
                 return $set.Count
             }
+            # LAB-7: every ref, except the dependency robot's own open branches on the remote (a fetch brings them; nobody merged them).
+            $every = @('--exclude=refs/remotes/*/dependabot/*', '--all')
             Push-Location $Repo
             try {
-                $revs = @(& git rev-list --all 2>$null)
+                $revs = @(& git rev-list @every 2>$null)
                 $r.Commits = $revs.Count
                 # Author AND committer: both must be the project identity (name ED, GitHub noreply address).
-                foreach ($line in @(& git log --all --format='%an|%ae|%cn|%ce' 2>$null | Sort-Object -Unique)) {
+                foreach ($line in @(& git log @every --format='%an|%ae|%cn|%ce' 2>$null | Sort-Object -Unique)) {
                     $p = $line -split '\|'
                     if ($p.Count -ne 4 -or $p[0] -ne 'ED' -or $p[2] -ne 'ED' -or $p[1] -notmatch $noreply -or $p[3] -notmatch $noreply) { $r.Identity++ }
                 }
                 # Messages, subject and body of every commit on every ref.
-                $r.Message = & $inText ((@(& git log --all --format='%B' 2>$null)) -join "`n")
+                $r.Message = & $inText ((@(& git log @every --format='%B' 2>$null)) -join "`n")
                 # File paths of every commit (a name can sit in a path that a later commit removed).
-                $r.Path = & $inText ((@(& git log --all --name-only --format= 2>$null | Sort-Object -Unique)) -join "`n")
+                $r.Path = & $inText ((@(& git log @every --name-only --format= 2>$null | Sort-Object -Unique)) -join "`n")
                 # The full content of every file in every commit, text and binary. Each distinct version of a file (blob) is read once, not once
                 # per commit that holds it (LAB-7: compared with a search of every revision, the set of matches was the same, in a twentieth of
                 # the time). -m --root: the raw list names every file version of every commit, merges and first commits included.
@@ -538,14 +540,14 @@ Describe 'Audit 2 M14: the whole history is checked, author and committer, messa
                 $found = New-Object System.Collections.Generic.HashSet[string]
                 $blobs = New-Object System.Collections.Generic.HashSet[string]; $notMedia = New-Object System.Collections.Generic.HashSet[string]
                 # The e-mail pattern skips compressed media (.png, .gif, .mp4): their pixel data holds random byte runs that look like e-mail addresses. Host and IP patterns still read them.
-                foreach ($line in @(& git log --all -m --root --raw --no-abbrev --no-renames --format= 2>$null)) {
+                foreach ($line in @(& git log @every -m --root --raw --no-abbrev --no-renames --format= 2>$null)) {
                     $m = [regex]::Match([string]$line, '^:\d+ \d+ [0-9a-f]+ ([0-9a-f]+) [A-Z]\d*\t(.+)$')
                     if (-not $m.Success -or $m.Groups[1].Value -match '^0+$') { continue }
                     [void]$blobs.Add($m.Groups[1].Value)
                     if ($m.Groups[2].Value -cnotmatch '\.(png|gif|mp4)"?$') { [void]$notMedia.Add($m.Groups[1].Value) }
                 }
                 # No file version may be missing from the list: the ids are compared with git's own list of everything the refs reach.
-                $reach = @(@(& git rev-list --all --objects 2>$null) | ForEach-Object { ([string]$_ -split ' ')[0] } | & git cat-file --batch-check='%(objecttype) %(objectname)' 2>$null | Where-Object { [string]$_ -like 'blob *' } | ForEach-Object { ([string]$_).Substring(5) })
+                $reach = @(@(& git rev-list @every --objects 2>$null) | ForEach-Object { ([string]$_ -split ' ')[0] } | & git cat-file --batch-check='%(objecttype) %(objectname)' 2>$null | Where-Object { [string]$_ -like 'blob *' } | ForEach-Object { ([string]$_).Substring(5) })
                 foreach ($b in $reach) { if (-not $blobs.Contains($b)) { [void]$blobs.Add($b); [void]$notMedia.Add($b) } }
                 $patterns = @(@('host', $script:hostCi, $blobs), @('host', $script:hostLc, $blobs), @('ip', $script:ipv4, $blobs), @('email', $script:email, $notMedia))
                 foreach ($pt in $patterns) {
@@ -567,13 +569,14 @@ Describe 'Audit 2 M14: the whole history is checked, author and committer, messa
             $r = @{ Commits = 0; Names = 0; InContent = 0; InMessage = 0; InPath = 0; InIdentity = 0; CommitsWithContentHit = 0 }
             $names = @([System.IO.File]::ReadAllLines($NamesFile) | ForEach-Object { ($_ -split '=>')[0].Trim().ToLowerInvariant() } | Where-Object { $_ -and -not $_.StartsWith('#') } | Sort-Object -Unique)
             $r.Names = $names.Count
+            $every = @('--exclude=refs/remotes/*/dependabot/*', '--all')
             Push-Location $Repo
             try {
-                $revs = @(& git rev-list --all 2>$null)
+                $revs = @(& git rev-list @every 2>$null)
                 $r.Commits = $revs.Count
-                $ident = ((@(& git log --all --format='%an %ae %cn %ce' 2>$null)) -join "`n").ToLowerInvariant()
-                $msg = ((@(& git log --all --format='%B' 2>$null)) -join "`n").ToLowerInvariant()
-                $path = ((@(& git log --all --name-only --format= 2>$null)) -join "`n").ToLowerInvariant()
+                $ident = ((@(& git log @every --format='%an %ae %cn %ce' 2>$null)) -join "`n").ToLowerInvariant()
+                $msg = ((@(& git log @every --format='%B' 2>$null)) -join "`n").ToLowerInvariant()
+                $path = ((@(& git log @every --name-only --format= 2>$null)) -join "`n").ToLowerInvariant()
                 $commits = New-Object System.Collections.Generic.HashSet[string]
                 foreach ($n in $names) {
                     if ($ident.Contains($n)) { $r.InIdentity++ }
@@ -681,6 +684,28 @@ Describe 'Audit 2 M14: the whole history is checked, author and committer, messa
         $r = & $script:scanHistory $d
         if ($Found) { $r.Content | Should -BeGreaterThan 0 -Because ('a {0} in {1} must be found' -f $Kind, $File) }
         else { $r.Content | Should -Be 0 -Because ('the e-mail pattern skips {0} (random pixel data looks like addresses)' -f $File) }
+    }
+
+    # LAB-7 (CHECK-4C C4C-08): a fetch brings the open branches of the dependency robot (dependabot/...), whose commits carry the robot's own
+    # public identity. They are not this project's history until somebody merges one, and then they are on a branch that is read.
+    It 'an open branch of the dependency robot on the remote is not this project''s history; the same commit on any other branch is' -Skip:(-not (Get-Command git -ErrorAction SilentlyContinue)) {
+        $d = & $script:newRepo 'robot'
+        & $script:commit $d 'clean' @{ 'a.txt' = 'clean' }
+        $main = (& git -C $d rev-parse HEAD 2>$null)
+        $branch = (& git -C $d symbolic-ref --short HEAD 2>$null)
+        & git -C $d checkout -q --detach 2>$null | Out-Null
+        & $script:commit $d 'Bump an action' @{ 'b.yml' = 'clean' } -Author ('dependabot[bot]|1+dependabot[bot]@users' + '.noreply.github.com') -Committer ('GitHub|noreply@github' + '.com')
+        $bot = (& git -C $d rev-parse HEAD 2>$null)
+        $bot | Should -Not -Be $main
+        & git -C $d update-ref refs/remotes/origin/dependabot/github_actions/actions/checkout-9 $bot 2>$null
+        & git -C $d checkout -q $branch 2>$null | Out-Null
+        $r = & $script:scanHistory $d
+        $r.Commits | Should -Be 1
+        $r.Identity + $r.Message + $r.Content + $r.Path | Should -Be 0
+        & git -C $d update-ref refs/remotes/origin/feature/x $bot 2>$null
+        $r = & $script:scanHistory $d
+        $r.Commits | Should -Be 2
+        $r.Identity | Should -BeGreaterThan 0 -Because 'on any other branch it is read'
     }
 
     It 'finds nothing in a clean history (example.test names and the noreply identity)' -Skip:(-not (Get-Command git -ErrorAction SilentlyContinue)) {
