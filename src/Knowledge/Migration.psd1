@@ -34,6 +34,49 @@
         @{ Id = 'Rollback'; Title = 'Rollback'; What = 'What to do at each point; the old server is kept intact and off until validation passes.' }
         @{ Id = 'Decommission'; Title = 'Decommission'; What = 'Retire the old server for good; remove what still names it.' }
     )
+    # The plain words of the plan's own codes: the ONE table that the written plan (Markdown, HTML), the comparison, the map data and the
+    # window page share (Get-MspkiMigrationWord). The data keeps its codes; nobody has to read them. The phases have their titles above.
+    Words = @{
+        # How an address depends on the server that is replaced.
+        Address = @{
+            HostName = 'Names this server'; HostAddress = 'Names this server''s IP address'; Alias = 'Alias of this server'; AliasElsewhere = 'Alias of another server'
+            OtherHost = 'Another server'; DirectoryHostPath = 'In the directory, under this server''s name'; DirectoryPath = 'In the directory, no server named'
+            Unresolved = 'Not known where it points'
+        }
+        # The result of a rule.
+        Result = @{ Blocker = 'Blocker'; Prerequisite = 'Prerequisite'; Risk = 'Risk'; Info = 'For information'; NotKnown = 'Not known'; NotApplicable = 'Does not apply' }
+        # How well a fact is known.
+        Evidence = @{ Confirmed = 'Confirmed'; Inferred = 'Inferred'; Unresolved = 'Not known'; Inaccessible = 'Needs rights'; NotApplicable = 'Does not apply' }
+        # Which kind of date "live until" is.
+        Until = @{ Confirmed = 'the latest one seen'; Inferred = 'upper bound'; Unresolved = 'not known' }
+        # What keeps an old address alive.
+        Case = @{ Directory = 'Old directory location'; Name = 'Old host name'; Address = 'Old IP address' }
+        Verdict = @{ Ready = 'Ready'; ReadyWithPrerequisites = 'Ready with prerequisites'; NotEnoughEvidence = 'Not enough evidence'; Blocked = 'Blocked' }
+        Complexity = @{ Low = 'Low'; Medium = 'Medium'; High = 'High'; VeryHigh = 'Very high' }
+        Role = @{
+            CA = 'Certification authority'; WebEnrollment = 'Web Enrolment'; OCSP = 'Online Responder (OCSP)'; CES = 'Enrolment web service (CES)'
+            CEP = 'Enrolment policy web service (CEP)'; NDES = 'NDES (SCEP)'; WebPublishing = 'Web publishing of CRLs and CA certificates'
+        }
+        CaType = @{
+            EnterpriseRoot = 'Enterprise root CA'; EnterpriseSubordinate = 'Enterprise subordinate CA'; StandaloneRoot = 'Standalone root CA'
+            StandaloneSubordinate = 'Standalone subordinate CA'
+        }
+        # The map: what a node is, and what a line between two nodes means (read from its start to its end).
+        Node = @{
+            Server = 'Server'; CA = 'Certification authority'; Key = 'CA key'; Database = 'CA database'; Role = 'Role'; Address = 'Address'; Alias = 'Alias'
+            Template = 'Template'; Consumers = 'Consumers'
+        }
+        Link = @{
+            hostedOn = 'runs on'; signsFor = 'signs for'; databaseOf = 'database of'; publishedFor = 'published for'; servedVia = 'served through'
+            servedBy = 'served by'; resolvesTo = 'points at'; enrollsThrough = 'enrols through'; dependsOn = 'depends on'
+            coexistencePublishedBy = 'also published by, for a time'; coexistenceServedBy = 'also served by, for a time'
+        }
+        # The comparison of the run before the move with the run after it.
+        Comparison = @{
+            Same = 'Same'; Changed = 'Changed'; Moved = 'Moved'; Answering = 'Answers'; Fixed = 'Fixed'; StoppedAnswering = 'Stopped answering'; StillFailing = 'Still failing'
+            Current = 'Current'; NotCurrent = 'Not current'; Leftover = 'Leftover'; Disappeared = 'Gone'; New = 'New'; NotKnown = 'Not known'
+        }
+    }
     Rules = @{
         'MR-01' = @{ Title = 'Addresses that name the host are inside issued certificates (coexistence until they expire)'; Card = 'addresses-live' }
         'MR-02' = @{ Title = 'Addresses use an alias that points at this host'; Card = 'aliases' }

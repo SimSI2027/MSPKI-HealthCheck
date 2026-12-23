@@ -27,6 +27,21 @@ function Get-MspkiMigrationKnowledge {
     return $script:MspkiMigrationKnowledgeCache
 }
 
+function Get-MspkiMigrationWord {
+    <#
+    .SYNOPSIS
+    The plain words for one code of a migration plan, from the one table that the written plan, the comparison, the map data and the window
+    share (src/Knowledge/Migration.psd1, Words; a phase has its title in Phases). A value that is not in the table comes back as it is.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)][ValidateSet('Address', 'Result', 'Evidence', 'Until', 'Case', 'Verdict', 'Complexity', 'Role', 'CaType', 'Node', 'Link', 'Comparison', 'Phase')][string]$Kind,
+        [AllowEmptyString()][AllowNull()][string]$Value)
+    $kb = Get-MspkiMigrationKnowledge
+    if ($Kind -eq 'Phase') { $p = @($kb.Phases | Where-Object { [string]$_.Id -eq $Value })[0]; if ($null -ne $p) { return [string]$p.Title }; return $Value }
+    if ($Value -and $kb.Words[$Kind].ContainsKey($Value)) { return [string]$kb.Words[$Kind][$Value] }
+    return $Value
+}
+
 function New-MspkiMigrationFact {
     <#
     .SYNOPSIS
@@ -111,7 +126,7 @@ function Get-MspkiMigrationCandidate {
     foreach ($h in @($ri.Keys | Sort-Object)) {
         if ($byHost.Contains($h)) { continue }
         $r = @(& $roleOf $h)
-        [void]$out.Add([pscustomobject][ordered]@{ Id = 'server:' + $h; Kind = 'Server'; Name = $h; Host = $h; CAs = @(); Roles = $r; AlsoKnownAs = @(& $akaOf $h); Label = ('{0} (roles: {1})' -f $h, ($r -join ', ')) })
+        [void]$out.Add([pscustomobject][ordered]@{ Id = 'server:' + $h; Kind = 'Server'; Name = $h; Host = $h; CAs = @(); Roles = $r; AlsoKnownAs = @(& $akaOf $h); Label = ('{0} (roles: {1})' -f $h, ((@($r | ForEach-Object { Get-MspkiMigrationWord -Kind Role -Value $_ })) -join ', ')) })
     }
     $hier = Get-MspkiMigrationProp $inv 'Hierarchy'
     foreach ($hh in @(Get-MspkiMigrationProp $hier 'Hierarchies')) {
@@ -452,7 +467,7 @@ function Test-MspkiMigrationRule {
     elseif (@($addr | Where-Object { $_.Class -eq 'Unresolved' }).Count) {
         & $mk 'MR-01' 'Addresses' 'NotKnown' 'Some addresses could not be resolved in this run, so whether they lead to this host is not known.' @($addr | Where-Object { $_.Class -eq 'Unresolved' } | ForEach-Object { '{0}: {1}' -f $_.Url, $_.ClassDetail }) 'Unresolved'
     }
-    else { & $mk 'MR-01' 'Addresses' 'Info' 'No address on this server names the host: none of them must be kept alive for the old name.' @($addr | ForEach-Object { '{0}: {1}' -f $_.Url, $_.Class }) 'Confirmed' }
+    else { & $mk 'MR-01' 'Addresses' 'Info' 'No address on this server names the host: none of them must be kept alive for the old name.' @($addr | ForEach-Object { '{0}: {1}' -f $_.Url, (Get-MspkiMigrationWord -Kind Address -Value $_.Class) }) 'Confirmed' }
     # MR-02: aliases that point at this host.
     $al = @($addr | Where-Object { $_.Class -eq 'Alias' })
     if ($off) { & $mk 'MR-02' 'Addresses' 'NotApplicable' 'An offline root has no host for an alias to point at.' @() 'NotApplicable' }
@@ -545,7 +560,6 @@ function Get-MspkiMigrationVerdict {
     [CmdletBinding()]
     param([Parameter(Mandatory = $true)][object[]]$Rules, [Parameter(Mandatory = $true)]$Facts)
     $rank = @{ Ready = 0; ReadyWithPrerequisites = 1; NotEnoughEvidence = 2; Blocked = 3 }
-    $text = @{ Ready = 'Ready'; ReadyWithPrerequisites = 'Ready with prerequisites'; NotEnoughEvidence = 'Not enough evidence'; Blocked = 'Blocked' }
     $comp = [ordered]@{}
     foreach ($r in $Rules) {
         $c = [string]$r.Component
@@ -559,7 +573,7 @@ function Get-MspkiMigrationVerdict {
     if ($n.Prerequisite) { $parts += ('{0} prerequisite{1}' -f $n.Prerequisite, $(if ($n.Prerequisite -ne 1) { 's' })) }
     if ($n.Risk) { $parts += ('{0} risk{1}' -f $n.Risk, $(if ($n.Risk -ne 1) { 's' })) }
     if ($n.NotKnown) { $parts += ('{0} not known' -f $n.NotKnown) }
-    $summary = $text[$overall] + $(if ($parts.Count) { ': ' + ($parts -join ', ') } else { '' })
+    $summary = (Get-MspkiMigrationWord -Kind Verdict -Value $overall) + $(if ($parts.Count) { ': ' + ($parts -join ', ') } else { '' })
     # Complexity drivers (design section 9). Weight 2 = a driver that changes how the move is done; 1 = one that adds work.
     $drivers = New-Object System.Collections.ArrayList
     $unknown = New-Object System.Collections.ArrayList
@@ -580,11 +594,10 @@ function Get-MspkiMigrationVerdict {
     $r18 = & $rule 'MR-18'; if ($r18.Result -eq 'Risk') { [void]$drivers.Add([pscustomobject]@{ Driver = 'Templates only this CA publishes (enrolment pauses at cutover)'; Weight = 1; Rule = 'MR-18' }) }
     $w = 0; foreach ($d in $drivers) { $w += [int]$d.Weight }
     $cx = $(if ($w -ge 6) { 'VeryHigh' } elseif ($w -ge 3) { 'High' } elseif ($w -ge 1) { 'Medium' } else { 'Low' })
-    $cxText = @{ Low = 'Low'; Medium = 'Medium'; High = 'High'; VeryHigh = 'Very high' }[$cx]
     return [pscustomobject][ordered]@{
         Overall = $overall; OverallText = $summary; Counts = [pscustomobject][ordered]@{ Blockers = $n.Blocker; Prerequisites = $n.Prerequisite; Risks = $n.Risk; NotKnown = $n.NotKnown }
-        Components = @($comp.Keys | ForEach-Object { [pscustomobject][ordered]@{ Component = $_; Verdict = $comp[$_]; VerdictText = $text[$comp[$_]] } })
-        Complexity = $cx; ComplexityText = $cxText; Drivers = @($drivers); DriversNotKnown = @($unknown)
+        Components = @($comp.Keys | ForEach-Object { [pscustomobject][ordered]@{ Component = $_; Verdict = $comp[$_]; VerdictText = (Get-MspkiMigrationWord -Kind Verdict -Value $comp[$_]) } })
+        Complexity = $cx; ComplexityText = (Get-MspkiMigrationWord -Kind Complexity -Value $cx); Drivers = @($drivers); DriversNotKnown = @($unknown)
         Partial = ($unknown.Count -gt 0 -or $n.NotKnown -gt 0)
     }
 }

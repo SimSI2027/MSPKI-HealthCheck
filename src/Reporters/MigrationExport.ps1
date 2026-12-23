@@ -20,6 +20,7 @@ function ConvertTo-MspkiMigrationMarkdown {
     $m = { param($t) ConvertTo-MspkiMigrationMdText ([string]$t) }
     $sb = New-Object System.Text.StringBuilder
     $ln = { param($t) [void]$sb.AppendLine([string]$t) }
+    $wd = { param($kind, $v) Get-MspkiMigrationWord -Kind $kind -Value ([string]$v) }
     & $ln ('# Migration plan: replace {0}' -f $Plan.Subject.Label)
     & $ln ''
     & $ln ('Scenario: **{0}** ({1}). Target: {2}, {3} ({4}). Built {5} from the run of {6} as {7}{8}.' -f $Plan.Scenario, $Plan.Slice, $Plan.Target.Host, $Plan.Target.OS, $Plan.Target.State, $Plan.BuiltAt, $Plan.FromRun.StartedAt, $Plan.FromRun.UserContext, $(if ($Plan.FromRun.IsAdmin) { ' (administrator)' } else { ' (not an administrator)' }))
@@ -32,7 +33,7 @@ function ConvertTo-MspkiMigrationMarkdown {
     foreach ($l in @($Plan.Limits) + @($Plan.NotCovered)) { & $ln ('> ' + (& $m $l)) }
     foreach ($p in @($Plan.Plans)) {
         & $ln ''
-        & $ln $(if ([string]$p.CA) { '## CA {0}' -f $p.CA } else { '## Roles on this server: {0}' -f ((@($p.Roles)) -join ', ') })
+        & $ln $(if ([string]$p.CA) { '## CA {0}' -f $p.CA } else { '## Roles on this server: {0}' -f ((@($p.Roles | ForEach-Object { & $wd Role $_ })) -join ', ') })
         & $ln ''
         & $ln ('**Verdict: {0}.** Complexity: **{1}**{2}.' -f $p.Verdict.OverallText, $p.Verdict.ComplexityText, $(if (@($p.Verdict.Drivers).Count) { ' (' + ((@($p.Verdict.Drivers | ForEach-Object { $_.Driver })) -join '; ') + ')' } else { ' (no driver applies)' }))
         if (@($p.Verdict.DriversNotKnown).Count) { & $ln ''; & $ln ('Partial evidence: not known: ' + ((@($p.Verdict.DriversNotKnown)) -join '; ') + '.') }
@@ -50,22 +51,22 @@ function ConvertTo-MspkiMigrationMarkdown {
         & $ln '### Rules'
         & $ln ''
         & $ln '| Rule | Result | Message | Evidence state | Assigned to |'; & $ln '|---|---|---|---|---|'
-        foreach ($r in @($p.Rules)) { & $ln ('| {0} {1} | {2} | {3} | {4} | |' -f $r.Rule, (& $m $r.Title), $r.Result, (& $m $r.Message), $r.EvidenceState) }
+        foreach ($r in @($p.Rules)) { & $ln ('| {0} {1} | {2} | {3} | {4} | |' -f $r.Rule, (& $m $r.Title), (& $wd Result $r.Result), (& $m $r.Message), (& $wd Evidence $r.EvidenceState)) }
         & $ln ''
         & $ln '### Facts'
         & $ln ''
         & $ln '| Fact | Value | State | Source, right or reason |'; & $ln '|---|---|---|---|'
         foreach ($f in @($p.Facts)) {
             $v = $f.Value
-            $vt = $(if ($null -eq $v) { '' } elseif ($v -is [string] -or $v -is [int] -or $v -is [bool]) { [string]$v } else { (ConvertTo-Json -InputObject $v -Depth 4 -Compress) })
+            $vt = $(if ($null -eq $v) { '' } elseif ($f.Id -eq 'ca.type') { & $wd CaType $v } elseif ($v -is [string] -or $v -is [int] -or $v -is [bool]) { [string]$v } else { (ConvertTo-Json -InputObject $v -Depth 4 -Compress) })
             if ($vt.Length -gt 400) { $vt = $vt.Substring(0, 400) + '...' }
-            & $ln ('| {0} | {1} | {2} | {3} |' -f (& $m $f.Name), (& $m $vt), $f.State, (& $m $(if ($f.State -eq 'Inaccessible') { 'Needs ' + $f.Right } elseif ($f.Reason) { $f.Reason } else { $f.Source })))
+            & $ln ('| {0} | {1} | {2} | {3} |' -f (& $m $f.Name), (& $m $vt), (& $wd Evidence $f.State), (& $m $(if ($f.State -eq 'Inaccessible') { 'Needs ' + $f.Right } elseif ($f.Reason) { $f.Reason } else { $f.Source })))
         }
         & $ln ''
         & $ln '### Addresses'
         & $ln ''
         & $ln '| Kind | Address | How it depends on this server | Live until |'; & $ln '|---|---|---|---|'
-        foreach ($a in @($p.Addresses)) { & $ln ('| {0} | {1} | {2}: {3} | {4} |' -f $a.Kind, (& $m $a.Url), $a.Class, (& $m $a.ClassDetail), $(if ($a.LatestExpiry) { $a.LatestExpiry.Substring(0, 10) + ' (' + $a.LatestExpiryState + ')' } else { 'not known' })) }
+        foreach ($a in @($p.Addresses)) { & $ln ('| {0} | {1} | {2}: {3} | {4} |' -f $a.Kind, (& $m $a.Url), (& $wd Address $a.Class), (& $m $a.ClassDetail), $(if ($a.LatestExpiry) { $a.LatestExpiry.Substring(0, 10) + ' (' + (& $wd Until $a.LatestExpiryState) + ')' } else { 'not known' })) }
         & $ln ''
         & $ln '### Runbook'
         & $ln ''
@@ -91,8 +92,9 @@ function ConvertTo-MspkiMigrationMarkdown {
         & $ln ''
         & $ln '### Migration view: step sequence'
         & $ln ''
-        & $ln '| Step | Phase | What | Machine | Nodes |'; & $ln '|---|---|---|---|---|'
-        foreach ($q in @($p.View.Sequence)) { & $ln ('| {0} | {1} | {2} | {3} | {4} |' -f $q.Number, $q.Phase, (& $m $q.What), (& $m $q.Machine), (& $m ((@($q.Nodes)) -join ', '))) }
+        & $ln '| Step | Phase | What | Machine | What it touches |'; & $ln '|---|---|---|---|---|'
+        $label = @{}; foreach ($nd in @($p.View.Nodes)) { $label[[string]$nd.Id] = [string]$nd.Label }
+        foreach ($q in @($p.View.Sequence)) { & $ln ('| {0} | {1} | {2} | {3} | {4} |' -f $q.Number, (& $wd Phase $q.Phase), (& $m $q.What), (& $m $q.Machine), (& $m ((@($q.Nodes | ForEach-Object { $label[[string]$_] })) -join ', '))) }
     }
     & $ln ''
     & $ln '## Learning cards'
@@ -111,6 +113,7 @@ function ConvertTo-MspkiMigrationHtml {
     $e = { param($t) [System.Net.WebUtility]::HtmlEncode([string]$t) }
     $sb = New-Object System.Text.StringBuilder
     $a = { param($t) [void]$sb.Append([string]$t) }
+    $wd = { param($kind, $v) Get-MspkiMigrationWord -Kind $kind -Value ([string]$v) }
     & $a ('<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Migration plan: {0}</title>' -f (& $e $Plan.Subject.Name))
     & $a '<style>body{font-family:Segoe UI,Arial,sans-serif;margin:24px;max-width:1200px;color:#1b1b1b}table{border-collapse:collapse;margin:8px 0;width:100%}th,td{border:1px solid #ccc;padding:4px 8px;text-align:left;vertical-align:top;font-size:13px}th{background:#f2f2f2}pre{background:#f6f8fa;padding:8px;white-space:pre-wrap}.v{font-weight:600}.muted{color:#555}.step{border-left:3px solid #4a6fa5;padding:4px 12px;margin:12px 0}</style></head><body>'
     & $a ('<h1>Migration plan: replace {0}</h1>' -f (& $e $Plan.Subject.Label))
@@ -121,7 +124,7 @@ function ConvertTo-MspkiMigrationHtml {
     if ($null -ne $bf) { & $a ('<p><strong>Comparison with the run before the move: {0}.</strong> {1}</p>' -f $(if ([string]$bf.State -eq 'Read') { 'made' } else { 'not made' }), (& $e $bf.Reason)) }
     & $a '<ul>'; foreach ($l in @($Plan.Limits) + @($Plan.NotCovered)) { & $a ('<li>{0}</li>' -f (& $e $l)) }; & $a '</ul>'
     foreach ($p in @($Plan.Plans)) {
-        & $a $(if ([string]$p.CA) { '<h2>CA {0}</h2>' -f (& $e $p.CA) } else { '<h2>Roles on this server: {0}</h2>' -f (& $e ((@($p.Roles)) -join ', ')) })
+        & $a $(if ([string]$p.CA) { '<h2>CA {0}</h2>' -f (& $e $p.CA) } else { '<h2>Roles on this server: {0}</h2>' -f (& $e ((@($p.Roles | ForEach-Object { & $wd Role $_ })) -join ', ')) })
         & $a ('<p class="v">Verdict: {0}. Complexity: {1}.</p>' -f (& $e $p.Verdict.OverallText), (& $e $p.Verdict.ComplexityText))
         if (@($p.Verdict.Drivers).Count) { & $a '<ul>'; foreach ($d in @($p.Verdict.Drivers)) { & $a ('<li>{0}</li>' -f (& $e $d.Driver)) }; & $a '</ul>' }
         if (@($p.Verdict.DriversNotKnown).Count) { & $a ('<p class="muted">Partial evidence: not known: {0}.</p>' -f (& $e ((@($p.Verdict.DriversNotKnown)) -join '; '))) }
@@ -129,9 +132,9 @@ function ConvertTo-MspkiMigrationHtml {
         foreach ($r in @($p.Runbook.BeforeYouStart.Rights)) { & $a ('<tr><td>{0}</td><td>{1}</td><td>{2}</td><td>{3}</td><td>{4}{5}</td></tr>' -f (& $e $r.Right), (& $e $r.Where), (& $e $r.LeastPrivilege), (& $e ((@($r.Steps)) -join ', ')), (& $e $r.Source), $(if ($r.Verified -ne 'yes') { ' (verify)' } else { '' })) }
         & $a ('</table><p>Machines: {0}.</p>' -f (& $e ((@($p.Runbook.BeforeYouStart.Machines)) -join '; ')))
         & $a '<h3>Rules</h3><table><tr><th>Rule</th><th>Result</th><th>Message</th><th>Evidence state</th><th>Assigned to</th></tr>'
-        foreach ($r in @($p.Rules)) { & $a ('<tr><td>{0} {1}</td><td>{2}</td><td>{3}</td><td>{4}</td><td></td></tr>' -f (& $e $r.Rule), (& $e $r.Title), (& $e $r.Result), (& $e $r.Message), (& $e $r.EvidenceState)) }
+        foreach ($r in @($p.Rules)) { & $a ('<tr><td>{0} {1}</td><td>{2}</td><td>{3}</td><td>{4}</td><td></td></tr>' -f (& $e $r.Rule), (& $e $r.Title), (& $e (& $wd Result $r.Result)), (& $e $r.Message), (& $e (& $wd Evidence $r.EvidenceState))) }
         & $a '</table><h3>Addresses</h3><table><tr><th>Kind</th><th>Address</th><th>How it depends on this server</th><th>Live until</th></tr>'
-        foreach ($x in @($p.Addresses)) { & $a ('<tr><td>{0}</td><td>{1}</td><td>{2}: {3}</td><td>{4}</td></tr>' -f (& $e $x.Kind), (& $e $x.Url), (& $e $x.Class), (& $e $x.ClassDetail), (& $e $(if ($x.LatestExpiry) { $x.LatestExpiry.Substring(0, 10) + ' (' + $x.LatestExpiryState + ')' } else { 'not known' }))) }
+        foreach ($x in @($p.Addresses)) { & $a ('<tr><td>{0}</td><td>{1}</td><td>{2}: {3}</td><td>{4}</td></tr>' -f (& $e $x.Kind), (& $e $x.Url), (& $e (& $wd Address $x.Class)), (& $e $x.ClassDetail), (& $e $(if ($x.LatestExpiry) { $x.LatestExpiry.Substring(0, 10) + ' (' + (& $wd Until $x.LatestExpiryState) + ')' } else { 'not known' }))) }
         & $a ('</table><h3>Runbook</h3><p class="muted">{0}</p>' -f (& $e $p.Runbook.Note))
         foreach ($ph in @($p.Runbook.Phases)) {
             & $a ('<h4>{0}: {1}</h4>' -f (& $e $ph.Title), (& $e $ph.What))
@@ -159,7 +162,7 @@ function ConvertTo-MspkiMigrationCompareMarkdown {
     [void]$sb.AppendLine(('Before: {0} on {1}. After: {2} on {3}. {4}.' -f $Comparison.Before.StartedAt, $Comparison.Before.Host, $Comparison.After.StartedAt, $Comparison.After.Host, $Comparison.Summary.Text))
     [void]$sb.AppendLine('')
     [void]$sb.AppendLine('| Area | Check | Before | After | Result | Detail |'); [void]$sb.AppendLine('|---|---|---|---|---|---|')
-    foreach ($i in @($Comparison.Items)) { [void]$sb.AppendLine(('| {0} | {1} | {2} | {3} | {4} | {5} |' -f $i.Area, (& $m $i.Check), (& $m $i.Before), (& $m $i.After), $i.Result, (& $m $i.Detail))) }
+    foreach ($i in @($Comparison.Items)) { [void]$sb.AppendLine(('| {0} | {1} | {2} | {3} | {4} | {5} |' -f $i.Area, (& $m $i.Check), (& $m $i.Before), (& $m $i.After), (Get-MspkiMigrationWord -Kind Comparison -Value $i.Result), (& $m $i.Detail))) }
     return $sb.ToString()
 }
 

@@ -20,7 +20,7 @@ function Get-MspkiMigrationPlaceholder {
     $ph.TargetOS = $(if ($TargetOS) { $TargetOS } else { '<NEW SERVER WINDOWS VERSION>' })
     $ph.Domain = $(if ($src -and $src.Contains('.')) { $src.Substring($src.IndexOf('.') + 1) } else { & $un 'domain of the target' })
     $type = & $f 'ca.type'
-    $ph.CAType = $(if ($type.State -in @('Confirmed', 'Inferred')) { [string]$type.Value } else { & $un 'CA type (the CA did not answer this run)' })
+    $ph.CAType = $(if ($type.State -in @('Confirmed', 'Inferred')) { Get-MspkiMigrationWord -Kind CaType -Value ([string]$type.Value) } else { & $un 'CA type (the CA did not answer this run)' })
     $ph.CATypeParameter = $(switch ([string]$type.Value) { 'EnterpriseRoot' { 'EnterpriseRootCa' } 'EnterpriseSubordinate' { 'EnterpriseSubordinateCa' } 'StandaloneRoot' { 'StandaloneRootCa' } 'StandaloneSubordinate' { 'StandaloneSubordinateCa' } default { & $un 'CA type' } })
     $cert = & $f 'ca.cert'
     $ph.CaThumbprint = $(if ($cert.State -eq 'Confirmed') { [string]$cert.Value.Thumbprint } else { & $un 'CA certificate thumbprint' })
@@ -69,9 +69,8 @@ function Get-MspkiMigrationPlaceholder {
     $ph.CoexAddressUntil = & $untilOf $ad
     # MIG-2 (DAY-3): the values of the role steps, from the role facts only.
     $ph.PlanSubject = $(if ([string]$Facts.CA) { [string]$Facts.CA } elseif ($src) { $src } else { & $un 'server' })
-    $rn = @{ CA = 'certification authority'; WebEnrollment = 'Web Enrolment'; OCSP = 'Online Responder'; CES = 'CES'; CEP = 'CEP'; NDES = 'NDES'; WebPublishing = 'web publishing' }
     $roleList = @($(if ($null -ne $RoleFacts) { @($RoleFacts.RoleNames) } else { @() }))
-    $ph.RoleList = $(if ($roleList.Count) { (@($roleList | ForEach-Object { $rn[$_] })) -join ', ' } else { 'none found' })
+    $ph.RoleList = $(if ($roleList.Count) { (@($roleList | ForEach-Object { Get-MspkiMigrationWord -Kind Role -Value $_ })) -join ', ' } else { 'none found' })
     $ph.CesCepUrls = $(if ($null -ne $RoleFacts) { $u = @($RoleFacts.Roles | Where-Object { $_.Role -in @('CES', 'CEP') } | ForEach-Object { @($_.Urls) } | Where-Object { $_ }); if ($u.Count) { $u -join ' ; ' } else { & $un 'the CEP and CES addresses (read IIS on the server)' } } else { & $un 'the CEP and CES addresses' })
     $oc = $(if ($null -ne $RoleFacts) { $RoleFacts.Ocsp } else { $null })
     $ph.OcspConfigs = $(if ($null -ne $oc -and $oc.State -eq 'Confirmed' -and @($oc.Configs).Count) { (@($oc.Configs | ForEach-Object { '{0} (CA {1}, template {2})' -f $_.Name, $_.CAConfig, $_.SigningTemplate })) -join ' ; ' } elseif ($null -ne $oc) { & $un ('the revocation configurations: ' + ([string]$oc.Why).TrimEnd('.')) } else { & $un 'the revocation configurations' })
@@ -208,12 +207,11 @@ function Get-MspkiMigrationView {
     & $addEdge $caId 'mig:target' 'hostedOn' 'Unresolved' 'after cutover'
     }
     # MIG-2 (DAY-3): the other roles on the server, each a node of its own (stable id role:<role>:<host>).
-    $rn = @{ WebEnrollment = 'Web Enrolment'; OCSP = 'Online Responder (OCSP)'; CES = 'Enrolment web service (CES)'; CEP = 'Enrolment policy web service (CEP)'; NDES = 'NDES (SCEP)'; WebPublishing = 'Web publishing (CRLs, CA certificates)' }
     $roleNode = @{}
     foreach ($ro in @($(if ($null -ne $RoleFacts) { @($RoleFacts.Roles | Where-Object { $_.Role -ne 'CA' }) } else { @() }))) {
         $rid = 'role:' + ([string]$ro.Role).ToLowerInvariant() + ':' + ([string]$Subject.Host).ToLowerInvariant()
         $roleNode[[string]$ro.Role] = $rid
-        & $addNode $rid 'Role' $rn[[string]$ro.Role] ([string]$ro.State) ('On ' + [string]$ph.SourceHost) 'Installed on the target, then switched over' ('On ' + [string]$ph.TargetHost + ', or on its own server if separated (MR-08)') @($ro.Evidence)
+        & $addNode $rid 'Role' (Get-MspkiMigrationWord -Kind Role -Value ([string]$ro.Role)) ([string]$ro.State) ('On ' + [string]$ph.SourceHost) 'Installed on the target, then switched over' ('On ' + [string]$ph.TargetHost + ', or on its own server if separated (MR-08)') @($ro.Evidence)
         & $addEdge $rid $srcId 'hostedOn' ([string]$ro.State) 'moves'
         & $addEdge $rid 'mig:target' 'hostedOn' 'Unresolved' 'after cutover'
     }
@@ -225,8 +223,8 @@ function Get-MspkiMigrationView {
     foreach ($a in @($Facts.Addresses)) {
         $cx = $(if ($coexOf.ContainsKey([string]$a.Id)) { $coexOf[[string]$a.Id] } else { $null })
         $moves = $(switch ($a.Class) { 'Alias' { 'Moves with the alias' } 'HostName' { 'Keeps answering: the old name becomes an alias of the target' } 'HostAddress' { 'Keeps answering: the target takes the old address over' } 'DirectoryHostPath' { 'Keeps being published: the new CA also publishes there' } default { 'Unchanged' } })
-        $after = $(if ($null -ne $cx) { 'Coexistence until ' + $cx.Until + ', then removed' } elseif ($a.Class -in @('HostName', 'HostAddress', 'DirectoryHostPath')) { 'Kept alive until ' + $(if ($a.LatestExpiry) { $a.LatestExpiry.Substring(0, 10) } else { 'the latest expiry' }) } else { 'Answers' })
-        & $addNode $a.Id 'Address' $a.Url $a.ClassState ('Answers (' + $a.Class + ')') $moves $after @($a.ClassDetail, $(if ($a.LatestExpiry) { 'Live in certificates until ' + $a.LatestExpiry.Substring(0, 10) + ' (' + $a.LatestExpiryState + ')' } else { $a.LatestExpiryWhy }), $(if ($null -ne $cx) { 'Remedy: ' + $cx.Remedy } else { '' }))
+        $after = $(if ($null -ne $cx) { 'Coexistence until ' + $cx.Until + ', then removed' } elseif ($a.Class -in @('HostName', 'HostAddress', 'DirectoryHostPath')) { 'Kept alive until ' + $(if ($a.LatestExpiry) { $a.LatestExpiry.Substring(0, 10) } else { 'the latest expiry' }) } else { 'Unchanged' })
+        & $addNode $a.Id 'Address' $a.Url $a.ClassState (Get-MspkiMigrationWord -Kind Address -Value $a.Class) $moves $after @($a.ClassDetail, $(if ($a.LatestExpiry) { 'Live in certificates until ' + $a.LatestExpiry.Substring(0, 10) + ' (' + (Get-MspkiMigrationWord -Kind Until -Value $a.LatestExpiryState) + ')' } else { $a.LatestExpiryWhy }), $(if ($null -ne $cx) { 'Remedy: ' + $cx.Remedy } else { '' }))
         & $addEdge $a.Id $caId 'publishedFor' $(if ($a.Configured -or @($a.CarriedBy).Count) { 'Confirmed' } else { 'Inferred' }) 'stays'
         if ($null -ne $cx) {
             $st = @($(if ($caseSteps.ContainsKey($cx.Case)) { @($caseSteps[$cx.Case]) } else { @() }) | Sort-Object)

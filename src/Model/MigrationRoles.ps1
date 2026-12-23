@@ -62,7 +62,7 @@ function Get-MspkiMigrationRoleIndex {
         $url = [string](Get-MspkiMigrationProp $p 'Url'); $hn = [string](Get-MspkiMigrationProp $p 'HostName')
         if (-not $hn -and $url) { try { $hn = ([Uri]$url).Host } catch { $hn = '' } }
         $to = Get-MspkiMigrationHostOf -Name $hn -HostIndex $hidx; if ($null -eq $to) { continue }
-        & $add $to.Host $map[$k] $url $to.State $(if ($to.Via) { ('{0} at {1} ({2})' -f $k, $url, $to.Why) } else { ('{0} at {1}' -f $k, $url) })
+        & $add $to.Host $map[$k] $url $to.State $(if ($to.Via) { ('{0} at {1} ({2})' -f (Get-MspkiMigrationWord -Kind Role -Value $map[$k]), $url, $to.Why) } else { ('{0} at {1}' -f (Get-MspkiMigrationWord -Kind Role -Value $map[$k]), $url) })
     }
     foreach ($l in @(Get-MspkiMigrationProp $inv 'Leads')) {
         if ($null -eq $l -or [string]$l.UrlType -ne 'Http' -or [string]$l.Kind -notin @('CDP', 'AIA')) { continue }
@@ -216,8 +216,8 @@ function Test-MspkiMigrationRoleRule {
         [void]$out.Add([pscustomobject][ordered]@{ Rule = $id; Title = [string]$kb.Rules[$id].Title; Component = $component; Result = $result; Message = $msg; Evidence = @($evidence); EvidenceState = $state; Card = [string]$kb.Rules[$id].Card; AssignedTo = ''; Coexistence = @(); Cases = @() })
     }
     $roles = @($RoleFacts.RoleNames)
-    $names = @{ CA = 'certification authority'; WebEnrollment = 'Web Enrolment'; OCSP = 'Online Responder (OCSP)'; CES = 'enrolment web service (CES)'; CEP = 'enrolment policy web service (CEP)'; NDES = 'NDES (SCEP)'; WebPublishing = 'web publishing of CRLs and CA certificates' }
-    $roleEv = @($RoleFacts.Roles | ForEach-Object { '{0} [{1}]: {2}' -f $names[[string]$_.Role], $_.State, ((@($_.Evidence)) -join '; ') })
+    $names = (Get-MspkiMigrationKnowledge).Words.Role
+    $roleEv = @($RoleFacts.Roles | ForEach-Object { '{0} [{1}]: {2}' -f $names[[string]$_.Role], (Get-MspkiMigrationWord -Kind Evidence -Value $_.State), ((@($_.Evidence)) -join '; ') })
     # CA-side rules (MR-03, 04, 05, 12) when the server runs a CA.
     if ($null -ne $CaFacts) {
         $f = { param($id) Get-MspkiMigrationFactValue $CaFacts $id }

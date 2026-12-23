@@ -234,9 +234,9 @@ Describe 'Migration view role nodes' {
         $d = Join-Path $TestDrive 'mig2-export'; New-Item -ItemType Directory -Force $d | Out-Null
         InModuleScope MspkiHealthCheck -Parameters @{ P = $p; D = $d } { param($P, $D) Use-MspkiOutputFolder -Path $D | Out-Null; Write-MspkiMigrationExport -Folder $D -Plan $P | Out-Null }
         $md = Get-Content -Raw (Join-Path $d 'migration-plan.md')
-        $md | Should -Match '## Roles on this server: NDES'
+        $md | Should -Match '## Roles on this server: NDES \(SCEP\)'
         $md | Should -Not -Match '(?m)^## CA\s*$'
-        Get-Content -Raw (Join-Path $d 'migration-plan.html') | Should -Match '<h2>Roles on this server: NDES</h2>'
+        Get-Content -Raw (Join-Path $d 'migration-plan.html') | Should -Match '<h2>Roles on this server: NDES \(SCEP\)</h2>'
     }
 }
 
