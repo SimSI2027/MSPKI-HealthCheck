@@ -101,3 +101,34 @@ The reasons are true, and refusing is safe. The missing sentence is the next ste
 in both entry scripts. `report.html` shows no import, so nothing is missing there. A refused file shows its reason instead.
 
 **Verdict: both repairs are closed; the two new findings (C4C-05, C4C-06) are Later. The branch may be merged.**
+## 5. `main`: C4B-08
+
+**The reported case is closed; the check itself is not finished: two new findings, C4C-01 and C4C-02.** The test passes (8 of 8) and fails on the code before (7 of 8).
+With the forest's own seven real certificates: all five Enterprise CAs present gives Pass; with the entry of any one of them taken away, the Pass is gone and a Warning names that CA's certificate (5 of 5).
+
+### 5a. Is a Pass still possible? Yes, in one case (C4C-01)
+
+| Certificate in NTAuth that no Enterprise CA has | Before | Now |
+|---|---|---|
+| Of a CA that was uninstalled | Pass | Warning, no Pass |
+| **A lookalike** (an Enterprise CA's name, another key: typically the certificate of an earlier installation of a CA that was rebuilt under the same name), also in AIA | Pass | **Pass**, and the sentence is now false: "... is also in AIA, **and each belongs to an Enterprise CA of this forest**" |
+
+The lookalike has its own Warning in the same report, so the reader is not left without a sign. But the two lines contradict each other, and the Pass is marked Confirmed.
+
+### 5b. "Could not check"
+
+**Closed for the case it is meant for.** When the account may not read the Enterprise CAs, the finding names the right, the object and the domain controller. Two small points (C4C-03): when an entry could not be decoded, it still says
+"It needs the Read permission", which is not the cause; and with no known domain controller it would read "the domain controller the domain controller this run used".
+
+### 5c. False alarms (C4C-02)
+
+| Question | Answer |
+|---|---|
+| Does it tell the user to remove the certificate without checking? | **No.** First ask the owner, then make sure that nobody signs in with it, then export, then remove only this one. No fix script |
+| Does it name the legitimate reasons? | A CA of another forest and a third-party smart-card CA: yes. A cloud CA: no. The forest's own offline root: no |
+| Does it state only what was observed? | **No.** The fact is "no Enterprise CA of this forest has this certificate". The text adds "its CA seems to be gone (uninstalled or removed)", the title says "a CA that this forest **no longer has**", and the first cause is always "uninstalled", also for a partner's root that has left no other trace in the directory. All of it is marked Confirmed |
+
+**The clearest false alarm: the forest's own offline root in NTAuth.** The product then says that its CA "seems to be gone (uninstalled or removed)", while the same run shows a working CA under that root. Before FIX-4C this was a Pass.
+The lab has no such entry; it was tried with test certificates.
+
+**Verdict: both are repairs to make before the next release. Neither is a merge blocker: they are on `main` already, and merging the branches changes nothing about them.**
