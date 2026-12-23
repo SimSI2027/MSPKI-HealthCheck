@@ -132,3 +132,21 @@ The lookalike has its own Warning in the same report, so the reader is not left 
 The lab has no such entry; it was tried with test certificates.
 
 **Verdict: both are repairs to make before the next release. Neither is a merge blocker: they are on `main` already, and merging the branches changes nothing about them.**
+## 6. FIX-4C's two doubts
+
+| Doubt | Judgement | Class |
+|---|---|---|
+| The window's own copy of the rights text lacks the new directory kind | **Real, and harmless today (C4C-07).** Nothing in the window asks for that kind, and the finding shows its full text there. Only the window's reader of rights does not recognise it, so the summary of missing rights says "its finding says what it needs" instead of naming the right. The test that ties both copies together checks only the three old kinds, so it did not notice | Later |
+| README and the user guide do not describe the Migration Planner | **Real, known as C4-16.** The changelog does not name it either. After the merge `main` holds a command-line option that only its own help explains. Users work in the window, and the planner has no page yet, so the guide is best written with the page | Later: with the page, before the release that ships the planner |
+
+## New findings
+
+| ID | Class | Kind, size | Where | What | What closes it |
+|---|---|---|---|---|---|
+| C4C-01 | **Fix before merge** (on `main`; does not block these merges) | engine, small | main | NTAuth says Pass, "each belongs to an Enterprise CA of this forest", while a lookalike is in it. Section 5a | No Pass while a lookalike that has not expired is in NTAuth; a test with one in NTAuth and AIA |
+| C4C-02 | **Fix before merge** (on `main`; does not block these merges) | text and engine, small | main | The new Warning says that the CA seems to be gone, also for the forest's own offline root and for a CA that was never here. Section 5c | State the fact; say "gone" only with a trace of an uninstall (a CDP or AIA entry of that name); recognise a root above a working CA; name the cloud CA; a neutral title |
+| C4C-03 | Later | text, small | main | "Could not check" names a right when the cause is a damaged entry; a doubled phrase with no known domain controller; an Enterprise CA whose entry holds no certificate counts as "gone" | Three cases in the same function and its test |
+| C4C-04 | Later (older than FIX-4C) | engine, small | main | A lookalike in NTAuth only is also called "a generation of" the CA, with the advice to publish it to AIA, beside the finding that says it is none | The same rule as for the lookalike by common name |
+| C4C-05 | Later: before the release that ships the planner | text, small | migration | A genuine root file is refused without a next step when the root's certificate is not in the directory. Section 4b | One sentence in both refusals and in "No PKI server of this run matches" |
+| C4C-06 | Later | text, small | migration | Two refusals are less exact than they could be: with two offline roots, a file whose store was changed is said to show both roots' certificates; a line whose name was emptied is called "not made on that root" | Name only the root that was seen; say that the name is missing |
+| C4C-07 | Later | mechanical, small | main, window | The window does not recognise the new kind of right. Section 6 | The fourth kind in the copy, in the reader's pattern and in the test |
