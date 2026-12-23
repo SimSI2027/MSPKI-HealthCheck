@@ -135,7 +135,7 @@ card in `report.html`). **Open fix script** shows one screen: which cause it rep
 works; the risk, any restart and how to undo; the rights needed and where to run it; the values; the script; how to verify; the lab
 proof (inject, detect, fix, verify, undo, with dates). When more than one script fits, you choose; the tool never picks for you.
 
-The catalog holds 44 scripts: **27 are offered, 16 are under revision and 1 is withdrawn**. A finding that a script under revision is
+The catalog holds 44 scripts: **29 are offered, 14 are under revision and 1 is withdrawn**. A finding that a script under revision is
 about says so; use the guided steps.
 
 **Opened a saved results file?** It is a **read-only report**: no fix scripts anywhere, even if this tool saved the file. A bar at the

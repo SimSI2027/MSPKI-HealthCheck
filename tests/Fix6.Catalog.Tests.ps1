@@ -657,10 +657,10 @@ Describe 'RP-38, RP-39, RP-40 (leftover objects of a retired CA): AUDIT-6B A6B-0
 }
 
 Describe 'FIX-6 Part B: RP-33, RP-37, RP-41 rebuilt with a positive proof of retirement (A6B-01, A6B-02, A6B-03)' {
-    It 'are not offerable (RP-33 withdrawn; RP-37 and RP-41 under revision, D44) and repair a Retirement cause' {
+    It 'RP-33 is withdrawn; RP-37 and RP-41 are offered since their directory cycle (D107); each repairs a Retirement cause' {
         foreach ($id in 'RP-33', 'RP-37', 'RP-41') {
             $e = & $script:Entry $id
-            [string]$e.State | Should -Be $(if ($id -eq 'RP-33') { 'Withdrawn' } else { 'UnderRevision' }) -Because $id
+            [string]$e.State | Should -Be $(if ($id -eq 'RP-33') { 'Withdrawn' } else { 'Offerable' }) -Because $id
             [string]$e.Class | Should -Be 'Removal' -Because $id
             $script:Causes[[string]$e.Repairs].Class | Should -Be 'Retirement' -Because $id
             [string]$e.Proof.History | Should -Match 'Rebuilt in FIX-6 \(Part B\)' -Because $id

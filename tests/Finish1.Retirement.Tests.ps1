@@ -124,17 +124,17 @@ Describe 'Positive proof: the host of the CA no longer exists (ruling B4-16)' {
     }
     It 'offers only the removal scripts that are offerable, each on its own leftover (FIX-12, owner decision D44: RP-38, RP-39, RP-40)' {
         # FINISH-1 pinned "no script" while every removal entry was withdrawn or under revision (D26). FIX-12 made RP-38, RP-39 and RP-40
-        # Offerable after one ghost-CA cycle each; RP-37 (the Enterprise CA object) and RP-41 (NTAuth) stay under revision and are never offered.
+        # Offerable after one ghost-CA cycle each, and LAB-7 (D107) RP-37 (the Enterprise CA object) and RP-41 (NTAuth) after their directory cycle.
         $out = @(& $script:Run (& $script:Inv) $script:Proven)
         $ids = @(& $script:Offers $out | Sort-Object -Unique)
-        $ids | Should -Be @('RP-38', 'RP-39', 'RP-40')
-        foreach ($k in @(@{ Kind = 'AIA'; Id = 'RP-38' }, @{ Kind = 'CDP'; Id = 'RP-39' }, @{ Kind = 'KRA'; Id = 'RP-40' })) {
+        $ids | Should -Be @('RP-37', 'RP-38', 'RP-39', 'RP-40', 'RP-41')
+        foreach ($k in @(@{ Kind = 'AIA'; Id = 'RP-38' }, @{ Kind = 'CDP'; Id = 'RP-39' }, @{ Kind = 'KRA'; Id = 'RP-40' }, @{ Kind = 'NTAuth'; Id = 'RP-41' })) {
             foreach ($f in @($out | Where-Object { @($_.Evidence) -contains ('Leftover kind: ' + $k.Kind) })) { @(& $script:Offers @($f)) | Should -Be @($k.Id) }
         }
-        # The Enterprise CA object's own finding carries the same cause, but none of these scripts removes it (RP-37 does, under revision).
+        # The Enterprise CA object's own finding carries the same cause and gets its own script only (it goes last).
         $obj = @($out | Where-Object { $_.Message -like 'The Enterprise CA object*' })
         $obj.Count | Should -Be 1
-        @(& $script:Offers $obj).Count | Should -Be 0
+        @(& $script:Offers $obj) | Should -Be @('RP-37')
     }
     It 'keeps the certificate-expiry case as it was: a candidate, review only, and never a confirmed cause' {
         # Every CA certificate expired and the host does not answer: a stale-reference candidate (Inferred), with no proof of retirement.

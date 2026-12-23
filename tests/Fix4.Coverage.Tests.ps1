@@ -56,8 +56,9 @@ Describe 'C1: the fix coverage table' {
                 if ($others.Count -eq 0) { [string]$data[$t].Coverage | Should -Not -Be 'Offerable' -Because ('{0}: its only entry {1} is {2}' -f $t, $e.Id, $e.State) }
             }
         }
-        # A6B-19: the four topics the audit named are guided.
-        foreach ($t in 'STALE_CA_OBJECT', 'CA_LEFTOVER_NTAUTH', 'NETWORK_TIMEOUT') { [string]$data[$t].Coverage | Should -Be 'Guided' -Because $t }
+        # A6B-19: the four topics the audit named are guided. LAB-7 (owner decision D107): the two whose script passed its directory cycle are offerable.
+        foreach ($t in 'NETWORK_TIMEOUT') { [string]$data[$t].Coverage | Should -Be 'Guided' -Because $t }
+        foreach ($t in 'STALE_CA_OBJECT', 'CA_LEFTOVER_NTAUTH') { [string]$data[$t].Coverage | Should -Be 'Offerable' -Because $t }
         [string]$data['DNS_NO_ANSWER'].When | Should -Not -Match 'CES|retired'
         foreach ($k in $data.Keys) {
             $text = [string]$data[$k].Why + ' ' + [string]$data[$k].When

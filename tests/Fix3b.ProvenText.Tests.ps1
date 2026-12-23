@@ -76,7 +76,7 @@ Describe 'The comparison itself' {
 
 Describe 'D89: every Offerable entry is still the script that was proven' {
     It 'names the commit of its proven text and both hashes in its proof record' {
-        @($script:Ruled | Where-Object { $_.State -ceq 'Offerable' }).Count | Should -Be 27
+        @($script:Ruled | Where-Object { $_.State -ceq 'Offerable' }).Count | Should -Be 29
         $bad = @(foreach ($e in $script:Ruled) {
                 if ([string]$e.Proof['Commit'] -notmatch '^[0-9a-f]{40}$') { '{0}: no Commit' -f $e.Id }
                 foreach ($k in 'ProvenHash', 'TextHash') { if ([string]$e.Proof[$k] -notmatch '^[0-9a-f]{64}$') { '{0}: no {1}' -f $e.Id, $k } }
@@ -125,16 +125,16 @@ Describe 'D89: every Offerable entry is still the script that was proven' {
 
 Describe 'C3B-18 and D91: RP-37''s record names the cycle that proved its text' {
     BeforeAll { $script:Rp37 = @($script:Entries | Where-Object { $_.Id -ceq 'RP-37' })[0] }
-    It 'names the cycle of 2026-12-10, every step of it, and the commit of the text that ran' {
-        [string]$script:Rp37.Proof.Session | Should -BeExactly 'NIGHT-3'
-        foreach ($k in 'Injected', 'Detected', 'Fixed', 'Verified', 'Undone') { [string]$script:Rp37.Proof[$k] | Should -BeExactly '2026-12-10' -Because $k }
-        [string]$script:Rp37.Proof['Commit'] | Should -Match '^a59cb03'
+    It 'names the cycle of 2026-12-23, every step of it, and the commit of the text that ran' {
+        [string]$script:Rp37.Proof.Session | Should -BeExactly 'LAB-7'
+        foreach ($k in 'Injected', 'Detected', 'Fixed', 'Verified', 'Undone') { [string]$script:Rp37.Proof[$k] | Should -BeExactly '2026-12-23' -Because $k }
+        [string]$script:Rp37.Proof['Commit'] | Should -Match '^65b446e'
         [string]$script:Rp37.Proof.UndoHow | Should -Match 'hash-equal'
     }
     It 'is held to the text-only rule like an Offerable entry' { @($script:Ruled | ForEach-Object { $_.Id }) | Should -Contain 'RP-37' }
     It 'says in the header of a copied script the day of that cycle' {
         $file = Join-Path $script:RepoRoot 'src\Knowledge\FixScripts.Directory.psd1'
-        [string]@((Import-PowerShellDataFile -LiteralPath $file).Entries | Where-Object { $_.Id -eq 'RP-37' })[0].ProvenOn | Should -BeExactly '2026-12-10'
+        [string]@((Import-PowerShellDataFile -LiteralPath $file).Entries | Where-Object { $_.Id -eq 'RP-37' })[0].ProvenOn | Should -BeExactly '2026-12-23'
     }
-    It 'keeps its state: only an owner decision changes it' { $script:Rp37.State | Should -BeExactly 'UnderRevision' }
+    It 'is offered by an owner decision (D107)' { $script:Rp37.State | Should -BeExactly 'Offerable' }
 }
