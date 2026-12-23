@@ -30,6 +30,8 @@ Describe 'The scan finds what it must find (so that a clean result means somethi
         @{ Kind = 'project paper'; Text = 'the playbook says how' }
         @{ Kind = 'project paper'; Text = 'see FIX-MODE and SCENARIOS.md' }
         @{ Kind = 'project paper'; Text = 'more in docs/KNOWLEDGE-SOURCES.md' }
+        @{ Kind = 'project paper'; Text = 'treat the server like the CA (LAB-BUILD section 9.2)' }
+        @{ Kind = 'project paper'; Text = 'the fields are in DATA-MODEL' }
     ) {
         @(Get-MspkiInternalLabel -Text $Text | ForEach-Object { $_.Kind }) | Should -Contain $Kind
     }
