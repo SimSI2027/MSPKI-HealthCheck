@@ -190,9 +190,9 @@
             Why = 'The list came with neither the database nor the registry settings; without it the CA refuses every enrolment from a template that is missing (step P-11; https://learn.microsoft.com/en-us/windows-server/identity/ad-cs/migrate-certification-authority).'
             Command = 'certutil -setcatemplates +<TEMPLATE NAMES> (the names from catemplates.txt, separated by commas, without spaces)'
             Expected = 'The target publishes the same templates as the source did.'; Check = 'certutil -catemplates on the target: the same names as in catemplates.txt.'; Rollback = 'certutil -setcatemplates -<TEMPLATE NAME> for a name that was not in the file.' }
-        @{ Id = 'X-10'; Scope = 'Any'; Phase = 'Cutover'; When = 'Rule:MR-02'; Machine = 'Dns'; Right = @('DnsZone'); Context = 'Not elevated'; Touches = @('Alias')
+        @{ Id = 'X-10'; Scope = 'Any'; Phase = 'Cutover'; When = 'Rule:MR-02'; Machine = 'Dns'; Right = @('DnsZone'); Context = 'Not elevated'; Touches = @('Alias'); AfterRoles = $true
             What = 'Point the aliases at the target: {Aliases}.'
-            Why = 'Addresses built on an alias move with it (MR-02).'
+            Why = 'Addresses built on an alias move with it (MR-02).{if:X-05|| On a server without a CA this comes last: the target already runs the roles, so nobody meets a server that does not answer.}'
             Command = 'For each alias, change the CNAME (or A record) to {TargetHost} in DNS Manager, or with the DnsServer cmdlets on a DNS server of the zone.'
             Expected = 'Each alias resolves to the target.'; Check = 'Resolve-DnsName <alias>'; Rollback = 'R-03.' }
         @{ Id = 'X-11'; Phase = 'Cutover'; When = 'Rule:MR-01/Directory'; Machine = 'Target'; Right = @('CaAdmin', 'LocalAdminTarget'); Context = 'Elevated'; Touches = @('HostAddress', 'CRL')
@@ -220,14 +220,14 @@
             Why = 'The hierarchy reads the root''s CRL there; the root itself never touches the network.'
             Command = 'certutil -dspublish -f "<CRL FILE>" ; Copy-Item "<CRL FILE>" "<WEB FOLDER>"'
             Expected = 'The new CRL at every address in this plan.'; Check = 'certutil -url on a subordinate CA certificate (Retrieve).'; Rollback = 'Nothing to undo.' }
-        @{ Id = 'X-16'; Scope = 'Any'; Phase = 'Cutover'; When = 'Rule:MR-01/Name'; Machine = 'Dns'; Right = @('DnsZone'); Context = 'Not elevated'; Touches = @('HostAddress')
+        @{ Id = 'X-16'; Scope = 'Any'; Phase = 'Cutover'; When = 'Rule:MR-01/Name'; Machine = 'Dns'; Right = @('DnsZone'); Context = 'Not elevated'; Touches = @('HostAddress'); AfterRoles = $true
             What = 'Point the old host name at the target: {CoexNames} becomes an alias of {TargetHost} until {CoexNameUntil}.'
-            Why = 'Certificates already issued name the old host in their addresses (MR-01). {if:X-05|The source is off since step X-05|Switch the source off first}, so its own record can go; the target must answer the same paths (its web server serves the CRL and certificate folder once the CA runs there).'
+            Why = 'Certificates already issued name the old host in their addresses (MR-01). {if:X-05|The source is off since step X-05|Switch the source off first: the target already runs the roles}, so its own record can go; the target must answer the same paths (its web server serves the CRL and certificate folder once the CA runs there).'
             Command = 'On a DNS server of the zone: Remove-DnsServerResourceRecord -ZoneName "{Domain}" -RRType A -Name "{SourceLabel}" ; Add-DnsServerResourceRecordCName -ZoneName "{Domain}" -Name "{SourceLabel}" -HostNameAlias "{TargetHost}"'
             Expected = 'The old name resolves to the target.'; Check = 'Resolve-DnsName {SourceHost} -Type CNAME ; then certutil -url on an old certificate (Retrieve).'; Rollback = 'R-04.' }
-        @{ Id = 'X-17'; Scope = 'Any'; Phase = 'Cutover'; When = 'Rule:MR-01/Address'; Machine = 'Target'; Right = @('LocalAdminTarget'); Context = 'Elevated'; Touches = @('HostAddress')
+        @{ Id = 'X-17'; Scope = 'Any'; Phase = 'Cutover'; When = 'Rule:MR-01/Address'; Machine = 'Target'; Right = @('LocalAdminTarget'); Context = 'Elevated'; Touches = @('HostAddress'); AfterRoles = $true
             What = 'Give the target the old address {CoexAddresses} as an extra address until {CoexAddressUntil}.'
-            Why = 'Certificates already issued name the old server by its IP address (MR-01). {if:X-05|The source is off since step X-05|Switch the source off first}, so the address is free.'
+            Why = 'Certificates already issued name the old server by its IP address (MR-01). {if:X-05|The source is off since step X-05|Switch the source off first: the target already runs the roles}, so the address is free.'
             Command = 'New-NetIPAddress -InterfaceAlias "<INTERFACE>" -IPAddress {CoexAddresses} -PrefixLength <PREFIX LENGTH> -SkipAsSource $true'
             Expected = 'The target answers at the old address.'; Check = 'certutil -url on an old certificate (Retrieve).'; Rollback = 'R-05.' }
         @{ Id = 'X-20'; Scope = 'Role'; Phase = 'Cutover'; When = 'Role:WebEnrollment'; Machine = 'Target'; Right = @('LocalAdminTarget'); Context = 'Elevated'; Touches = @('Role:WebEnrollment')

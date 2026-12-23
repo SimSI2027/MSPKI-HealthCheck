@@ -76,3 +76,27 @@ Describe 'C4-05: the CA role and Microsoft''s order' {
         $t | Should -Match '(?s)X-05, the order of removal.{0,900}never'
     }
 }
+
+# LAB-7 (F4B-2): a server without a CA keeps serving until its roles run on the target; only then do its names move.
+Describe 'A server without a CA: the names move after the roles' {
+    BeforeAll {
+        $script:NoCa = & $script:Plan (& $script:NewRun { param($r) $r.Inventory.Leads = @($r.Inventory.Leads) + @([pscustomobject]@{ Kind = 'CDP'; UrlType = 'Http'; Url = 'http://cdn.corp.example.test/pki/b.crl'; Host = 'cdn.corp.example.test'; Sources = @('CA:Example Issuing CA:CertCdpUrls') }) }) 'web01.corp.example.test'
+        $script:Order = { param($P) @($P.Plans[0].Runbook.Steps | Where-Object { $_.Phase -eq 'Cutover' } | ForEach-Object { $_.Id }) }
+    }
+    It 'the roles are installed first, then the alias and the old name move, in the plan and in the list beside the map' {
+        $o = & $script:Order $script:NoCa
+        $o | Should -Contain 'X-10'; $o | Should -Contain 'X-16'; $o | Should -Contain 'X-27'
+        foreach ($name in 'X-10', 'X-16') { [array]::IndexOf($o, $name) | Should -BeGreaterThan ([array]::IndexOf($o, 'X-27')) -Because $name }
+        @($script:NoCa.Plans[0].View.Sequence | Where-Object { $_.Phase -eq 'Cutover' } | ForEach-Object { $_.Id }) | Should -Be $o
+        $n = @($script:NoCa.Plans[0].Runbook.Steps | ForEach-Object { $_.Number }); $n | Should -Be @(1..$n.Count)
+    }
+    It 'a server with a CA keeps its order: its own addresses come back as soon as the CA runs, before the other roles' {
+        $svc = [pscustomobject]@{ Id = 'service:ocsp:ca01.corp.example.test'; Type = 'Service'; Name = 'OCSP'; Properties = [pscustomobject]@{ Kind = 'OCSP'; Url = 'http://ca01.corp.example.test/ocsp'; HostName = 'ca01.corp.example.test' } }
+        $o = & $script:Order (& $script:Plan (& $script:NewRun { param($r) $r.Graph.Entities = @($r.Graph.Entities) + @($svc) }.GetNewClosure()))
+        [array]::IndexOf($o, 'X-10') | Should -BeGreaterThan ([array]::IndexOf($o, 'X-06'))
+        [array]::IndexOf($o, 'X-21') | Should -BeGreaterThan ([array]::IndexOf($o, 'X-10'))
+    }
+    It 'the moves say that the target already answers' {
+        foreach ($s in @($script:NoCa.Plans[0].Runbook.Steps | Where-Object { $_.Id -in @('X-10', 'X-16') })) { $s.Why | Should -Match 'the target already runs the roles' -Because $s.Id }
+    }
+}

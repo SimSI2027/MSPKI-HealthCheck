@@ -138,10 +138,11 @@ function New-MspkiMigrationRunbook {
     }
     $steps = New-Object System.Collections.ArrayList
     $n = 0
-    # Sort-Object is not stable in Windows PowerShell 5.1: order by phase, then by the position in the data file.
+    # Sort-Object is not stable in Windows PowerShell 5.1: order by phase, then by the position in the data file. On a server without a CA the
+    # steps that move its names and addresses (AfterRoles) come after its roles run on the target, so there is no gap in service.
     $tmp = New-Object System.Collections.ArrayList; $pos = 0
-    foreach ($s in @($kb.Steps)) { [void]$tmp.Add([pscustomobject]@{ S = $s; P = [int]$phaseOrder[[string]$s.Phase]; I = $pos }); $pos++ }
-    $ordered = @($tmp | Sort-Object P, I | ForEach-Object { $_.S })
+    foreach ($s in @($kb.Steps)) { [void]$tmp.Add([pscustomobject]@{ S = $s; P = [int]$phaseOrder[[string]$s.Phase]; L = [int]($RoleOnly -and [bool]$s.AfterRoles); I = $pos }); $pos++ }
+    $ordered = @($tmp | Sort-Object P, L, I | ForEach-Object { $_.S })
     foreach ($s in $ordered) {
         $w = [string]$s.When
         $scope = $(if ($s.ContainsKey('Scope')) { [string]$s.Scope } else { 'CA' })
