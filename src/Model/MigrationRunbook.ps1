@@ -12,6 +12,8 @@ function Get-MspkiMigrationPlaceholder {
     $val = { param($id, $what) $x = & $f $id; if ($null -ne $x -and $x.State -in @('Confirmed', 'Inferred') -and $null -ne $x.Value -and [string]$x.Value -ne '') { [string]$x.Value } else { & $un $what } }
     $ph = @{}
     $ph.CAName = [string]$Facts.CA
+    # The backup file has the CA's name; which name Windows gives it for a CA name that cannot be a file name was not checked: not guessed.
+    $ph.BackupKeyFile = $(if ([string]$Facts.CA -match '^[A-Za-z0-9 ._()-]+$') { [string]$Facts.CA + '.p12' } else { '<THE .P12 FILE IN IT>' })
     $ph.Config = & $val 'ca.config' 'configuration string (the CA did not answer this run)'
     $src = [string]$Subject.Host
     $ph.SourceHost = $(if ($src) { $src } else { 'the offline root computer' })
@@ -58,8 +60,8 @@ function Get-MspkiMigrationPlaceholder {
     $ph.CoexDirectoryContainer = $(if ($containers.Count) { (@($containers | ForEach-Object { 'CN=' + $_ + ',CN=CDP,CN=Public Key Services,CN=Services,<CONFIGURATION PARTITION>' })) -join ' ; ' } else { & $un 'old directory location' })
     $ph.CoexDirectoryUntil = & $untilOf $dir
     # The publication-only entry (D71): the old host container written literally instead of %2; the command words are in the runbook data.
-    $ph.CoexDirectoryAdd = $(if ($containers.Count) { (@($containers | ForEach-Object { 'Add-CACrlDistributionPoint -Uri "ldap:///CN=%7%8,CN=' + $_ + ',CN=CDP,CN=Public Key Services,CN=Services,%6%10" -PublishToServer -PublishDeltaToServer -Force' })) -join ' ; ' } else { & $un 'old directory location' })
-    $ph.CoexDirectoryRemove = $(if ($containers.Count) { (@($containers | ForEach-Object { 'Remove-CACrlDistributionPoint -Uri "ldap:///CN=%7%8,CN=' + $_ + ',CN=CDP,CN=Public Key Services,CN=Services,%6%10" -Force' })) -join ' ; ' } else { & $un 'old directory location' })
+    $ph.CoexDirectoryAdd = $(if ($containers.Count) { (@($containers | ForEach-Object { 'Add-CACrlDistributionPoint -Uri "ldap:///CN=%7%8,CN=' + (ConvertTo-MspkiMigrationQuotedValue -Value $_) + ',CN=CDP,CN=Public Key Services,CN=Services,%6%10" -PublishToServer -PublishDeltaToServer -Force' })) -join ' ; ' } else { & $un 'old directory location' })
+    $ph.CoexDirectoryRemove = $(if ($containers.Count) { (@($containers | ForEach-Object { 'Remove-CACrlDistributionPoint -Uri "ldap:///CN=%7%8,CN=' + (ConvertTo-MspkiMigrationQuotedValue -Value $_) + ',CN=CDP,CN=Public Key Services,CN=Services,%6%10" -Force' })) -join ' ; ' } else { & $un 'old directory location' })
     $ph.CoexDirectoryKeep = $(if ($containers.Count) { '. Keep its CDP host container ' + ((@($containers | ForEach-Object { 'CN=' + $_ + ',CN=CDP' })) -join ', ') + ' until ' + $ph.CoexDirectoryUntil + ': the new CA publishes there for the old certificates, and step D-04 removes it after that date' } else { ', and its CDP host container CN=' + [string]$ph.SourceShort + ',CN=CDP when it is empty' })
     $nm = @($coex | Where-Object { $_.Case -eq 'Name' })
     $ph.CoexNames = $(if ($nm.Count) { (@($nm | ForEach-Object { $_.Where } | Sort-Object -Unique)) -join ', ' } else { & $un 'old host name' })
@@ -88,9 +90,26 @@ function Get-MspkiMigrationPlaceholder {
     return $ph
 }
 
-function Expand-MspkiMigrationText([string]$Text, [hashtable]$Values) {
+function ConvertTo-MspkiMigrationQuotedValue([string]$Value, [switch]$Native) {
+    # A value for the inside of a double-quoted PowerShell string: a dollar sign, a backtick and every kind of double quote stay what they
+    # are. A program such as certutil reads a double quote inside a value only with a backslash before it.
+    $t = [regex]::Replace($Value, '[`$"\u201C\u201D\u201E]', '`$0')
+    if ($Native) { $t = $t.Replace('`"', '\`"') }
+    return $t
+}
+
+function Expand-MspkiMigrationText([string]$Text, [hashtable]$Values, [switch]$Command) {
+    # -Command: a value inside double quotes goes in as one safe value, whatever it holds (a CA name may hold a quote or a dollar sign).
     if (-not $Text) { return '' }
-    return ([regex]::Replace($Text, '\{([A-Za-z]+)\}', { param($m) $k = $m.Groups[1].Value; if ($Values.ContainsKey($k)) { [string]$Values[$k] } else { $m.Value } }))
+    return ([regex]::Replace($Text, '\{([A-Za-z]+)\}', {
+                param($m) $k = $m.Groups[1].Value
+                if (-not $Values.ContainsKey($k)) { return $m.Value }
+                $v = [string]$Values[$k]
+                if (-not $Command) { return $v }
+                $before = $Text.Substring(0, $m.Index)
+                if (([regex]::Matches($before, '(?<!`)"').Count % 2) -eq 0) { return $v }
+                return (ConvertTo-MspkiMigrationQuotedValue -Value $v -Native:((($before -split ' ; ')[-1]).Trim() -match '^(certutil|setspn)\b'))
+            }))
 }
 
 function New-MspkiMigrationRunbook {
@@ -136,7 +155,7 @@ function New-MspkiMigrationRunbook {
         $rk = @($s.Right | ForEach-Object { [string]$_ })
         if ($off) { $rk = @($rk | ForEach-Object { if ($_ -in @('LocalAdminSource', 'LocalAdminTarget', 'CaAdmin')) { 'OfflineRootAdmin' } else { $_ } } | Select-Object -Unique) }
         $rights = @($rk | ForEach-Object { $r = $kb.Rights[[string]$_]; [pscustomobject][ordered]@{ Key = [string]$_; Right = [string]$r.Name; Where = [string]$r.Where; LeastPrivilege = [string]$r.LeastPrivilege; Source = [string]$r.Source; Verified = [string]$r.Verified } })
-        $cmd = Expand-MspkiMigrationText ([string]$s.Command) $ph
+        $cmd = Expand-MspkiMigrationText ([string]$s.Command) $ph -Command
         $all = @((Expand-MspkiMigrationText ([string]$s.What) $ph), (Expand-MspkiMigrationText ([string]$s.Why) $ph), $cmd, (Expand-MspkiMigrationText ([string]$s.Expected) $ph), (Expand-MspkiMigrationText ([string]$s.Check) $ph))
         [void]$steps.Add([pscustomobject][ordered]@{
                 Number = $n; Id = [string]$s.Id; Phase = [string]$s.Phase; When = $w

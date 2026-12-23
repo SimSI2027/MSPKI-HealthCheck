@@ -85,7 +85,7 @@
         @{ Id = 'P-23'; Scope = 'Role'; Phase = 'Prepare'; When = 'Role:NDES'; Machine = 'Management'; Right = @('AnyUser'); Context = 'Not elevated'; Touches = @('Role:NDES')
             What = 'Write down NDES: its service account {NdesAccounts}, its SPNs ({NdesSpns}), its RA certificates ({NdesRa}), and every Intune certificate connector or device profile that names {SourceHost}.'
             Why = 'NDES moves with its service account; the SPN and the connectors follow the new host name (MR-10).'
-            Command = 'setspn -L {NdesAccountsFirst}'
+            Command = 'setspn -L "{NdesAccountsFirst}"'
             Expected = 'The SPNs of the account, with HTTP/{SourceHost} among them.'; Check = 'The list of connectors and profiles is agreed with the device-management owner.'; Rollback = 'Nothing has changed yet.' }
         # ---- Pre-stage the target
         @{ Id = 'S-01'; Scope = 'Any'; Phase = 'PreStage'; When = 'Always'; Machine = 'Target'; Right = @('LocalAdminTarget'); Context = 'Elevated'; Touches = @('Target')
@@ -96,7 +96,7 @@
         @{ Id = 'S-02'; Scope = 'Any'; Phase = 'PreStage'; When = 'Enterprise'; Machine = 'Target'; Right = @('DomainJoin'); Context = 'Elevated'; Touches = @('Target')
             What = 'Join the target to the domain {Domain}.'
             Why = 'An enterprise CA needs a domain member.'
-            Command = 'Add-Computer -DomainName {Domain} -Restart'
+            Command = 'Add-Computer -DomainName "{Domain}" -Restart'
             Expected = 'The target restarts as a domain member.'; Check = 'nltest /sc_verify:{Domain}'; Rollback = 'Nothing on the source has changed.' }
         @{ Id = 'S-03'; Phase = 'PreStage'; When = 'Offline'; Machine = 'Target'; Right = @('OfflineRootAdmin'); Context = 'Elevated'; Touches = @('Target')
             What = 'Keep the new offline root out of any domain and off the network.'
@@ -168,12 +168,12 @@
         @{ Id = 'X-06'; Phase = 'Cutover'; When = 'Enterprise'; Machine = 'Target'; Right = @('EnterpriseInstall', 'LocalAdminTarget'); Context = 'Elevated'; Touches = @('Target', 'CA', 'Key', 'ADObjects')
             What = 'Configure the CA on the target with the existing key: {CAName}, {CAType}.'
             Why = 'The CA keeps its name and key; only the server changes (learning card "The CA''s name is not the server''s name"). -OverwriteExistingCAinDS is not needed: its reference page describes it for a reused server with the same computer name, and the target has a new name (https://learn.microsoft.com/en-us/powershell/module/adcsdeployment/install-adcscertificationauthority).'
-            Command = 'Install-AdcsCertificationAuthority -CAType {CATypeParameter} -CertFile "<BACKUP FOLDER>\{CAName}.p12" -CertFilePassword (Read-Host -AsSecureString -Prompt "Backup password")'
+            Command = 'Install-AdcsCertificationAuthority -CAType {CATypeParameter} -CertFile "<BACKUP FOLDER>\{BackupKeyFile}" -CertFilePassword (Read-Host -AsSecureString -Prompt "Backup password")'
             Expected = 'The CA is configured with the existing certificate.'; Check = 'certutil -cainfo name ; the CA certificate thumbprint is {CaThumbprint}.'; Rollback = 'R-02.' }
         @{ Id = 'X-07'; Phase = 'Cutover'; When = 'Offline'; Machine = 'Target'; Right = @('OfflineRootAdmin'); Context = 'Elevated'; Touches = @('Target', 'CA', 'Key')
             What = 'Configure the offline root on the target with the existing key: {CAName}.'
             Why = 'The root keeps its name and key; only the computer changes (https://learn.microsoft.com/en-us/windows-server/identity/ad-cs/migrate-certification-authority).'
-            Command = 'Install-AdcsCertificationAuthority -CAType StandaloneRootCA -CertFile "<BACKUP FOLDER>\{CAName}.p12" -CertFilePassword (Read-Host -AsSecureString -Prompt "Backup password")'
+            Command = 'Install-AdcsCertificationAuthority -CAType StandaloneRootCA -CertFile "<BACKUP FOLDER>\{BackupKeyFile}" -CertFilePassword (Read-Host -AsSecureString -Prompt "Backup password")'
             Expected = 'The root CA is configured with the existing certificate.'; Check = 'certutil -cainfo name ; the CA certificate thumbprint is {CaThumbprint}.'; Rollback = 'R-02.' }
         @{ Id = 'X-08'; Phase = 'Cutover'; When = 'Always'; Machine = 'Target'; Right = @('CaAdmin', 'LocalAdminTarget'); Context = 'Elevated'; Touches = @('Database')
             What = 'Restore the CA database on the target.'
@@ -263,8 +263,8 @@
         @{ Id = 'X-26'; Scope = 'Role'; Phase = 'Cutover'; When = 'Role:NDES'; Machine = 'Management'; Right = @('SpnWrite'); Context = 'Not elevated'; Touches = @('Role:NDES')
             What = 'Give the service account the HTTP SPN of the target: HTTP/{TargetHost}.'
             Why = 'Clients and the Intune connector authenticate to NDES with Kerberos by the server''s name (MR-10); the SPN of the old name is removed in step D-21.'
-            Command = 'setspn -S HTTP/{TargetHost} {NdesAccountsFirst}'
-            Expected = 'The account lists HTTP/{TargetHost}.'; Check = 'setspn -L {NdesAccountsFirst}'; Rollback = 'R-20.' }
+            Command = 'setspn -S HTTP/{TargetHost} "{NdesAccountsFirst}"'
+            Expected = 'The account lists HTTP/{TargetHost}.'; Check = 'setspn -L "{NdesAccountsFirst}"'; Rollback = 'R-20.' }
         @{ Id = 'X-27'; Scope = 'Role'; Phase = 'Cutover'; When = 'Role:WebPublishing'; Machine = 'Target'; Right = @('LocalAdminTarget'); Context = 'Elevated'; Touches = @('Role:WebPublishing')
             What = 'Serve the same web paths for CRLs and CA certificates on the target: {WebPaths}; create the same shares as on the source ({ShareList}) with Modify for each publishing CA''s computer account.'
             Why = 'Addresses in certificates name these paths (MR-01, MR-02); the CAs publish into the folder through the share (MR-15). Folder permissions are not read by this tool: copy them from the source.'
@@ -340,8 +340,8 @@
         @{ Id = 'R-20'; Scope = 'Role'; Phase = 'Rollback'; When = 'Role:NDES'; Machine = 'Management'; Right = @('SpnWrite'); Context = 'Not elevated'; Touches = @('Role:NDES')
             What = 'Remove the target''s HTTP SPN from the NDES service account.'
             Why = 'Undoes step X-26 when the source takes over again.'
-            Command = 'setspn -D HTTP/{TargetHost} {NdesAccountsFirst}'
-            Expected = 'The account no longer lists HTTP/{TargetHost}.'; Check = 'setspn -L {NdesAccountsFirst}'; Rollback = '' }
+            Command = 'setspn -D HTTP/{TargetHost} "{NdesAccountsFirst}"'
+            Expected = 'The account no longer lists HTTP/{TargetHost}.'; Check = 'setspn -L "{NdesAccountsFirst}"'; Rollback = '' }
         # ---- Decommission
         @{ Id = 'D-01'; Scope = 'Any'; Phase = 'Decommission'; When = 'Always'; Machine = 'Management'; Right = @('AnyUser'); Context = 'Not elevated'; Touches = @('Source')
             What = 'Keep the source off and intact until validation has passed and for the agreed time.'
@@ -382,7 +382,7 @@
         @{ Id = 'D-21'; Scope = 'Role'; Phase = 'Decommission'; When = 'Role:NDES'; Machine = 'Management'; Right = @('SpnWrite'); Context = 'Not elevated'; Touches = @('Role:NDES')
             What = 'Remove the old HTTP SPN from the NDES service account: HTTP/{SourceHost}.'
             Why = 'A stale SPN breaks Kerberos for the name once the old computer is gone; keep it only while the old name is an alias of the target{if:X-16| (step X-16)|}, and remove it after that date.'
-            Command = 'setspn -D HTTP/{SourceHost} {NdesAccountsFirst}'
-            Expected = 'The account no longer lists HTTP/{SourceHost}.'; Check = 'setspn -L {NdesAccountsFirst}'; Rollback = 'setspn -S HTTP/{SourceHost} {NdesAccountsFirst}' }
+            Command = 'setspn -D HTTP/{SourceHost} "{NdesAccountsFirst}"'
+            Expected = 'The account no longer lists HTTP/{SourceHost}.'; Check = 'setspn -L "{NdesAccountsFirst}"'; Rollback = 'setspn -S HTTP/{SourceHost} {NdesAccountsFirst}' }
     )
 }

@@ -96,7 +96,7 @@ Describe 'Role-only plan (a server with no CA)' {
         $ids = & $script:Steps $p
         foreach ($id in 'P-23', 'X-25', 'X-26', 'V-20', 'D-20', 'D-21', 'R-20') { $ids | Should -Contain $id }
         foreach ($id in 'P-02', 'X-01', 'X-06', 'D-02', 'X-21', 'X-23') { $ids | Should -Not -Contain $id }
-        (& $script:Step $p 'X-26').Command | Should -Be 'setspn -S HTTP/<NEW SERVER> svc-ndes'
+        (& $script:Step $p 'X-26').Command | Should -Be 'setspn -S HTTP/<NEW SERVER> "svc-ndes"'
         foreach ($s in $p.Plans[0].Runbook.Steps) { @($s.Rights).Count | Should -BeGreaterThan 0 -Because $s.Id; [string]$s.Command | Should -Not -Match '(?i)-(Service)?AccountPassword\s+["''\w]' }
         (& $script:Step $p 'X-25').Command | Should -Match 'Read-Host -AsSecureString'
     }
