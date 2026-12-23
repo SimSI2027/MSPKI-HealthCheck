@@ -531,16 +531,28 @@ Describe 'Audit 2 M14: the whole history is checked, author and committer, messa
                 $r.Message = & $inText ((@(& git log --all --format='%B' 2>$null)) -join "`n")
                 # File paths of every commit (a name can sit in a path that a later commit removed).
                 $r.Path = & $inText ((@(& git log --all --name-only --format= 2>$null | Sort-Object -Unique)) -join "`n")
-                # The full content of every file in every commit, found with git grep over the revisions (text and binary files).
+                # The full content of every file in every commit, text and binary. Each distinct version of a file (blob) is read once, not once
+                # per commit that holds it (LAB-7: compared with a search of every revision, the set of matches was the same, in a twentieth of
+                # the time). -m --root: the raw list names every file version of every commit, merges and first commits included.
                 # The matches are collected here and never leave this function; only the count does.
                 $found = New-Object System.Collections.Generic.HashSet[string]
+                $blobs = New-Object System.Collections.Generic.HashSet[string]; $notMedia = New-Object System.Collections.Generic.HashSet[string]
                 # The e-mail pattern skips compressed media (.png, .gif, .mp4): their pixel data holds random byte runs that look like e-mail addresses. Host and IP patterns still read them.
-                $media = @(':(exclude)*.png', ':(exclude)*.gif', ':(exclude)*.mp4')
-                $patterns = @(@('host', $script:hostCi, @()), @('host', $script:hostLc, @()), @('ip', $script:ipv4, @()), @('email', $script:email, $media))
-                for ($i = 0; $i -lt $revs.Count; $i += 40) {
-                    $batch = @($revs[$i..([math]::Min($i + 39, $revs.Count - 1))])
-                    foreach ($pt in $patterns) {
-                        $spec = @($pt[2]); foreach ($m in @(& git grep -a -h -o -P -e $pt[1] @batch -- @spec 2>$null)) {
+                foreach ($line in @(& git log --all -m --root --raw --no-abbrev --no-renames --format= 2>$null)) {
+                    $m = [regex]::Match([string]$line, '^:\d+ \d+ [0-9a-f]+ ([0-9a-f]+) [A-Z]\d*\t(.+)$')
+                    if (-not $m.Success -or $m.Groups[1].Value -match '^0+$') { continue }
+                    [void]$blobs.Add($m.Groups[1].Value)
+                    if ($m.Groups[2].Value -cnotmatch '\.(png|gif|mp4)"?$') { [void]$notMedia.Add($m.Groups[1].Value) }
+                }
+                # No file version may be missing from the list: the ids are compared with git's own list of everything the refs reach.
+                $reach = @(@(& git rev-list --all --objects 2>$null) | ForEach-Object { ([string]$_ -split ' ')[0] } | & git cat-file --batch-check='%(objecttype) %(objectname)' 2>$null | Where-Object { [string]$_ -like 'blob *' } | ForEach-Object { ([string]$_).Substring(5) })
+                foreach ($b in $reach) { if (-not $blobs.Contains($b)) { [void]$blobs.Add($b); [void]$notMedia.Add($b) } }
+                $patterns = @(@('host', $script:hostCi, $blobs), @('host', $script:hostLc, $blobs), @('ip', $script:ipv4, $blobs), @('email', $script:email, $notMedia))
+                foreach ($pt in $patterns) {
+                    $ids = @($pt[2])
+                    for ($i = 0; $i -lt $ids.Count; $i += 600) {
+                        $batch = @($ids[$i..([math]::Min($i + 599, $ids.Count - 1))])
+                        foreach ($m in @(& git grep -a -h -o -P -e $pt[1] @batch 2>$null)) {
                             if ($m -and (& $isReal $pt[0] ([string]$m))) { [void]$found.Add([string]$m) }
                         }
                     }
