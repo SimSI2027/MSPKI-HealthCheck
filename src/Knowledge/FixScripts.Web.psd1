@@ -150,7 +150,7 @@ Exit-Result 0 'Result: fixed - NDES answers SCEP requests again.'
             HostFrom       = @{ Field = 'Target'; Pattern = '^https?://([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)[:/]' }
             WhyItHappens   = '"Require SSL" was cleared on /certsrv (often because HTTPS was broken), so the site answers with a Windows sign-in challenge over HTTP; Extended Protection is off unless someone turned it on.'
             WhyTheFixWorks = 'With "Require SSL" IIS answers HTTP with 403.4 before any sign-in, and the script sets Extended Protection to Required for Windows Authentication on /CertSrv, which binds the sign-in to the TLS channel so a relayed sign-in is refused. That is Microsoft''s guidance (KB5005413): HTTPS with Extended Protection, or removing Web Enrollment if nobody uses it.'
-            Safety         = 'The script acts only on /CertSrv of the site named, changes nothing when SSL is required and Extended Protection is Required already, and refuses when the site has no /CertSrv folder (Web Enrollment is not on this server), has no https binding, or HTTPS does not answer on this host (requiring SSL then would only make Web Enrollment unusable). Exit code 0 fixed or nothing to do, 1 not fixed and nothing changed, 2 stopped partway. Security tools: it runs appcmd.exe to change IIS settings on a CA host; that is expected.'
+            Safety         = 'The script acts only on /CertSrv of the site named, changes nothing when SSL is required and Extended Protection is Required already, and refuses in a window that is not elevated, when the site has no /CertSrv folder (Web Enrollment is not on this server), has no https binding, or HTTPS does not answer on this host (requiring SSL then would only make Web Enrollment unusable). Exit code 0 fixed or nothing to do, 1 not fixed and nothing changed, 2 stopped partway. Security tools: it runs appcmd.exe to change IIS settings on a CA host; that is expected.'
             RightsNeeded   = 'Local administrator on that host.'
             WhereToRun     = 'On the Web Enrollment host named in the finding (often the CA host), in an elevated Windows PowerShell 5.1 window. HTTPS with a trusted certificate must already work there. Run it on the server that the health check named.'
             Parameters     = @(
@@ -206,6 +206,9 @@ trap {
     if ($changed) { Write-Output ('Result: stopped partway - an unexpected error after the change began: {0} The state before the change is in {1}.' -f $_.Exception.Message, $BackupPath); if ($undo) { Write-Output $undo }; exit 2 }
     Write-Output ('Result: not fixed - an unexpected error: {0} Nothing was changed.' -f $_.Exception.Message); exit 1
 }
+# IIS answers only an elevated window: without that nothing can be read, and "not there" would be a guess.
+function Test-Elevated { (New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator) }
+if (-not (Test-Elevated)) { Exit-Result 1 'Result: not fixed - this window is not elevated, so the settings of IIS cannot be read or changed. Open Windows PowerShell with "Run as administrator" and run the script again. Nothing was changed.' }
 $ac = Join-Path $env:windir 'System32\inetsrv\appcmd.exe'
 if (-not (Test-Path $ac)) { Exit-Result 1 'Result: not fixed - IIS (appcmd.exe) is not on this computer: run the script on the Web Enrollment host. Nothing was changed.' }
 $loc = '{0}/CertSrv' -f $SiteName

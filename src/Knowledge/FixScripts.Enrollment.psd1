@@ -898,7 +898,7 @@ Write-Output $undo
             HostFrom       = @{ Field = 'Target'; Pattern = '^([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)$' }
             WhyItHappens   = '"Require SSL" was cleared or Extended Protection was set to Off or Accept on the Windows sign-in application (often while troubleshooting a client), and the site also listens on HTTP.'
             WhyTheFixWorks = 'Microsoft''s KB5005413: with "Require SSL" IIS answers HTTP with 403 before any sign-in, and Extended Protection "Required" in IIS with policyEnforcement="Always" in the service''s web.config binds the Windows sign-in to the TLS channel, which a relayed sign-in cannot match. Removing the HTTP binding as well (-RemoveHttpBinding) leaves nothing on HTTP, which only a site that serves nothing else can afford.'
-            Safety         = 'The script changes only the CES and CEP applications with Windows sign-in (*_Kerberos) of the site named, keeps every HTTP binding unless -RemoveHttpBinding is given, and refuses that switch when the site serves other applications, virtual directories or files (a CRL folder, OCSP or NDES on HTTP would stop). It refuses when HTTPS does not answer here, changes nothing when all is right already, and copies the IIS configuration and every web.config into its backup folder first. The HTTP firewall rule is found by its name and turned off only when no site on the server keeps an HTTP binding. Exit code 0 fixed or nothing to do, 1 not fixed and nothing changed, 2 stopped partway. Security tools: it changes IIS settings and web.config files on a PKI server; that is expected.'
+            Safety         = 'The script changes only the CES and CEP applications with Windows sign-in (*_Kerberos) of the site named, keeps every HTTP binding unless -RemoveHttpBinding is given, and refuses that switch when the site serves other applications, virtual directories or files (a CRL folder, OCSP or NDES on HTTP would stop). It refuses in a window that is not elevated and when HTTPS does not answer here, changes nothing when all is right already, and copies the IIS configuration and every web.config into its backup folder first. The HTTP firewall rule is found by its name and turned off only when no site on the server keeps an HTTP binding. Exit code 0 fixed or nothing to do, 1 not fixed and nothing changed, 2 stopped partway. Security tools: it changes IIS settings and web.config files on a PKI server; that is expected.'
             RightsNeeded   = 'Local administrator on the CES/CEP server.'
             WhereToRun     = 'On the CES/CEP server named in the finding (the name may be a DNS alias of that server), in an elevated Windows PowerShell 5.1 window. A working HTTPS binding must exist.'
             Parameters     = @(
@@ -962,6 +962,9 @@ trap {
     if ($changed) { Write-Output ('Result: stopped partway - an unexpected error after the change began: {0} The state before the change is in {1}.' -f $_.Exception.Message, $BackupPath); if ($undo) { Write-Output $undo }; exit 2 }
     Write-Output ('Result: not fixed - an unexpected error: {0} Nothing was changed.' -f $_.Exception.Message); exit 1
 }
+# IIS answers only an elevated window: without that nothing can be read, and "not there" would be a guess.
+function Test-Elevated { (New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator) }
+if (-not (Test-Elevated)) { Exit-Result 1 'Result: not fixed - this window is not elevated, so the settings of IIS cannot be read or changed. Open Windows PowerShell with "Run as administrator" and run the script again. Nothing was changed.' }
 $appcmd = Join-Path $env:windir 'System32\inetsrv\appcmd.exe'
 if (-not (Test-Path $appcmd)) { Exit-Result 1 'Result: not fixed - IIS (appcmd.exe) is not on this computer: run the script on the CES/CEP server named in the finding. Nothing was changed.' }
 Import-Module WebAdministration
@@ -1045,7 +1048,14 @@ foreach ($s in @($state | Where-Object { $_.Wrong })) {
     Write-Output ('{0}: Require SSL, Extended Protection Required, web.config Always' -f $s.Path)
 }
 if ($RemoveHttpBinding) {
-    foreach ($b in $http) { Remove-WebBinding -Name $SiteName -Protocol http -BindingInformation $b.bindingInformation; $undoSteps.Add(('New-WebBinding -Name {0} -Protocol http -IPAddress {1} -Port {2} -HostHeader {3}' -f (Get-Literal $SiteName), (Get-Literal ($b.bindingInformation.Split(':')[0])), $b.bindingInformation.Split(':')[1], (Get-Literal ($b.bindingInformation.Split(':')[2])))); $undo = 'Undo: ' + ($undoSteps -join '; '); Write-Output ('Removed HTTP binding {0}' -f $b.bindingInformation) }
+    # Each binding goes into the undo line as IIS itself writes it (address:port:host name; an IPv6 address holds colons of its own).
+    $undoSteps.Add('Import-Module WebAdministration')
+    foreach ($info in @($http | ForEach-Object { [string]$_.bindingInformation })) {
+        Remove-WebBinding -Name $SiteName -Protocol http -BindingInformation $info
+        $undoSteps.Add(('New-ItemProperty -LiteralPath {0} -Name bindings -Value @{{ protocol = ''http''; bindingInformation = {1} }} | Out-Null' -f (Get-Literal ('IIS:\Sites\' + $SiteName)), (Get-Literal $info)))
+        $undo = 'Undo: ' + ($undoSteps -join '; ')
+        Write-Output ('Removed HTTP binding {0}' -f $info)
+    }
     $fw = @(Get-NetFirewallRule -Name 'IIS-WebServerRole-HTTP-In-TCP' -ErrorAction SilentlyContinue | Where-Object { $_.Enabled -eq 'True' })
     if ($fw.Count -gt 0 -and @(Get-WebBinding -Protocol http).Count -eq 0) { $fw | Disable-NetFirewallRule; $undoSteps.Add(('Enable-NetFirewallRule -Name {0}' -f (Get-Literal $fwName))); Write-Output ('Windows Firewall: rule {0} turned off (no site on this server keeps an HTTP binding)' -f $fwName) }
     elseif ($fw.Count -gt 0) { Write-Output ('Windows Firewall: rule {0} left on: another site on this server still uses HTTP' -f $fwName) }

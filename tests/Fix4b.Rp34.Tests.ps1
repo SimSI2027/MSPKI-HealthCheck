@@ -49,6 +49,8 @@ function Get-Answer([string]`$Url) {
         $t = $t -replace '(?m)^function Get-Answer\(\[string\]\$Url\) \{\r?\n    \$r = ', "function Get-AnswerOfTheServer([string]`$Url) {`n    `$r = "
         if ($t -notmatch "appcmd = 'Invoke-StandIn'" -or $t -notmatch 'Get-AnswerOfTheServer') { throw 'the script no longer has the shape this test needs' }
         $file = Join-Path $d 'run.ps1'; [System.IO.File]::WriteAllText($file, $t, (New-Object System.Text.UTF8Encoding($true)))
+        # (The script asks for an elevated window: tests/Lab7.FixScripts.Tests.ps1. This run stands for one.)
+        $t = $t -replace '(?m)^function Test-Elevated .*$', 'function Test-Elevated { $true }'; [System.IO.File]::WriteAllText($file, $t, (New-Object System.Text.UTF8Encoding($true)))
         $more = @(); if ($Remove) { $more = @('-RemoveHttpBinding') }
         $out = @(& powershell.exe -NoProfile -File $file -HostName 'enroll.corp.example.test' -BackupPath (Join-Path $d 'backup') @more)
         [pscustomobject]@{ Exit = $LASTEXITCODE; Text = ($out -join "`n"); Result = @($out | Where-Object { $_ -like 'Result: *' }); Undo = [string]@($out | Where-Object { $_ -like 'Undo: *' })[0]
@@ -73,7 +75,7 @@ Describe 'F3B-9: every ending of RP-34 is one plain sentence and the right exit 
         $r = & $script:RunIt -Http -Remove
         $r.Exit | Should -Be 0 -Because $r.Text
         $r.Result[0] | Should -Match 'the site has no HTTP binding\.$'
-        $r.Undo | Should -Match "New-WebBinding -Name 'Default Web Site' -Protocol http -IPAddress '\*' -Port 80 -HostHeader ''"
+        $r.Undo | Should -Match "New-ItemProperty -LiteralPath 'IIS:\\Sites\\Default Web Site' -Name bindings -Value @\{ protocol = 'http'; bindingInformation = '\*:80:' \}"
         $r.Undo | Should -Match "Enable-NetFirewallRule -Name 'IIS-WebServerRole-HTTP-In-TCP'"
     }
     It '-RemoveHttpBinding on a site that serves other files: refused, 1, nothing changed' {

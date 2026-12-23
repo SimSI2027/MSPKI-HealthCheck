@@ -1904,7 +1904,7 @@ Exit-Result 0 'Result: fixed - NDES answers SCEP requests again.'
 - Rights needed:     Local administrator on that host.
 - Why it happens:    "Require SSL" was cleared on /certsrv (often because HTTPS was broken), so the site answers with a Windows sign-in challenge over HTTP; Extended Protection is off unless someone turned it on.
 - Why the fix works: With "Require SSL" IIS answers HTTP with 403.4 before any sign-in, and the script sets Extended Protection to Required for Windows Authentication on /CertSrv, which binds the sign-in to the TLS channel so a relayed sign-in is refused. That is Microsoft's guidance (KB5005413): HTTPS with Extended Protection, or removing Web Enrollment if nobody uses it.
-- Safety:            The script acts only on /CertSrv of the site named, changes nothing when SSL is required and Extended Protection is Required already, and refuses when the site has no /CertSrv folder (Web Enrollment is not on this server), has no https binding, or HTTPS does not answer on this host (requiring SSL then would only make Web Enrollment unusable). Exit code 0 fixed or nothing to do, 1 not fixed and nothing changed, 2 stopped partway. Security tools: it runs appcmd.exe to change IIS settings on a CA host; that is expected.
+- Safety:            The script acts only on /CertSrv of the site named, changes nothing when SSL is required and Extended Protection is Required already, and refuses in a window that is not elevated, when the site has no /CertSrv folder (Web Enrollment is not on this server), has no https binding, or HTTPS does not answer on this host (requiring SSL then would only make Web Enrollment unusable). Exit code 0 fixed or nothing to do, 1 not fixed and nothing changed, 2 stopped partway. Security tools: it runs appcmd.exe to change IIS settings on a CA host; that is expected.
 - Parameters:        `-SiteName` (optional; default `'Default Web Site'`): The IIS web site that hosts /CertSrv. · `-BackupPath` (optional; default `(Join-Path $env:ProgramData ('MSPKI-HealthCheck\Backups\RP-16-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))`): Folder for the copy of the IIS configuration and the record of the old settings (created when needed, with access for Administrators and SYSTEM only; default under %ProgramData%\MSPKI-HealthCheck\Backups). · `-TimeoutSeconds` (optional; default `15`): Time limit in seconds for each local test request.
 - How to verify:     The script ends with "Result: fixed" only after it has read both settings back and HTTP /certsrv/ answers 403 with no sign-in offered while HTTPS still answers; a second run says "Result: nothing to do". Then run the health check: the Warning "offers Windows sign-in ... over plain HTTP: an NTLM relay target (ESC8)" is gone.
 - How to undo:       Run the line the script printed after "Undo:". It sets "Require SSL" and Extended Protection on /CertSrv back to the values they had before, without reloading the rest of IIS. The IIS configuration as it was before the change is copied in the backup folder (applicationHost.config), for reference.
@@ -1960,6 +1960,9 @@ trap {
     if ($changed) { Write-Output ('Result: stopped partway - an unexpected error after the change began: {0} The state before the change is in {1}.' -f $_.Exception.Message, $BackupPath); if ($undo) { Write-Output $undo }; exit 2 }
     Write-Output ('Result: not fixed - an unexpected error: {0} Nothing was changed.' -f $_.Exception.Message); exit 1
 }
+# IIS answers only an elevated window: without that nothing can be read, and "not there" would be a guess.
+function Test-Elevated { (New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator) }
+if (-not (Test-Elevated)) { Exit-Result 1 'Result: not fixed - this window is not elevated, so the settings of IIS cannot be read or changed. Open Windows PowerShell with "Run as administrator" and run the script again. Nothing was changed.' }
 $ac = Join-Path $env:windir 'System32\inetsrv\appcmd.exe'
 if (-not (Test-Path $ac)) { Exit-Result 1 'Result: not fixed - IIS (appcmd.exe) is not on this computer: run the script on the Web Enrollment host. Nothing was changed.' }
 $loc = '{0}/CertSrv' -f $SiteName
@@ -4223,7 +4226,7 @@ Write-Output $undo
 - Rights needed:     Local administrator on the CES/CEP server.
 - Why it happens:    "Require SSL" was cleared or Extended Protection was set to Off or Accept on the Windows sign-in application (often while troubleshooting a client), and the site also listens on HTTP.
 - Why the fix works: Microsoft's KB5005413: with "Require SSL" IIS answers HTTP with 403 before any sign-in, and Extended Protection "Required" in IIS with policyEnforcement="Always" in the service's web.config binds the Windows sign-in to the TLS channel, which a relayed sign-in cannot match. Removing the HTTP binding as well (-RemoveHttpBinding) leaves nothing on HTTP, which only a site that serves nothing else can afford.
-- Safety:            The script changes only the CES and CEP applications with Windows sign-in (*_Kerberos) of the site named, keeps every HTTP binding unless -RemoveHttpBinding is given, and refuses that switch when the site serves other applications, virtual directories or files (a CRL folder, OCSP or NDES on HTTP would stop). It refuses when HTTPS does not answer here, changes nothing when all is right already, and copies the IIS configuration and every web.config into its backup folder first. The HTTP firewall rule is found by its name and turned off only when no site on the server keeps an HTTP binding. Exit code 0 fixed or nothing to do, 1 not fixed and nothing changed, 2 stopped partway. Security tools: it changes IIS settings and web.config files on a PKI server; that is expected.
+- Safety:            The script changes only the CES and CEP applications with Windows sign-in (*_Kerberos) of the site named, keeps every HTTP binding unless -RemoveHttpBinding is given, and refuses that switch when the site serves other applications, virtual directories or files (a CRL folder, OCSP or NDES on HTTP would stop). It refuses in a window that is not elevated and when HTTPS does not answer here, changes nothing when all is right already, and copies the IIS configuration and every web.config into its backup folder first. The HTTP firewall rule is found by its name and turned off only when no site on the server keeps an HTTP binding. Exit code 0 fixed or nothing to do, 1 not fixed and nothing changed, 2 stopped partway. Security tools: it changes IIS settings and web.config files on a PKI server; that is expected.
 - Parameters:        `-HostName` (optional; default `([Net.Dns]::GetHostEntry([string]$env:COMPUTERNAME).HostName)`): The name in the CES/CEP addresses that the TLS certificate covers (used for the local checks), from the finding. · `-SiteName` (optional; default `'Default Web Site'`): The IIS web site that hosts CES and CEP. · `-RemoveHttpBinding` (optional): Switch: also remove the HTTP bindings of the site (refused when the site serves anything besides CES and CEP). · `-BackupPath` (optional; default `(Join-Path $env:ProgramData ('MSPKI-HealthCheck\Backups\RP-34-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))`): Folder for copies of the IIS configuration, the web.config files and the state before the change. Under ProgramData, not TEMP: the undo needs these copies. Delete it when the undo is no longer needed (created when needed, with access for Administrators and SYSTEM only; default under %ProgramData%\MSPKI-HealthCheck\Backups). · `-TimeoutSeconds` (optional; default `15`): Time limit in seconds for each local test request.
 - How to verify:     The script ends with "Result: fixed" only after it has read the settings back on every Windows sign-in application (Require SSL, Extended Protection Required, web.config Always) and HTTP offers no Windows sign-in there while HTTPS answers; a second run says "Result: nothing to do". Then run the health check: the Warning "served over HTTP, not HTTPS, as well ... offers Windows sign-in" is gone.
 - How to undo:       Run the line the script printed after "Undo:". It sets Require SSL and Extended Protection back to the old values, copies the saved web.config files back, and (after -RemoveHttpBinding) adds the HTTP bindings back and turns the firewall rule on again if the script turned it off.
@@ -4284,6 +4287,9 @@ trap {
     if ($changed) { Write-Output ('Result: stopped partway - an unexpected error after the change began: {0} The state before the change is in {1}.' -f $_.Exception.Message, $BackupPath); if ($undo) { Write-Output $undo }; exit 2 }
     Write-Output ('Result: not fixed - an unexpected error: {0} Nothing was changed.' -f $_.Exception.Message); exit 1
 }
+# IIS answers only an elevated window: without that nothing can be read, and "not there" would be a guess.
+function Test-Elevated { (New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator) }
+if (-not (Test-Elevated)) { Exit-Result 1 'Result: not fixed - this window is not elevated, so the settings of IIS cannot be read or changed. Open Windows PowerShell with "Run as administrator" and run the script again. Nothing was changed.' }
 $appcmd = Join-Path $env:windir 'System32\inetsrv\appcmd.exe'
 if (-not (Test-Path $appcmd)) { Exit-Result 1 'Result: not fixed - IIS (appcmd.exe) is not on this computer: run the script on the CES/CEP server named in the finding. Nothing was changed.' }
 Import-Module WebAdministration
@@ -4367,7 +4373,14 @@ foreach ($s in @($state | Where-Object { $_.Wrong })) {
     Write-Output ('{0}: Require SSL, Extended Protection Required, web.config Always' -f $s.Path)
 }
 if ($RemoveHttpBinding) {
-    foreach ($b in $http) { Remove-WebBinding -Name $SiteName -Protocol http -BindingInformation $b.bindingInformation; $undoSteps.Add(('New-WebBinding -Name {0} -Protocol http -IPAddress {1} -Port {2} -HostHeader {3}' -f (Get-Literal $SiteName), (Get-Literal ($b.bindingInformation.Split(':')[0])), $b.bindingInformation.Split(':')[1], (Get-Literal ($b.bindingInformation.Split(':')[2])))); $undo = 'Undo: ' + ($undoSteps -join '; '); Write-Output ('Removed HTTP binding {0}' -f $b.bindingInformation) }
+    # Each binding goes into the undo line as IIS itself writes it (address:port:host name; an IPv6 address holds colons of its own).
+    $undoSteps.Add('Import-Module WebAdministration')
+    foreach ($info in @($http | ForEach-Object { [string]$_.bindingInformation })) {
+        Remove-WebBinding -Name $SiteName -Protocol http -BindingInformation $info
+        $undoSteps.Add(('New-ItemProperty -LiteralPath {0} -Name bindings -Value @{{ protocol = ''http''; bindingInformation = {1} }} | Out-Null' -f (Get-Literal ('IIS:\Sites\' + $SiteName)), (Get-Literal $info)))
+        $undo = 'Undo: ' + ($undoSteps -join '; ')
+        Write-Output ('Removed HTTP binding {0}' -f $info)
+    }
     $fw = @(Get-NetFirewallRule -Name 'IIS-WebServerRole-HTTP-In-TCP' -ErrorAction SilentlyContinue | Where-Object { $_.Enabled -eq 'True' })
     if ($fw.Count -gt 0 -and @(Get-WebBinding -Protocol http).Count -eq 0) { $fw | Disable-NetFirewallRule; $undoSteps.Add(('Enable-NetFirewallRule -Name {0}' -f (Get-Literal $fwName))); Write-Output ('Windows Firewall: rule {0} turned off (no site on this server keeps an HTTP binding)' -f $fwName) }
     elseif ($fw.Count -gt 0) { Write-Output ('Windows Firewall: rule {0} left on: another site on this server still uses HTTP' -f $fwName) }
@@ -4677,7 +4690,7 @@ Why the fault happens: a CA host that was switched off or rebuilt without uninst
 Why the fix works: the object is what makes clients offer and contact the CA; once the CA is gone, removing it ends the failed attempts.
 Safety: it acts only when the host that the object names is proven gone (the DNS servers of its own domain have no such name and the
 directory has no computer account for it; "this computer cannot resolve or reach it" is never enough). It refuses while the CA still
-has an AIA or KRA object, CDP objects or its certificate in NTAuthCertificates: their removal scripts read the host name here, so this
+has an AIA or KRA object, CDP objects or a certificate (an earlier one too) in NTAuthCertificates: their removal scripts read the host name here, so this
 object goes last. It writes every value of the object and its security descriptor to files first.
 Exit code: 0 = fixed, or nothing to do; 1 = not fixed, nothing was changed; 2 = stopped partway (the backup folder the script printed
 holds every value, and the printed undo line gives the object back).
@@ -4795,6 +4808,25 @@ function Get-UndoRecord($Entry, [string]$ParentDn, [string]$Rdn) {
     return [pscustomobject]@{ Dn = $dn; Path = (Get-AdsPath $dn); ParentPath = (Get-AdsPath $ParentDn); Rdn = $Rdn.Replace('/', '\/'); Class = [string]@($Entry.Properties['objectClass'])[-1]
         Values = @($values); Sddl = $sddl; Masks = $masks; Sections = $sections; Lost = $lost; Odd = @($odd) }
 }
+# The certificates of one CA, by thumbprint: those in its Enterprise CA object, and each earlier one that a later one of them names itself
+# (the extension "Previous CA certificate hash", 1.3.6.1.4.1.311.21.2, inside the signed certificate) or that has the same name and the
+# same key. A name alone is never enough: any certificate can copy it.
+function Get-CaCertificateList($Own, $Others) {
+    $set = New-Object System.Collections.ArrayList; $rest = New-Object System.Collections.ArrayList
+    foreach ($v in $Own) { if ($v -is [byte[]] -and $v.Length -gt 1) { [void]$set.Add((New-Object System.Security.Cryptography.X509Certificates.X509Certificate2 (, $v))) } }
+    foreach ($v in $Others) { if ($v -is [byte[]] -and $v.Length -gt 1) { [void]$rest.Add((New-Object System.Security.Cryptography.X509Certificates.X509Certificate2 (, $v))) } }
+    do {
+        $more = @(foreach ($c in $rest) {
+            if (@($set | Where-Object { $_.Thumbprint -eq $c.Thumbprint }).Count -gt 0) { continue }
+            foreach ($k in $set) {
+                $named = $k.Extensions['1.3.6.1.4.1.311.21.2']
+                if (($null -ne $named -and ([BitConverter]::ToString($named.RawData) -replace '-', '') -eq ('0414' + $c.Thumbprint)) -or ($k.Subject -ceq $c.Subject -and $k.GetPublicKeyString() -eq $c.GetPublicKeyString())) { $c; break }
+            }
+        })
+        foreach ($c in $more) { [void]$set.Add($c) }
+    } while ($more.Count -gt 0)
+    return @($set | ForEach-Object { $_.Thumbprint } | Select-Object -Unique)
+}
 $Kind = 'EnrollmentServices'
 $parent = 'CN=Enrollment Services,{0}' -f $pks
 # The object, found by the name in the finding: its display name or its directory name (AD CS stores a CA name that holds special
@@ -4821,9 +4853,10 @@ foreach ($c in @('AIA', 'KRA')) { if ([ADSI]::Exists((Get-AdsPath ('{0},CN={1},{
 $cdpSearch = New-Object DirectoryServices.DirectorySearcher(([ADSI](Get-AdsPath ('CN=CDP,' + $pks))), ('(&(objectClass=cRLDistributionPoint)(|(cn={0})(cn={0}\28*\29)))' -f (ConvertTo-FilterValue $cn)))
 $cdpLeft = @($cdpSearch.FindAll())
 if ($cdpLeft.Count -gt 0) { [void]$left.Add(('{0} CDP object(s)' -f $cdpLeft.Count)) }
-$ntCerts = @(([ADSI](Get-AdsPath ('CN=NTAuthCertificates,' + $pks))).Properties['cACertificate'] | ForEach-Object { [BitConverter]::ToString([byte[]]$_) })
-$inNt = @($o.Properties['cACertificate'] | Where-Object { $ntCerts -contains [BitConverter]::ToString([byte[]]$_) })
-if ($inNt.Count -gt 0) { [void]$left.Add('its certificate in NTAuthCertificates') }
+$inNtAuth = @(([ADSI](Get-AdsPath ('CN=NTAuthCertificates,' + $pks))).Properties['cACertificate'] | Where-Object { $_ -is [byte[]] -and $_.Length -gt 1 })
+$ntThumbs = @($inNtAuth | ForEach-Object { (New-Object System.Security.Cryptography.X509Certificates.X509Certificate2 (, $_)).Thumbprint })
+$inNt = @(Get-CaCertificateList $o.Properties['cACertificate'] $inNtAuth | Where-Object { $ntThumbs -contains $_ })
+if ($inNt.Count -gt 0) { [void]$left.Add(('{0} certificate(s) in NTAuthCertificates' -f $inNt.Count)) }
 if ($left.Count -gt 0) { Exit-Result 1 ('Result: not fixed - {0} still has {1}: remove those first (their removal scripts prove retirement from the host name in this object), then run this script last. Nothing was changed.' -f $CAName, ($left -join ', ')) }
 # What the undo gives back, and what no undo can: named here, before anything is changed.
 $records = New-Object System.Collections.ArrayList
@@ -4833,7 +4866,8 @@ if ($odd.Count -gt 0) { Exit-Result 1 ('Result: not fixed - the undo could not g
 foreach ($r in $records) {
     Write-Output ('Undo restores: {0}: {1} value(s) of {2} attribute(s), and its {3}' -f $r.Dn, [int](@($r.Values | ForEach-Object { @($_.Values).Count }) | Measure-Object -Sum).Sum, @($r.Values).Count, $(if ($r.Sections -match 'Audit') { 'owner, group, access list and audit list' } else { 'owner, group and access list' }))
     foreach ($k in $r.Lost.Keys) { Write-Output ('Undo cannot restore: {0} of {1} ({2})' -f $k, $r.Dn, $r.Lost[$k]) }
-}# 2. Backup.
+}
+# 2. Backup.
 # The backup folder: created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
 # already exists is used as it is. Nothing is changed before the backup below is written and checked.
 if (-not (Test-Path -LiteralPath $BackupPath)) {
@@ -5545,9 +5579,9 @@ Exit-Result 0 'Result: fixed - the KRA object of the retired CA is removed.'
 - Applies to:        `STALE_REFERENCE`, category `StaleRef`, topic `CA_LEFTOVER_NTAUTH`.
 - Where to run:      On a domain-joined management computer, in Windows PowerShell 5.1, as that account. Move users to logon certificates from the CA that stays first, and run it before the CA's Enterprise CA object is removed (its host name is the proof).
 - Rights needed:     Enterprise Admin (the object is in the Configuration partition).
-- Why it happens:    Uninstalling a CA does not remove its certificate from NTAuth.
+- Why it happens:    The server of the CA was lost or wiped without uninstalling the CA, so nothing took its certificate out of NTAuth. (After a proper uninstall the certificate stays there too, but then nothing in the directory proves whose it is any more: follow the guided steps in that case.)
 - Why the fix works: Domain controllers and clients read NTAuth from this object (clients copy it at their next autoenrolment refresh); without the value the retired CA is no longer trusted for smart card and certificate logon.
-- Safety:            It removes only the one value with this thumbprint, and only when an Enterprise CA object of this forest holds the certificate and the host it names is proven gone (the DNS servers of its own domain and the directory); a certificate no Enterprise CA object holds is refused. It refuses while the certificate is valid unless you confirm with -NoValidCertificateLeft, and writes every NTAuth certificate to a file first. Exit code 0 fixed or nothing to do, 1 not fixed and nothing changed, 2 stopped partway.
+- Safety:            It removes only the one value with this thumbprint, and only when the certificate belongs to an Enterprise CA object of this forest and the host it names is proven gone (the DNS servers of its own domain and the directory). An earlier certificate of a renewed CA belongs to it when a later one names it or has the same name and key; any other certificate is refused, also that of a CA that was uninstalled properly. It refuses while the certificate is valid unless you confirm with -NoValidCertificateLeft, and while it is the only certificate on the list, and writes every NTAuth certificate to a file first. Exit code 0 fixed or nothing to do, 1 not fixed and nothing changed, 2 stopped partway.
 - Parameters:        `-Thumbprint` (required): The thumbprint of the CA certificate to remove from NTAuth, from the finding. · `-NoValidCertificateLeft` (optional): A switch you must decide (VERIFY-1 V1-12): write $true only when you know that no certificate this CA issued is still valid; with $false the script refuses while the CA certificate has not expired, and nothing is changed. · `-BackupPath` (optional; default `(Join-Path $env:ProgramData ('MSPKI-HealthCheck\Backups\RP-41-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))`): Folder for the export of the NTAuth values (created when needed, with access for Administrators and SYSTEM only; default under %ProgramData%\MSPKI-HealthCheck\Backups).
 - How to verify:     The script ends with "Result: fixed" only when the value is gone; a second run says "Result: nothing to do". Then run the health check: the leftover NTAuth finding is gone (a client's local NTAuth copy follows at its next autoenrolment refresh).
 - How to undo:       Run the line the script printed after "Undo:": it adds the certificate to NTAuth again.
@@ -5564,13 +5598,15 @@ Fix: NTAuth still trusts the CA certificate of a retired CA (its host no longer 
 Run on a domain-joined management computer in Windows PowerShell 5.1, as an Enterprise Admin (NTAuth is in the Configuration partition).
 Example: .\Remove-RetiredCaNtAuthCertificate.ps1 -Thumbprint 0123456789ABCDEF0123456789ABCDEF01234567
 
-Why the fault happens: uninstalling a CA does not take its certificate out of NTAuth.
+Why the fault happens: the server of the CA was lost or wiped without uninstalling the CA, so nothing took its certificate out of NTAuth.
 Why the fix works: NTAuth is the list of CAs whose certificates domain controllers accept for logon; a retired CA does not belong there.
 Safety: it acts only when an Enterprise CA object of this forest holds the certificate and the host it names is proven gone (the DNS
 servers of its own domain have no such name and the directory has no computer account for it; "this computer cannot resolve or reach
-it" is never enough); a certificate that no Enterprise CA object holds is refused. It refuses while the certificate is valid unless you
-confirm with -NoValidCertificateLeft, and writes every NTAuth certificate to a file first. Run it before the Enterprise CA object is
-removed (its host name is the proof).
+it" is never enough). An earlier certificate of a CA that was renewed counts as its own when a later certificate of the CA names it, or
+when it has the same name and the same key. Any other certificate is refused, also that of a CA that was uninstalled properly: that takes
+the Enterprise CA object away, and with it the proof. It refuses while the certificate is valid unless you confirm with
+-NoValidCertificateLeft, and while it is the only certificate on the list (the directory does not accept an empty list), and writes every
+NTAuth certificate to a file first. Run it before the Enterprise CA object is removed (its host name is the proof).
 Exit code: 0 = fixed, or nothing to do; 1 = not fixed, nothing was changed; 2 = stopped partway (the state before the change is in the
 printed backup folder).
 Undo: the script prints the exact command at the end ("Undo: ..."): it adds the certificate to NTAuth again.
@@ -5634,6 +5670,25 @@ function Get-RetirementProof([string]$HostName) {
     $proven = ($nx -ge 1 -and $exists -eq 0 -and $acc.Count -eq 0 -and $seen -gt 0)
     return [pscustomobject]@{ Proven = $proven; Lines = @($lines) }
 }
+# The certificates of one CA, by thumbprint: those in its Enterprise CA object, and each earlier one that a later one of them names itself
+# (the extension "Previous CA certificate hash", 1.3.6.1.4.1.311.21.2, inside the signed certificate) or that has the same name and the
+# same key. A name alone is never enough: any certificate can copy it.
+function Get-CaCertificateList($Own, $Others) {
+    $set = New-Object System.Collections.ArrayList; $rest = New-Object System.Collections.ArrayList
+    foreach ($v in $Own) { if ($v -is [byte[]] -and $v.Length -gt 1) { [void]$set.Add((New-Object System.Security.Cryptography.X509Certificates.X509Certificate2 (, $v))) } }
+    foreach ($v in $Others) { if ($v -is [byte[]] -and $v.Length -gt 1) { [void]$rest.Add((New-Object System.Security.Cryptography.X509Certificates.X509Certificate2 (, $v))) } }
+    do {
+        $more = @(foreach ($c in $rest) {
+            if (@($set | Where-Object { $_.Thumbprint -eq $c.Thumbprint }).Count -gt 0) { continue }
+            foreach ($k in $set) {
+                $named = $k.Extensions['1.3.6.1.4.1.311.21.2']
+                if (($null -ne $named -and ([BitConverter]::ToString($named.RawData) -replace '-', '') -eq ('0414' + $c.Thumbprint)) -or ($k.Subject -ceq $c.Subject -and $k.GetPublicKeyString() -eq $c.GetPublicKeyString())) { $c; break }
+            }
+        })
+        foreach ($c in $more) { [void]$set.Add($c) }
+    } while ($more.Count -gt 0)
+    return @($set | ForEach-Object { $_.Thumbprint } | Select-Object -Unique)
+}
 function Get-Thumb([byte[]]$B) { (New-Object System.Security.Cryptography.X509Certificates.X509Certificate2 (,$B)).Thumbprint }
 $want = ($Thumbprint -replace '[^0-9A-Fa-f]', '').ToUpperInvariant()
 $nt = [ADSI]('LDAP://CN=NTAuthCertificates,{0}' -f $pks)
@@ -5642,16 +5697,25 @@ $vals = @($nt.Properties['cACertificate'] | Where-Object { $_ -is [byte[]] -and 
 $match = @($vals | Where-Object { (Get-Thumb $_) -eq $want })
 Write-Output ('Before: NTAuth holds {0} certificate(s); matching {1}' -f $vals.Count, $match.Count)
 if ($match.Count -eq 0) { Exit-Result 0 'Result: nothing to do - the certificate is not in NTAuth (any more).' }
-# The CA whose certificate this is must be an Enterprise CA of this forest whose host is proven gone. A certificate that no Enterprise
-# CA object holds (a third-party or standalone CA put into NTAuth on purpose) has no such proof: refused.
-$holders = @(([ADSI]('LDAP://CN=Enrollment Services,{0}' -f $pks)).Children | Where-Object { @($_.Properties['cACertificate'] | Where-Object { $_ -is [byte[]] -and $_.Length -gt 1 -and (Get-Thumb $_) -eq $want }).Count -gt 0 })
-if ($holders.Count -eq 0) { Exit-Result 1 ('Result: not fixed - no Enterprise CA object of this forest holds the certificate {0}, so nothing proves that its CA is retired (it may be a CA put into NTAuth on purpose). Nothing was changed.' -f $want) }
+# The CA whose certificate this is must be an Enterprise CA of this forest whose host is proven gone. A certificate that belongs to no
+# Enterprise CA object (a third-party or standalone CA put into NTAuth on purpose, a CA that was uninstalled) has no such proof: refused.
+# The certificates between an earlier one and the current one are looked for in NTAuth and in the CA's AIA object.
+$aia = @(([ADSI]('LDAP://CN=AIA,{0}' -f $pks)).Children)
+$holders = @(foreach ($ca in @(([ADSI]('LDAP://CN=Enrollment Services,{0}' -f $pks)).Children)) {
+    $name = [string]$ca.Properties['cn'].Value
+    $others = New-Object System.Collections.ArrayList; foreach ($v in $vals) { [void]$others.Add($v) }
+    foreach ($x in $aia) { if ([string]$x.Properties['cn'].Value -eq $name) { foreach ($v in $x.Properties['cACertificate']) { [void]$others.Add($v) } } }
+    if ((Get-CaCertificateList $ca.Properties['cACertificate'] $others) -contains $want) { $ca }
+})
+if ($holders.Count -eq 0) { Exit-Result 1 ('Result: not fixed - the certificate {0} belongs to no Enterprise CA object of this forest, so nothing proves that its CA is retired (it may be a CA put into NTAuth on purpose, or a CA that was uninstalled properly). Nothing was changed.' -f $want) }
 foreach ($hd in $holders) {
     $caName = [string]$hd.Properties['cn'].Value; $caHost = [string]$hd.Properties['dNSHostName'].Value
     $proof = Get-RetirementProof $caHost
     foreach ($l in $proof.Lines) { Write-Output ('Proof ({0}): {1}' -f $caName, $l) }
+    if ((Get-CaCertificateList $hd.Properties['cACertificate'] @()) -notcontains $want) { Write-Output ('Proof ({0}): the certificate is an earlier certificate of this CA (a later one names it, or it has the same name and key)' -f $caName) }
     if (-not $proof.Proven) { Exit-Result 1 ('Result: not fixed - it is not proven that the host {0} of {1} is gone (see the lines "Proof:" above): a CA whose host only this computer cannot resolve or reach is not retired. Nothing was changed.' -f $caHost, $caName) }
 }
+if (@($nt.Properties['cACertificate']).Count -le $match.Count) { Exit-Result 1 'Result: not fixed - it is the only certificate in NTAuth, and the directory does not accept an empty list. Put the certificate of the CA that stays into NTAuth first (certutil -dspublish -f <its certificate file> NTAuthCA), then run the script again. Nothing was changed.' }
 $cert = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2 (,[byte[]]$match[0])
 if ($cert.NotAfter -gt (Get-Date) -and -not $NoValidCertificateLeft) { Exit-Result 1 ('Result: not fixed - the CA certificate {0} is valid until {1:yyyy-MM-dd}, so logon certificates the CA issued may still be valid and stop working. Run again with -NoValidCertificateLeft only when you know that no certificate it issued is still valid. Nothing was changed.' -f $want, $cert.NotAfter) }
 # 2. Backup: every NTAuth certificate as a file.
@@ -5672,15 +5736,23 @@ $mine = Join-Path $BackupPath ('removed-{0}.cer' -f $want); [IO.File]::WriteAllB
 if (-not (Test-Path -LiteralPath $mine)) { Exit-Result 1 'Result: not fixed - the backup could not be written. Nothing was changed.' }
 Write-Output ('Backup: {0} ({1} file(s))' -f $BackupPath, $i)
 $undo = "Undo: `$nt = [adsi]'LDAP://CN=NTAuthCertificates,{0}'; `$nt.PutEx(3, 'cACertificate', @(,[byte[]][IO.File]::ReadAllBytes('{1}'))); `$nt.SetInfo()" -f ($pks -replace "'", "''"), ($mine -replace "'", "''")
-# 3. Change.
-$changed = $true
+# 3. Change: one write, which the directory takes as a whole or not at all. After an error, what the list holds then decides.
+$refused = ''
 foreach ($m in $match) { [void]$nt.PutEx(4, 'cACertificate', @(, [byte[]]$m)) }
-[void]$nt.SetInfo()
-# 4. Verify.
-$nt.RefreshCache(@('cACertificate'))
-$left = @($nt.Properties['cACertificate'] | Where-Object { $_ -is [byte[]] -and $_.Length -gt 1 -and (Get-Thumb $_) -eq $want })
-Write-Output ('After: NTAuth holds {0} certificate(s)' -f @($nt.Properties['cACertificate']).Count)
-if ($left.Count -gt 0) { Exit-Result 2 ('Result: stopped partway - the certificate is still in NTAuth. The state before the change is in {0}.' -f $BackupPath) }
+try { [void]$nt.SetInfo() } catch { $refused = $_.Exception.Message.Trim() }
+$readBack = {
+    $now = [ADSI]('LDAP://CN=NTAuthCertificates,{0}' -f $pks); $now.RefreshCache(@('cACertificate'))
+    foreach ($v in $now.Properties['cACertificate']) { if ($v -is [byte[]] -and $v.Length -gt 1) { Get-Thumb $v } }
+}
+if ($refused) {
+    try { $held = @(& $readBack) } catch { Exit-Result 2 ('Result: stopped partway - the directory answered the change with an error ({0}) and the list could not be read again. The state before the change is in {1}.' -f $refused, $BackupPath) }
+    if ($held -contains $want) { $undo = ''; Exit-Result 1 ('Result: not fixed - the directory did not accept the change: {0} Nothing was changed.' -f $refused) }
+}
+$changed = $true
+# 4. Verify, in the directory itself.
+$held = @(& $readBack)
+Write-Output ('After: NTAuth holds {0} certificate(s)' -f $held.Count)
+if ($held -contains $want) { Exit-Result 2 ('Result: stopped partway - the certificate is still in NTAuth. The state before the change is in {0}.' -f $BackupPath) }
 Exit-Result 0 'Result: fixed - NTAuth no longer trusts the retired CA for logon. Clients drop it at their next autoenrolment refresh (certutil -pulse on a client starts one).'
 ```
 

@@ -866,7 +866,7 @@ Why the fault happens: a CA host that was switched off or rebuilt without uninst
 Why the fix works: the object is what makes clients offer and contact the CA; once the CA is gone, removing it ends the failed attempts.
 Safety: it acts only when the host that the object names is proven gone (the DNS servers of its own domain have no such name and the
 directory has no computer account for it; "this computer cannot resolve or reach it" is never enough). It refuses while the CA still
-has an AIA or KRA object, CDP objects or its certificate in NTAuthCertificates: their removal scripts read the host name here, so this
+has an AIA or KRA object, CDP objects or a certificate (an earlier one too) in NTAuthCertificates: their removal scripts read the host name here, so this
 object goes last. It writes every value of the object and its security descriptor to files first.
 Exit code: 0 = fixed, or nothing to do; 1 = not fixed, nothing was changed; 2 = stopped partway (the backup folder the script printed
 holds every value, and the printed undo line gives the object back).
@@ -984,6 +984,25 @@ function Get-UndoRecord($Entry, [string]$ParentDn, [string]$Rdn) {
     return [pscustomobject]@{ Dn = $dn; Path = (Get-AdsPath $dn); ParentPath = (Get-AdsPath $ParentDn); Rdn = $Rdn.Replace('/', '\/'); Class = [string]@($Entry.Properties['objectClass'])[-1]
         Values = @($values); Sddl = $sddl; Masks = $masks; Sections = $sections; Lost = $lost; Odd = @($odd) }
 }
+# The certificates of one CA, by thumbprint: those in its Enterprise CA object, and each earlier one that a later one of them names itself
+# (the extension "Previous CA certificate hash", 1.3.6.1.4.1.311.21.2, inside the signed certificate) or that has the same name and the
+# same key. A name alone is never enough: any certificate can copy it.
+function Get-CaCertificateList($Own, $Others) {
+    $set = New-Object System.Collections.ArrayList; $rest = New-Object System.Collections.ArrayList
+    foreach ($v in $Own) { if ($v -is [byte[]] -and $v.Length -gt 1) { [void]$set.Add((New-Object System.Security.Cryptography.X509Certificates.X509Certificate2 (, $v))) } }
+    foreach ($v in $Others) { if ($v -is [byte[]] -and $v.Length -gt 1) { [void]$rest.Add((New-Object System.Security.Cryptography.X509Certificates.X509Certificate2 (, $v))) } }
+    do {
+        $more = @(foreach ($c in $rest) {
+            if (@($set | Where-Object { $_.Thumbprint -eq $c.Thumbprint }).Count -gt 0) { continue }
+            foreach ($k in $set) {
+                $named = $k.Extensions['1.3.6.1.4.1.311.21.2']
+                if (($null -ne $named -and ([BitConverter]::ToString($named.RawData) -replace '-', '') -eq ('0414' + $c.Thumbprint)) -or ($k.Subject -ceq $c.Subject -and $k.GetPublicKeyString() -eq $c.GetPublicKeyString())) { $c; break }
+            }
+        })
+        foreach ($c in $more) { [void]$set.Add($c) }
+    } while ($more.Count -gt 0)
+    return @($set | ForEach-Object { $_.Thumbprint } | Select-Object -Unique)
+}
 $Kind = 'EnrollmentServices'
 $parent = 'CN=Enrollment Services,{0}' -f $pks
 # The object, found by the name in the finding: its display name or its directory name (AD CS stores a CA name that holds special
@@ -1010,9 +1029,10 @@ foreach ($c in @('AIA', 'KRA')) { if ([ADSI]::Exists((Get-AdsPath ('{0},CN={1},{
 $cdpSearch = New-Object DirectoryServices.DirectorySearcher(([ADSI](Get-AdsPath ('CN=CDP,' + $pks))), ('(&(objectClass=cRLDistributionPoint)(|(cn={0})(cn={0}\28*\29)))' -f (ConvertTo-FilterValue $cn)))
 $cdpLeft = @($cdpSearch.FindAll())
 if ($cdpLeft.Count -gt 0) { [void]$left.Add(('{0} CDP object(s)' -f $cdpLeft.Count)) }
-$ntCerts = @(([ADSI](Get-AdsPath ('CN=NTAuthCertificates,' + $pks))).Properties['cACertificate'] | ForEach-Object { [BitConverter]::ToString([byte[]]$_) })
-$inNt = @($o.Properties['cACertificate'] | Where-Object { $ntCerts -contains [BitConverter]::ToString([byte[]]$_) })
-if ($inNt.Count -gt 0) { [void]$left.Add('its certificate in NTAuthCertificates') }
+$inNtAuth = @(([ADSI](Get-AdsPath ('CN=NTAuthCertificates,' + $pks))).Properties['cACertificate'] | Where-Object { $_ -is [byte[]] -and $_.Length -gt 1 })
+$ntThumbs = @($inNtAuth | ForEach-Object { (New-Object System.Security.Cryptography.X509Certificates.X509Certificate2 (, $_)).Thumbprint })
+$inNt = @(Get-CaCertificateList $o.Properties['cACertificate'] $inNtAuth | Where-Object { $ntThumbs -contains $_ })
+if ($inNt.Count -gt 0) { [void]$left.Add(('{0} certificate(s) in NTAuthCertificates' -f $inNt.Count)) }
 if ($left.Count -gt 0) { Exit-Result 1 ('Result: not fixed - {0} still has {1}: remove those first (their removal scripts prove retirement from the host name in this object), then run this script last. Nothing was changed.' -f $CAName, ($left -join ', ')) }
 # What the undo gives back, and what no undo can: named here, before anything is changed.
 $records = New-Object System.Collections.ArrayList
@@ -1022,7 +1042,8 @@ if ($odd.Count -gt 0) { Exit-Result 1 ('Result: not fixed - the undo could not g
 foreach ($r in $records) {
     Write-Output ('Undo restores: {0}: {1} value(s) of {2} attribute(s), and its {3}' -f $r.Dn, [int](@($r.Values | ForEach-Object { @($_.Values).Count }) | Measure-Object -Sum).Sum, @($r.Values).Count, $(if ($r.Sections -match 'Audit') { 'owner, group, access list and audit list' } else { 'owner, group and access list' }))
     foreach ($k in $r.Lost.Keys) { Write-Output ('Undo cannot restore: {0} of {1} ({2})' -f $k, $r.Dn, $r.Lost[$k]) }
-}# 2. Backup.
+}
+# 2. Backup.
 # The backup folder: created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
 # already exists is used as it is. Nothing is changed before the backup below is written and checked.
 if (-not (Test-Path -LiteralPath $BackupPath)) {
@@ -1748,9 +1769,9 @@ Exit-Result 0 'Result: fixed - the KRA object of the retired CA is removed.'
             Repairs        = 'ca-host-retired'
             Class          = 'Removal'
             AppliesTo      = @(@{ Category = 'StaleRef'; StatusCode = 'STALE_REFERENCE'; Topic = 'CA_LEFTOVER_NTAUTH' })
-            WhyItHappens   = 'Uninstalling a CA does not remove its certificate from NTAuth.'
+            WhyItHappens   = 'The server of the CA was lost or wiped without uninstalling the CA, so nothing took its certificate out of NTAuth. (After a proper uninstall the certificate stays there too, but then nothing in the directory proves whose it is any more: follow the guided steps in that case.)'
             WhyTheFixWorks = 'Domain controllers and clients read NTAuth from this object (clients copy it at their next autoenrolment refresh); without the value the retired CA is no longer trusted for smart card and certificate logon.'
-            Safety         = 'It removes only the one value with this thumbprint, and only when an Enterprise CA object of this forest holds the certificate and the host it names is proven gone (the DNS servers of its own domain and the directory); a certificate no Enterprise CA object holds is refused. It refuses while the certificate is valid unless you confirm with -NoValidCertificateLeft, and writes every NTAuth certificate to a file first. Exit code 0 fixed or nothing to do, 1 not fixed and nothing changed, 2 stopped partway.'
+            Safety         = 'It removes only the one value with this thumbprint, and only when the certificate belongs to an Enterprise CA object of this forest and the host it names is proven gone (the DNS servers of its own domain and the directory). An earlier certificate of a renewed CA belongs to it when a later one names it or has the same name and key; any other certificate is refused, also that of a CA that was uninstalled properly. It refuses while the certificate is valid unless you confirm with -NoValidCertificateLeft, and while it is the only certificate on the list, and writes every NTAuth certificate to a file first. Exit code 0 fixed or nothing to do, 1 not fixed and nothing changed, 2 stopped partway.'
             RightsNeeded   = 'Enterprise Admin (the object is in the Configuration partition).'
             WhereToRun     = 'On a domain-joined management computer, in Windows PowerShell 5.1, as that account. Move users to logon certificates from the CA that stays first, and run it before the CA''s Enterprise CA object is removed (its host name is the proof).'
             Parameters     = @(
@@ -1771,13 +1792,15 @@ Fix: NTAuth still trusts the CA certificate of a retired CA (its host no longer 
 Run on a domain-joined management computer in Windows PowerShell 5.1, as an Enterprise Admin (NTAuth is in the Configuration partition).
 Example: .\Remove-RetiredCaNtAuthCertificate.ps1 -Thumbprint 0123456789ABCDEF0123456789ABCDEF01234567
 
-Why the fault happens: uninstalling a CA does not take its certificate out of NTAuth.
+Why the fault happens: the server of the CA was lost or wiped without uninstalling the CA, so nothing took its certificate out of NTAuth.
 Why the fix works: NTAuth is the list of CAs whose certificates domain controllers accept for logon; a retired CA does not belong there.
 Safety: it acts only when an Enterprise CA object of this forest holds the certificate and the host it names is proven gone (the DNS
 servers of its own domain have no such name and the directory has no computer account for it; "this computer cannot resolve or reach
-it" is never enough); a certificate that no Enterprise CA object holds is refused. It refuses while the certificate is valid unless you
-confirm with -NoValidCertificateLeft, and writes every NTAuth certificate to a file first. Run it before the Enterprise CA object is
-removed (its host name is the proof).
+it" is never enough). An earlier certificate of a CA that was renewed counts as its own when a later certificate of the CA names it, or
+when it has the same name and the same key. Any other certificate is refused, also that of a CA that was uninstalled properly: that takes
+the Enterprise CA object away, and with it the proof. It refuses while the certificate is valid unless you confirm with
+-NoValidCertificateLeft, and while it is the only certificate on the list (the directory does not accept an empty list), and writes every
+NTAuth certificate to a file first. Run it before the Enterprise CA object is removed (its host name is the proof).
 Exit code: 0 = fixed, or nothing to do; 1 = not fixed, nothing was changed; 2 = stopped partway (the state before the change is in the
 printed backup folder).
 Undo: the script prints the exact command at the end ("Undo: ..."): it adds the certificate to NTAuth again.
@@ -1841,6 +1864,25 @@ function Get-RetirementProof([string]$HostName) {
     $proven = ($nx -ge 1 -and $exists -eq 0 -and $acc.Count -eq 0 -and $seen -gt 0)
     return [pscustomobject]@{ Proven = $proven; Lines = @($lines) }
 }
+# The certificates of one CA, by thumbprint: those in its Enterprise CA object, and each earlier one that a later one of them names itself
+# (the extension "Previous CA certificate hash", 1.3.6.1.4.1.311.21.2, inside the signed certificate) or that has the same name and the
+# same key. A name alone is never enough: any certificate can copy it.
+function Get-CaCertificateList($Own, $Others) {
+    $set = New-Object System.Collections.ArrayList; $rest = New-Object System.Collections.ArrayList
+    foreach ($v in $Own) { if ($v -is [byte[]] -and $v.Length -gt 1) { [void]$set.Add((New-Object System.Security.Cryptography.X509Certificates.X509Certificate2 (, $v))) } }
+    foreach ($v in $Others) { if ($v -is [byte[]] -and $v.Length -gt 1) { [void]$rest.Add((New-Object System.Security.Cryptography.X509Certificates.X509Certificate2 (, $v))) } }
+    do {
+        $more = @(foreach ($c in $rest) {
+            if (@($set | Where-Object { $_.Thumbprint -eq $c.Thumbprint }).Count -gt 0) { continue }
+            foreach ($k in $set) {
+                $named = $k.Extensions['1.3.6.1.4.1.311.21.2']
+                if (($null -ne $named -and ([BitConverter]::ToString($named.RawData) -replace '-', '') -eq ('0414' + $c.Thumbprint)) -or ($k.Subject -ceq $c.Subject -and $k.GetPublicKeyString() -eq $c.GetPublicKeyString())) { $c; break }
+            }
+        })
+        foreach ($c in $more) { [void]$set.Add($c) }
+    } while ($more.Count -gt 0)
+    return @($set | ForEach-Object { $_.Thumbprint } | Select-Object -Unique)
+}
 function Get-Thumb([byte[]]$B) { (New-Object System.Security.Cryptography.X509Certificates.X509Certificate2 (,$B)).Thumbprint }
 $want = ($Thumbprint -replace '[^0-9A-Fa-f]', '').ToUpperInvariant()
 $nt = [ADSI]('LDAP://CN=NTAuthCertificates,{0}' -f $pks)
@@ -1849,16 +1891,25 @@ $vals = @($nt.Properties['cACertificate'] | Where-Object { $_ -is [byte[]] -and 
 $match = @($vals | Where-Object { (Get-Thumb $_) -eq $want })
 Write-Output ('Before: NTAuth holds {0} certificate(s); matching {1}' -f $vals.Count, $match.Count)
 if ($match.Count -eq 0) { Exit-Result 0 'Result: nothing to do - the certificate is not in NTAuth (any more).' }
-# The CA whose certificate this is must be an Enterprise CA of this forest whose host is proven gone. A certificate that no Enterprise
-# CA object holds (a third-party or standalone CA put into NTAuth on purpose) has no such proof: refused.
-$holders = @(([ADSI]('LDAP://CN=Enrollment Services,{0}' -f $pks)).Children | Where-Object { @($_.Properties['cACertificate'] | Where-Object { $_ -is [byte[]] -and $_.Length -gt 1 -and (Get-Thumb $_) -eq $want }).Count -gt 0 })
-if ($holders.Count -eq 0) { Exit-Result 1 ('Result: not fixed - no Enterprise CA object of this forest holds the certificate {0}, so nothing proves that its CA is retired (it may be a CA put into NTAuth on purpose). Nothing was changed.' -f $want) }
+# The CA whose certificate this is must be an Enterprise CA of this forest whose host is proven gone. A certificate that belongs to no
+# Enterprise CA object (a third-party or standalone CA put into NTAuth on purpose, a CA that was uninstalled) has no such proof: refused.
+# The certificates between an earlier one and the current one are looked for in NTAuth and in the CA's AIA object.
+$aia = @(([ADSI]('LDAP://CN=AIA,{0}' -f $pks)).Children)
+$holders = @(foreach ($ca in @(([ADSI]('LDAP://CN=Enrollment Services,{0}' -f $pks)).Children)) {
+    $name = [string]$ca.Properties['cn'].Value
+    $others = New-Object System.Collections.ArrayList; foreach ($v in $vals) { [void]$others.Add($v) }
+    foreach ($x in $aia) { if ([string]$x.Properties['cn'].Value -eq $name) { foreach ($v in $x.Properties['cACertificate']) { [void]$others.Add($v) } } }
+    if ((Get-CaCertificateList $ca.Properties['cACertificate'] $others) -contains $want) { $ca }
+})
+if ($holders.Count -eq 0) { Exit-Result 1 ('Result: not fixed - the certificate {0} belongs to no Enterprise CA object of this forest, so nothing proves that its CA is retired (it may be a CA put into NTAuth on purpose, or a CA that was uninstalled properly). Nothing was changed.' -f $want) }
 foreach ($hd in $holders) {
     $caName = [string]$hd.Properties['cn'].Value; $caHost = [string]$hd.Properties['dNSHostName'].Value
     $proof = Get-RetirementProof $caHost
     foreach ($l in $proof.Lines) { Write-Output ('Proof ({0}): {1}' -f $caName, $l) }
+    if ((Get-CaCertificateList $hd.Properties['cACertificate'] @()) -notcontains $want) { Write-Output ('Proof ({0}): the certificate is an earlier certificate of this CA (a later one names it, or it has the same name and key)' -f $caName) }
     if (-not $proof.Proven) { Exit-Result 1 ('Result: not fixed - it is not proven that the host {0} of {1} is gone (see the lines "Proof:" above): a CA whose host only this computer cannot resolve or reach is not retired. Nothing was changed.' -f $caHost, $caName) }
 }
+if (@($nt.Properties['cACertificate']).Count -le $match.Count) { Exit-Result 1 'Result: not fixed - it is the only certificate in NTAuth, and the directory does not accept an empty list. Put the certificate of the CA that stays into NTAuth first (certutil -dspublish -f <its certificate file> NTAuthCA), then run the script again. Nothing was changed.' }
 $cert = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2 (,[byte[]]$match[0])
 if ($cert.NotAfter -gt (Get-Date) -and -not $NoValidCertificateLeft) { Exit-Result 1 ('Result: not fixed - the CA certificate {0} is valid until {1:yyyy-MM-dd}, so logon certificates the CA issued may still be valid and stop working. Run again with -NoValidCertificateLeft only when you know that no certificate it issued is still valid. Nothing was changed.' -f $want, $cert.NotAfter) }
 # 2. Backup: every NTAuth certificate as a file.
@@ -1879,15 +1930,23 @@ $mine = Join-Path $BackupPath ('removed-{0}.cer' -f $want); [IO.File]::WriteAllB
 if (-not (Test-Path -LiteralPath $mine)) { Exit-Result 1 'Result: not fixed - the backup could not be written. Nothing was changed.' }
 Write-Output ('Backup: {0} ({1} file(s))' -f $BackupPath, $i)
 $undo = "Undo: `$nt = [adsi]'LDAP://CN=NTAuthCertificates,{0}'; `$nt.PutEx(3, 'cACertificate', @(,[byte[]][IO.File]::ReadAllBytes('{1}'))); `$nt.SetInfo()" -f ($pks -replace "'", "''"), ($mine -replace "'", "''")
-# 3. Change.
-$changed = $true
+# 3. Change: one write, which the directory takes as a whole or not at all. After an error, what the list holds then decides.
+$refused = ''
 foreach ($m in $match) { [void]$nt.PutEx(4, 'cACertificate', @(, [byte[]]$m)) }
-[void]$nt.SetInfo()
-# 4. Verify.
-$nt.RefreshCache(@('cACertificate'))
-$left = @($nt.Properties['cACertificate'] | Where-Object { $_ -is [byte[]] -and $_.Length -gt 1 -and (Get-Thumb $_) -eq $want })
-Write-Output ('After: NTAuth holds {0} certificate(s)' -f @($nt.Properties['cACertificate']).Count)
-if ($left.Count -gt 0) { Exit-Result 2 ('Result: stopped partway - the certificate is still in NTAuth. The state before the change is in {0}.' -f $BackupPath) }
+try { [void]$nt.SetInfo() } catch { $refused = $_.Exception.Message.Trim() }
+$readBack = {
+    $now = [ADSI]('LDAP://CN=NTAuthCertificates,{0}' -f $pks); $now.RefreshCache(@('cACertificate'))
+    foreach ($v in $now.Properties['cACertificate']) { if ($v -is [byte[]] -and $v.Length -gt 1) { Get-Thumb $v } }
+}
+if ($refused) {
+    try { $held = @(& $readBack) } catch { Exit-Result 2 ('Result: stopped partway - the directory answered the change with an error ({0}) and the list could not be read again. The state before the change is in {1}.' -f $refused, $BackupPath) }
+    if ($held -contains $want) { $undo = ''; Exit-Result 1 ('Result: not fixed - the directory did not accept the change: {0} Nothing was changed.' -f $refused) }
+}
+$changed = $true
+# 4. Verify, in the directory itself.
+$held = @(& $readBack)
+Write-Output ('After: NTAuth holds {0} certificate(s)' -f $held.Count)
+if ($held -contains $want) { Exit-Result 2 ('Result: stopped partway - the certificate is still in NTAuth. The state before the change is in {0}.' -f $BackupPath) }
 Exit-Result 0 'Result: fixed - NTAuth no longer trusts the retired CA for logon. Clients drop it at their next autoenrolment refresh (certutil -pulse on a client starts one).'
 '@
         }

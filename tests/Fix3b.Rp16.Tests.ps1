@@ -25,6 +25,7 @@ BeforeAll {
         # HTTP and HTTPS are not asked: the answers are the ones of a server with the fault.
         $s = $s.Substring(0, $cut) -replace '(?m)^function Get-Answer\(', 'function Get-AnswerOfTheServer('
         $s = $s -replace '(?m)^function Get-Ssl ', "function Get-Answer([string]`$Url) { @{ Code = 401; Auth = 'NTLM' } }`nfunction Get-Ssl "
+        $s = $s -replace '(?m)^function Test-Elevated .*$', 'function Test-Elevated { $true }'   # (tests/Lab7.FixScripts.Tests.ps1 has the window that is not elevated)
         $file = Join-Path $dir 'precheck.ps1'
         [System.IO.File]::WriteAllText($file, ($s + "`nexit 99`n"), (New-Object System.Text.UTF8Encoding($true)))
         $text = (& powershell.exe -NoProfile -File $file -SiteName $Site -BackupPath (Join-Path $dir 'backup')) -join "`n"

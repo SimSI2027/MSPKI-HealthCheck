@@ -240,7 +240,10 @@ Describe 'RP-34 (HTTPS and Extended Protection on CES/CEP): AUDIT-6B A6B-08' {
         $s = [string](& $script:Entry 'RP-34').Script
         $s | Should -Match '\[switch\]\$RemoveHttpBinding'
         $s | Should -Not -Match 'KeepHttpBinding'
-        $s | Should -Match 'if \(\$RemoveHttpBinding\) \{[^\n]*Remove-WebBinding|if \(\$RemoveHttpBinding\) \{\s*\r?\n\s*foreach \(\$b in \$http\) \{ Remove-WebBinding'
+        # (LAB-7: the undo line of each binding is written beside its removal.)
+        $i = $s.IndexOf("`nif (`$RemoveHttpBinding) {"); $i | Should -BeGreaterThan 0
+        @([regex]::Matches($s, 'Remove-WebBinding -Name \$SiteName') | Where-Object { $_.Index -lt $i }).Count | Should -Be 0
+        $s.Substring($i) | Should -Match 'Remove-WebBinding -Name \$SiteName -Protocol http'
         @((& $script:Entry 'RP-34').Parameters | ForEach-Object { $_.Name }) | Should -Contain 'RemoveHttpBinding'
     }
     It 'refuses -RemoveHttpBinding when the site serves other applications, virtual directories or files' {
@@ -677,7 +680,7 @@ Describe 'FIX-6 Part B: RP-33, RP-37, RP-41 rebuilt with a positive proof of ret
     }
     It 'RP-41 refuses a certificate that no Enterprise CA object holds, and a valid one without the switch; RP-37 restores the access list' {
         $s = [string](& $script:Entry 'RP-41').Script
-        $s | Should -Match 'no Enterprise CA object of this forest holds the certificate'
+        $s | Should -Match 'belongs to no Enterprise CA object of this forest, so nothing proves'
         $s | Should -Match '-not \$NoValidCertificateLeft'
         [string](& $script:Entry 'RP-37').Script | Should -Match ('SetSecurityDescriptorSddlForm\(\[IO\.File\]::ReadAllText\(''\{3\}''\), ''Access''\)' + '|psbase\.ObjectSecurity\.SetSecurityDescriptorSddlForm\(`?\$r\.Sddl, `?\$r\.Sections\)')  # NIGHT-3 (F15-2, D60): the whole security descriptor from the backup record
     }
