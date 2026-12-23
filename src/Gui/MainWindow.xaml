@@ -1189,7 +1189,7 @@
               <TextBlock Grid.Row="4" Text="Issued certificates" FontWeight="SemiBold" VerticalAlignment="Top" Margin="0,5,0,12"/>
               <StackPanel Grid.Row="4" Grid.Column="1" Margin="0,0,0,12">
                 <CheckBox x:Name="ChkIssued" Style="{StaticResource Switch}" Content="Also read what each CA has issued (opt-in)" ToolTip="Reads the list of issued and revoked certificates from each CA's database. Read-only; never a certificate or a key."/>
-                <TextBlock Style="{StaticResource Small}" Margin="52,0,0,0" TextWrapping="Wrap" Text="Reads the request id, template, requester, common name, validity, serial number and status of every issued or revoked certificate (never a certificate or a key), up to 50,000 rows per CA. Off by default: a CA database can be very large, the read can take minutes, and it needs the CA administration component on this computer and the right to read the CA."/>
+                <TextBlock Style="{StaticResource Small}" Margin="52,0,0,0" TextWrapping="Wrap" Text="Reads the request id, template, requester, common name, validity, serial number, status, key algorithm and length of every issued or revoked certificate (never a certificate or a key), up to 50,000 rows per CA. Off by default: a CA database can be very large, the read can take minutes, and it needs the CA administration component on this computer and the right to read the CA."/>
               </StackPanel>
               <!-- GUI-7 Priority 3f: when the run warns. The values live in this window only (never saved); the sheet edits them. -->
               <TextBlock Grid.Row="5" Text="Thresholds" FontWeight="SemiBold" VerticalAlignment="Top" Margin="0,7,0,12"/>
@@ -3579,6 +3579,8 @@
                                 </DockPanel>
                                 <TextBlock Margin="0,8,8,0" TextWrapping="Wrap"><Run Text="{Binding Number, Mode=OneWay}"/><Run Text=". "/><Run x:Name="StepName" Text="{Binding Name, Mode=OneWay}" FontWeight="SemiBold"/></TextBlock>
                                 <TextBlock x:Name="StepState" Text="{Binding StateText}" Style="{StaticResource Small}" Margin="0,1,8,0" TextWrapping="Wrap"/>
+                                <!-- What the stage's name means, on the page itself: a tooltip does not reach keyboard users (D101). -->
+                                <TextBlock x:Name="StepMeaning" Text="{Binding Meaning}" Style="{StaticResource Small}" Foreground="{DynamicResource B.Text}" Margin="0,4,12,0" TextWrapping="Wrap"/>
                               </StackPanel>
                               <DataTemplate.Triggers>
                                 <DataTrigger Binding="{Binding State}" Value="Reached">
@@ -3589,9 +3591,15 @@
                                   <Setter TargetName="StepState" Property="Foreground" Value="{DynamicResource B.Accent}"/><Setter TargetName="StepState" Property="FontWeight" Value="SemiBold"/>
                                 </DataTrigger>
                                 <DataTrigger Binding="{Binding IsLast}" Value="True"><Setter TargetName="Line" Property="Visibility" Value="Hidden"/></DataTrigger>
+                                <DataTrigger Binding="{Binding HasMeaning}" Value="False"><Setter TargetName="StepMeaning" Property="Visibility" Value="Collapsed"/></DataTrigger>
                               </DataTemplate.Triggers>
                             </DataTemplate>
                           </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <!-- Which stage holds the PKI back, and what a later stage already shows, each as a sentence of its own (D100). -->
+                        <ItemsControl x:Name="QrNotes" ItemsSource="{Binding Stage.Notes}" Focusable="False" IsTabStop="False" Margin="0,14,0,0" AutomationProperties.Name="About this stage">
+                          <ItemsControl.Style><Style TargetType="ItemsControl"><Style.Triggers><DataTrigger Binding="{Binding Stage.HasNotes}" Value="False"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></ItemsControl.Style>
+                          <ItemsControl.ItemTemplate><DataTemplate><TextBlock Text="{Binding}" TextWrapping="Wrap" Margin="0,2,0,0"/></DataTemplate></ItemsControl.ItemTemplate>
                         </ItemsControl>
                         <!-- The one next step, in the engine's own sentence. -->
                         <Border Background="{DynamicResource B.AccentSoft}" BorderBrush="{DynamicResource B.AccentStroke}" BorderThickness="1" CornerRadius="6" Padding="14,10" Margin="0,16,0,0">

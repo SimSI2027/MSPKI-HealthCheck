@@ -133,10 +133,70 @@ function Get-MspkiPublicKeyCrypto {
             }
             else {
                 # An elliptic-curve key is quantum-vulnerable whatever its curve; the curve itself is not named when the table does not know it.
+                # C4-03: its size still comes from the key: a public point is one byte and then X and Y (or X alone when compressed), each as
+                # long as the curve in whole bytes, so "about" n bits, and never less than the curve has. A small curve cannot pass unnamed.
+                $about = 0
+                if ($null -ne $keyBytes -and $keyBytes.Length -gt 2) {
+                    if ($keyBytes[0] -in @(4, 6, 7) -and ($keyBytes.Length % 2) -eq 1) { $about = [int](($keyBytes.Length - 1) * 4) }
+                    elseif ($keyBytes[0] -in @(2, 3)) { $about = [int](($keyBytes.Length - 1) * 8) }
+                }
                 $r.Parameter = $(if ($curveOid) { 'curve {0} (not in the table)' -f $curveOid } else { 'curve not readable' })
+                if ($about -gt 0) { $r.KeySize = $about; $r.Parameter += ', about {0} bits' -f $about }
                 $r.Text = 'ECDSA, {0}' -f $r.Parameter
-                $r.Class = 'QuantumVulnerable'
+                $r.Class = $(if ($about -gt 0 -and $about -lt 256) { 'WeakToday' } else { 'QuantumVulnerable' })
             }
+        }
+        'EdDSA' { $r.Text = $r.Name; $r.Class = 'QuantumVulnerable' }
+        'Composite ML-DSA' { $r.Text = Get-MspkiCryptoNistText -Name $r.Name -Category $r.NistCategory; $r.Class = 'Composite' }
+        default {
+            if ($script:MspkiPostQuantumFamilies -contains $r.Family) { $r.Text = Get-MspkiCryptoNistText -Name $r.Name -Category $r.NistCategory; $r.Class = 'PostQuantum' }
+            else { $r.Text = $r.Name; $r.Class = 'QuantumVulnerable' }
+        }
+    }
+    return $r
+}
+
+function Get-MspkiIssuedKeyCrypto {
+    <#
+    .SYNOPSIS
+    PQC-2 (PQ1-2): names the public key of an issued certificate from the two values a CA database keeps for it (PublicKeyAlgorithm, an
+    OID, and PublicKeyLength, in bits), without the certificate. Returns the same fields as Get-MspkiPublicKeyCrypto. Pure.
+
+    .DESCRIPTION
+    RSA and DSA take their size from the length. An elliptic-curve key names its curve only for 256, 384 and 521 bits (the NIST curves that
+    Windows uses); the database does not record the curve itself, so any other length is "<n>-bit curve". A post-quantum or composite key
+    shows its level, never a size (owner decision D51). An identifier the table does not know is "Unknown (<OID>)", never guessed; an
+    empty identifier (a database that did not record it) is "Not recorded".
+    #>
+    [CmdletBinding()]
+    param([AllowEmptyString()][string]$Oid = '', [AllowEmptyString()][string]$Bits = '')
+    $r = [pscustomobject][ordered]@{ Oid = $Oid; Family = ''; Name = ''; Parameter = ''; KeySize = $null; NistCategory = 0; ClassicalBits = 0
+        Text = ''; Class = 'Unknown'; Known = $false; OidStatus = '' }
+    if (-not $Oid) { $r.Text = 'Not recorded'; $r.Name = 'Not recorded'; return $r }
+    $e = Get-MspkiCryptoAlgorithm -Oid $Oid
+    if ($null -eq $e -or [string]$e.Kind -eq 'Signature') { $r.Text = ('Unknown ({0})' -f $Oid); $r.Name = 'Unknown'; return $r }
+    $r.Known = $true; $r.Family = [string]$e.Family; $r.Name = [string]$e.Name; $r.Parameter = [string]$e.Parameter
+    $r.NistCategory = [int]$e.NistCategory; $r.ClassicalBits = [int]$e.ClassicalBits; $r.OidStatus = [string]$e.OidStatus
+    $n = 0; $hasBits = [int]::TryParse([string]$Bits, [ref]$n) -and $n -gt 0
+    switch ($r.Family) {
+        'RSA' {
+            if ($hasBits) { $r.KeySize = $n; $r.Parameter = '{0} bits' -f $n; $r.ClassicalBits = Get-MspkiRsaStrength -Bits $n; $r.Text = 'RSA {0}' -f $n }
+            else { $r.Parameter = 'key size not recorded'; $r.Text = 'RSA (key size not recorded)' }
+            $r.Class = $(if ($hasBits -and $n -lt 2048) { 'WeakToday' } else { 'QuantumVulnerable' })
+        }
+        'DSA' {
+            if ($hasBits) { $r.KeySize = $n; $r.Parameter = '{0} bits' -f $n; $r.ClassicalBits = Get-MspkiRsaStrength -Bits $n; $r.Text = 'DSA {0}' -f $n }
+            else { $r.Parameter = 'key size not recorded'; $r.Text = 'DSA (key size not recorded)' }
+            $r.Class = 'WeakToday'   # owner decision D63: DSA is weak today at every size
+        }
+        'ECDSA' {
+            $t = Get-MspkiCryptoAlgorithmTable
+            $cv = $null
+            if ($hasBits) { $cv = @($t.Curves.Values | Where-Object { [int]$_.Bits -eq $n -and $n -ge 256 -and ([string]$_.Name).StartsWith('P-') }) | Select-Object -First 1 }
+            if ($null -ne $cv) { $r.KeySize = $n; $r.ClassicalBits = [int]$cv.ClassicalBits; $r.Parameter = [string]$cv.Name; $r.Text = 'ECDSA {0}' -f $cv.Name }
+            elseif ($hasBits) { $r.KeySize = $n; $r.Parameter = '{0}-bit curve' -f $n; $r.Text = 'ECDSA, {0}-bit curve' -f $n }
+            else { $r.Parameter = 'curve not recorded'; $r.Text = 'ECDSA, curve not recorded' }
+            $r.Class = $(if ($hasBits -and $n -lt 256) { 'WeakToday' } else { 'QuantumVulnerable' })
         }
         'EdDSA' { $r.Text = $r.Name; $r.Class = 'QuantumVulnerable' }
         'Composite ML-DSA' { $r.Text = Get-MspkiCryptoNistText -Name $r.Name -Category $r.NistCategory; $r.Class = 'Composite' }

@@ -95,7 +95,7 @@ Describe 'Stage stepper with the next-step sentence' {
         foreach ($step in $script:Admin.Stage.Steps) {
             $step.StateText | Should -BeIn @('Reached', 'You are here', 'Next', 'Later')
             $step.Glyph | Should -Not -BeNullOrEmpty
-            $step.AutomationName | Should -Be ('Stage {0}, {1}: {2}' -f $step.Number, $step.Name, $step.StateText)
+            $step.AutomationName | Should -Be ('Stage {0}, {1}: {2}. {3}' -f $step.Number, $step.Name, $step.StateText, $step.Meaning)
         }
         $n = [int]$script:Admin.Stage.Number
         foreach ($step in $script:Admin.Stage.Steps) {

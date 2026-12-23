@@ -1733,6 +1733,21 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
 
 - REL-2A (2026-12-13): test release 2 prepared, not published (no tag, no release). Version v0.1.0-test2, CHANGELOG section, `docs/RELEASE-NOTES-0.1.0-test2.md`; zip built from `8038755` (164 files, check clean); normal-user run from the unzipped folder equals FIX-3C's (exit 3, 274 findings, score 89). Harness areas 713 run, 712 passed, 1 skipped. Next: owner publishes.
 
+## 2026-12-10: PQC-2 on feature/quantum-readiness-2 (NIGHT-4 Part B item 4; record `docs/PQC-2.md`; not merged)
+- PQ1-2: the opt-in issued-certificate reader also reads each key's algorithm identifier and length; each CA's summary counts per
+  algorithm family and level; Quantum Readiness coverage, model and QuantumInventory.json carry them. Stage 4 now also counts valid
+  post-quantum certificates issued to requesters other than this computer and the running account (those two are pilot evidence).
+- D81: new weak-today health check (CA certificates and published templates; Warning when confirmed; no double report with the generation
+  check; topic WEAK_TODAY_CRYPTO). PQ-03 links to it. Red 30, then green 31. Lab: one new real finding (SHA-1 request hash on the OCSP
+  signing template); exit 3 unchanged. Next: GUI table for the counts (P2-1); owner on DSA and the CA hash setting (P2-2).
+
+## 2026-12-13: NIGHT-5 B2 on `feature/quantum-readiness-2` (not merged)
+- Test release 2 was not published: the full suite on the build commit (main `0c17536`) failed two window time budgets. The after-release
+  items for main were skipped, as the session's plan says.
+- Main merged in (`604291d`, both sides kept). D83 built: DSA keys, and the hash each CA signs with (`docs/PQC-2.md`). Lab runs, read-only,
+  one per account: exit code 3 as before, seven CAs sound, no new real finding.
+- Doubt recorded: Quantum Readiness Stage 4 now usually reads "could not check" (ROADMAP, "Left for CHECK-4"). Next: CHECK-4.
+
 ## 2026-12-13: NIGHT-5, test release 2 not published; both feature branches brought up to main (recorded here by REL-2D)
 - Main: reports, result files, exports and the run log name the full version (D96); tester documents for round 2; D94 to D96. The full
   suite on the build commit `0c17536`: 5138 run, 5132 passed, 2 failed, 4 skipped. Both failures were page-switch times (map 163 ms,
@@ -1768,6 +1783,14 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
 - Limit of C3C-11's test: WPF draws a focus ring only after a real key stroke, which a test cannot send. The ring's own template is
   measured on the row in another in-box adorner instead; a look with a real keyboard in a contrast theme is still worth a minute.
 
+## 2026-12-14: REL-2D part 4 on `feature/quantum-readiness-2` (not merged into main)
+- Main merged in (`d7bcf38`: v0.1.0-test2 and its after-release items), both sides kept. Quantum Readiness stage 4 now has the branch's
+  rule (issued certificates) and main's (a watched address that gave no certificate). One of main's tests now gives the issued
+  certificates, because "not met" needs them read on this branch.
+- Lab proof repeated on the merged code, read-only, one run per account: exit 3 for both, 276 and 283 findings, scores 88 and 85, stage 3;
+  no difference from NIGHT-5's runs and no new real finding.
+- Full suite on the merge (run in REL-2D): 5268 run, 5264 passed, 0 failed; leftover check clean. Next: CHECK-4.
+
 ## 2026-12-14: REL-2D finished (main; both feature branches brought up to main, neither merged into it)
 - Main, full suite on `3aa3b10`: 5210 run, 5206 passed, 0 failed, 4 skipped, 36 min 40 s, leftover check clean. (The first try does not
   count: it was started without git on the path, so 14 release-zip tests could not build a zip.)
@@ -1802,6 +1825,23 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
   (29 to 58 ms; the same before and after this session's change). The test now stands after that timing; the limit is unchanged; ROADMAP F4B-1.
 - Second full suite (`a1fde08`): 5242 run, 5238 passed, 0 failed, 4 skipped, 39 min 14 s, leftover check clean. Only documents changed on `main` after it.
 - Final runs: normal user exit 3, 274 findings; administrator exit 3, 281 findings. Both equal to REL-2D's; no difference to explain.
+
+## 2026-12-14: FIX-4 (second session of that name), part 2 on `feature/quantum-readiness-2` (not merged into main)
+- Main merged in (`c9d73dd`), both sides kept; then one commit per item, each red first with real data through the product's own functions.
+- C4-02 `3976f6c`: twelve certificates read with a limit of 5, and a cancelled read: stage 4 says "could not check" with the CA, the number and
+  the reason, the coverage says "partly read". A certificate seen in the part that was read is still proof.
+- C4-03 `f0fc687`: real certificates on nine small curves (P-192, P-224, Brainpool, secp192k1 and two that no table names) give the Warning; seven
+  curves of 256 bits or more do not. A curve that the table does not know takes its size from the public key.
+- D100 and D101 `81dd282`: a stage counts only when every stage before it is met; the fact stays as its own sentence; a stage that could not be
+  checked holds the PKI at the highest proven one and the next step asks for that stage. One line under each stage name, whole at every size.
+- C4-04 `4fd935c`, `b5f7b4e`: the option text, the help, IC-01 and the user documents match the code; weak today is in README, user guide and changelog.
+- Doubt, recorded: "issued certificates" that are not read at all keep stage 4 at "could not check" as before; nothing new was decided there.
+- Lab proof, read-only, one run per account on the final code: exit 3 for both; 276 findings (normal user) and 283 (administrator). Against
+  main's final runs (274 and 281) exactly the two findings of this branch are new: the published OCSP signing template asks for SHA-1 request
+  signatures (Warning, true in the lab), and no CA signs with SHA-1 or MD5 (Pass). Stage 3 with the new rule, as before.
+- CHECK-4B, on this branch: C4-02 (cap, cancel, coverage); C4-03 (small curves, also an unnamed one); C4-04 (texts); D100 (no jump, the fact kept,
+  the stage that holds); D101 (the four lines at the minimum size, in the report, read by a screen reader).
+- Full suite on `c7906c7`: 5343 run, 5339 passed, 0 failed, 4 skipped, 39 min 22 s; no timing failure; leftover check clean.
 
 ## 2026-12-14: FIX-4 (second session of that name) finished (neither branch merged into `main`)
 - `feature/quantum-readiness-2`: C4-02 to C4-04, D100 and D101 done. Suite on `c7906c7`: 5343 run, 5339 passed, 0 failed, 39 min 22 s. Runs: 276 and

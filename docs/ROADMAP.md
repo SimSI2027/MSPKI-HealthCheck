@@ -665,7 +665,7 @@ is done by VERIFY-2.
 |---|---|---|
 | PQ1-1 | PQ-10 counts only the PKI hosts a run proved and this computer: hard rule 4 forbids enumerating domain computers. A forest-wide count of relying parties by operating system would need an owner decision on rule 4. | Closed by owner decision D54 (2026-12-08): no forest-wide enumeration of computer objects, ever. PQ-10, its learning card "Relying parties beyond the PKI servers" and the window model say what was covered and tell administrators to check the wider estate with their own management tools; tests guard the bound. |
 | PQ1-8 | The legacy OCSP responder (on the legacy root CA host) answers HTTP 500 to every request since that host moved to a newer preview build during PQC-1 (three Fail findings; the Online Responder service runs). A lab fault, not a product defect: the product reports it correctly. Nothing in the lab was changed in PQC-1. | **Done in FIX-13 (D58):** the upgrade left the responder's three signing certificates without their private keys; the stale entries were removed and the responder enrolled new ones from the existing template. All three CAs answer again (product, both accounts; `certutil -verify -urlfetch`). `docs/FIX-13.md` section 1. |
-| PQ1-2 | Issued certificates per algorithm (design section 3): the issued-certificate reader reads no algorithm column. Add the public-key algorithm column of the CA database view to the opt-in reader, counts only. | Later. |
+| PQ1-2 | Issued certificates per algorithm (design section 3): the issued-certificate reader reads no algorithm column. Add the public-key algorithm column of the CA database view to the opt-in reader, counts only. | Built on `feature/quantum-readiness-2` (PQC-2, `docs/PQC-2.md`); not merged. |
 | PQ1-3 | Verify the signature of an ML-DSA OCSP answer (today it is named, not verified) through the same in-box Windows verifier (D49). | Later. |
 | PQ1-4 | TLS key exchange: whether an address negotiates hybrid ML-KEM (design section 12). | Later. |
 | PQ1-5 | The window page "Quantum Readiness" (design section 8) from `Inventory.QuantumReadiness`. | **Done in GUI-8:** the page "Quantum Readiness" (GUI-DESIGN section 18; `docs/GUI-8.md` section 2). |
@@ -747,8 +747,8 @@ work of GUI-9; the list with files and places is in `docs/FIX-3B.md`, "For GUI-9
 |---|---|---|
 | F3B-1 | C3B-02, tests. The leftover check matches window titles, so a browser tab that shows the project page counts as a leftover (`tests/TestHelpers.ps1`). | **Done in REL-2D:** only titles of pages the product or a test opens count. |
 | F3B-2 | C3B-09, developer tool. `tools/dev/Render-MspkiFixFrames.ps1` skips its five frames of the removal confirmation without a word, because its staged message no longer matches the entry. | **Done in REL-2D:** all 15 frames are drawn (the list to choose from was missing too); a frame that cannot be drawn fails the run. |
-| F3B-3 | C3B-12, engine. One post-quantum certificate on a watched address sets Quantum Readiness to stage 4 although stages 2 and 3 are not met; decide whether a stage needs the ones before it. | **Built in FIX-4 of 2026-12-14** on `feature/quantum-readiness-2` (D100: a stage counts only when every earlier stage is met). CHECK-4B confirms |
-| F3B-4 | C3B-14, window. The four stage names are not explained on the Quantum Readiness page itself. | **Built in FIX-4 of 2026-12-14** on `feature/quantum-readiness-2` (D101: one plain line under each name). CHECK-4B confirms |
+| F3B-3 | C3B-12, engine. One post-quantum certificate on a watched address sets Quantum Readiness to stage 4 although stages 2 and 3 are not met; decide whether a stage needs the ones before it. | **Built in FIX-4 of 2026-12-14** on `feature/quantum-readiness-2` (D100): a stage counts only when every earlier stage is met; what is already there stays as its own sentence. CHECK-4B confirms |
+| F3B-4 | C3B-14, window. The four stage names are not explained on the Quantum Readiness page itself. | **Built in FIX-4 of 2026-12-14** on `feature/quantum-readiness-2` (D101): one plain line under each name, on the page and in the report. CHECK-4B confirms |
 | F3B-5 | C3B-15, window. The Quantum Readiness page has no Ctrl+digit (also G8-2). | Decided (D102): no key for now. Waits for the Migration Planner page (session MIG-GUI) |
 | F3B-6 | C3B-16, engine. A foreign certificate with only a CA's common name is called that CA's current certificate in one warning (`src/Analyzers/HierarchyHealth.ps1` takes the name from the subject, not from the CA's identity, D59). | **Done in REL-2D:** such a certificate is called a lookalike, with its own advice (never "publish it in AIA") and no removal script. |
 | F3B-7 | C3B-19, texts. Some shipped texts, script comments among them, name documents that are not in the release zip. | The advice texts: done in FIX-3C (`tests/Fix3c.Pointers.Tests.ps1`). The catalog scripts ("playbook RP-nn" in their headers, one message of RP-20): done in FIX-4 of 2026-12-14, with C3C-09 |
@@ -771,6 +771,21 @@ C3C-01, 02, 03, 04 and 06 were closed in FIX-3C. Everything below is for after t
 | C3C-12 | window, small | The Hierarchy list shows three CAs at the minimum window size. | **Done in REL-2D:** four CAs stand there whole, for an administrator and for a normal user, with a results file open; taller windows are unchanged |
 | C3C-13 | window, small | The details pane shows the raw value "QuantumVulnerable"; one date column is 2 px too narrow. | **Done in REL-2D** |
 | F3C-1 | script, lab | RP-37: a live proof that it refuses while the retired CA's certificate is still in NTAuth, made together with RP-41 (see F3B-10). | **Waiting:** the same directory session, after RP-41 is decided (D104) |
+
+## PQC-2 follow-ups (2026-12-10; record: `docs/PQC-2.md`; branch `feature/quantum-readiness-2`, not merged)
+| # | Item | State |
+|---|---|---|
+| P2-1 | Low, Quantum Readiness. The window page and the HTML report show the issued counts only through the coverage line and the Stage 4 evidence; a small per-CA table (model `IssuedAlgorithms`, already in QuantumInventory.json) needs window layout, which PQC-2 could not change. | GUI session. |
+| P2-2 | **Built (NIGHT-5, D83), awaiting CHECK-4.** DSA keys in CA certificates and published templates, and the hash each CA signs with, are in the weak-today health check (`docs/PQC-2.md`; `tests/Night5.WeakToday.Tests.ps1`). |
+| P2-3 | Information, lab. The dev VM has no CA database reader (no AD CS tools, D14), so the issued counts were proven by running the product's own reader read-only on two CA hosts; a full product run with counts needs a computer with the AD CS management tools. | Owner, if wanted. |
+
+## Left for CHECK-4 (2026-12-13, session NIGHT-5; branch `feature/quantum-readiness-2`, not merged)
+An independent check of this branch before any merge into main:
+- D83: the weak-today check on a CA that really signs with SHA-1 (the lab has none: that path is proven by tests only).
+- Quantum Readiness Stage 4 after the merge of main: "met" needs a post-quantum certificate presented or issued to others; "not met" needs
+  the issued certificates read; otherwise "could not check". Reading them is optional (`-IncludeIssuedCertificates`), so a normal run now
+  usually says "could not check" where main says "not met". Is that the wanted default?
+- P2-1 (a small per-CA table of issued counts) stays open.
 
 ## Left for CHECK-4 (2026-12-14; from sessions NIGHT-5 and REL-2D)
 An independent check of both feature branches before either is merged into main. Each branch's own ROADMAP has the details.
@@ -795,9 +810,9 @@ F3B-9, F3B-10, F3C-1, R2D-1) and the plan for C3C-09: sections 6 and 7.
 | # | Class | Item | State |
 |---|---|---|---|
 | C4-01 | Later, window | Lists that do not show where the keyboard is (History: nothing at all) | **Done in FIX-4 of 2026-12-14:** every list, table, tree and drop-down draws a ring round the row or cell the keyboard is on; 198 rows measured on frames, 4.8 to 1 or better (`tests/Gui9.ListFocus.Tests.ps1`) |
-| C4-02 | Before a merge, `feature/quantum-readiness-2` | Stage 4 "not met" after a cut-short or cancelled read of issued certificates | **Fixed in FIX-4 of 2026-12-14** on `feature/quantum-readiness-2`; CHECK-4B confirms |
-| C4-03 | Before a merge, `feature/quantum-readiness-2` (curve table also on `main`) | A CA certificate on a curve under 256 bits passes the weak-today check | **Fixed in FIX-4 of 2026-12-14** on `feature/quantum-readiness-2`; CHECK-4B confirms. `main` gets the curve table with the merge of that branch |
-| C4-04 | Before a merge, `feature/quantum-readiness-2` | Texts and user documents behind the code | **Fixed in FIX-4 of 2026-12-14** on `feature/quantum-readiness-2`; CHECK-4B confirms |
+| C4-02 | Before a merge, `feature/quantum-readiness-2` | Stage 4 "not met" after a cut-short or cancelled read of issued certificates | **Fixed in FIX-4 of 2026-12-14** (`tests/Fix4b.IssuedCutShort.Tests.ps1`); CHECK-4B confirms |
+| C4-03 | Before a merge, `feature/quantum-readiness-2` (curve table also on `main`) | A CA certificate on a curve under 256 bits passes the weak-today check | **Fixed in FIX-4 of 2026-12-14** (16 real certificates, `tests/Fix4b.SmallCurves.Tests.ps1`); CHECK-4B confirms. `main` gets the curve table with the merge of this branch |
+| C4-04 | Before a merge, `feature/quantum-readiness-2` | Texts and user documents behind the code | **Fixed in FIX-4 of 2026-12-14** (`tests/Fix4b.IssuedTexts.Tests.ps1` ties the texts to the reader's own column list); CHECK-4B confirms |
 | C4-05 | **Merge blocker**, `feature/migration-planner` | Runbook step D-02 removes the CA role from the old server after the move | **Fixed in FIX-4 of 2026-12-14** on `feature/migration-planner`; CHECK-4B confirms |
 | C4-06, C4-07, C4-12 | Before a merge, `feature/migration-planner` | Runbook: the template list, the directory entry at rollback, steps that the plan does not have | **Fixed in FIX-4 of 2026-12-14** on `feature/migration-planner`; CHECK-4B confirms |
 | C4-08 | **Merge blocker**, `feature/migration-planner` | The offline-root import refuses every genuine file | **Fixed in FIX-4 of 2026-12-14** on `feature/migration-planner`; CHECK-4B confirms |

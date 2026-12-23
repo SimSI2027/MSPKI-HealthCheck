@@ -4,6 +4,8 @@
 
 $script:MspkiCryptoSightings = New-Object System.Collections.ArrayList
 $script:MspkiCryptoSightingKeys = @{}
+# NIGHT-5 (D83): the certificates and CRLs behind the sightings, for a check of the same run that must verify who signed them. Memory only.
+$script:MspkiCryptoSightingObjects = New-Object System.Collections.ArrayList
 
 function Reset-MspkiCryptoSighting {
     # A new run: forget every sighting.
@@ -11,6 +13,14 @@ function Reset-MspkiCryptoSighting {
     param()
     $script:MspkiCryptoSightings = New-Object System.Collections.ArrayList
     $script:MspkiCryptoSightingKeys = @{}
+    $script:MspkiCryptoSightingObjects = New-Object System.Collections.ArrayList
+}
+
+function Get-MspkiCryptoSightingObject {
+    # The certificates and CRLs of this run's sightings: { Touchpoint; Address; Certificate; Crl } (one of the two is set).
+    [CmdletBinding()]
+    param()
+    return @($script:MspkiCryptoSightingObjects.ToArray())
 }
 
 function Get-MspkiCryptoSighting {
@@ -89,6 +99,9 @@ function Add-MspkiCryptoSighting {
             $row.SignatureHash = [string]$sig.Hash; $row.SignatureClass = [string]$sig.Class; $row.SignatureCategory = [int]$sig.NistCategory
         }
         [void]$script:MspkiCryptoSightings.Add([pscustomobject]$row)
+        if ($null -ne $Certificate -or $null -ne $Crl) {
+            [void]$script:MspkiCryptoSightingObjects.Add([pscustomobject]@{ Touchpoint = $Touchpoint; Address = $Address; Certificate = $Certificate; Crl = $(if ($null -eq $Certificate) { $Crl } else { $null }) })
+        }
     }
     catch {
         # A sighting is bookkeeping for the Quantum Readiness section: it never stops the reader that holds the object.

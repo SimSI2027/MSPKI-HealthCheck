@@ -46,6 +46,8 @@ function ConvertTo-MspkiQuantumInventoryJson {
         Stage = $Model.Stage; Counts = $Model.Counts; Hierarchies = @($Model.Hierarchies | ForEach-Object { [ordered]@{ Root = $_.Root; Fact = $_.Fact; WeakestLink = $_.WeakestLink; Note = $_.Note
                     Chain = @($_.Chain | ForEach-Object { [ordered]@{ Name = $_.Name; Key = $_.KeyText; Signature = $_.SignatureText; Class = $_.Class; NotAfter = $_.NotAfter } }) } })
         Coverage = @($Model.Coverage); Items = @($Model.Inventory.Rows)
+        # PQC-2 (PQ1-2): what each CA issued, counted per key algorithm family and level (only when the issued-certificate reader ran).
+        IssuedAlgorithms = @($(if ($null -ne $Model.PSObject.Properties['IssuedAlgorithms']) { @($Model.IssuedAlgorithms) } else { @() }))
     }
     return (ConvertTo-Json -InputObject $doc -Depth 8)
 }
@@ -77,10 +79,11 @@ function New-MspkiHtmlQuantumReadiness {
     # Stage
     $st = $m.Stage
     [void]$sb.AppendFormat('<div class="card"><b>{0}</b>', (& $e $st.Text))
+    foreach ($n in @($(if ($null -ne $st.PSObject.Properties['Held']) { $st.Held }), $(if ($null -ne $st.PSObject.Properties['Already']) { $st.Already })) | ForEach-Object { $_ } | Where-Object { $_ }) { [void]$sb.AppendFormat('<div style="margin-top:6px">{0}</div>', (& $e $n)) }
     if ($st.NextStep) { [void]$sb.AppendFormat('<div style="margin-top:6px">{0}</div>', (& $e $st.NextStep)) }
     [void]$sb.Append('<ol class="small" style="margin:8px 0 0 18px;padding:0">')
     foreach ($s in @($m.Stages)) {
-        [void]$sb.AppendFormat('<li{0}><b>{1}</b> &middot; {2}<ul style="margin:2px 0 4px 14px;padding:0">', $(if ($s.Current) { ' aria-current="step"' } else { '' }), (& $e $s.Name), $(if ($s.Reached) { 'reached' } else { 'not reached' }))
+        [void]$sb.AppendFormat('<li{0}><b>{1}</b> &middot; {2}{3}<ul style="margin:2px 0 4px 14px;padding:0">', $(if ($s.Current) { ' aria-current="step"' } else { '' }), (& $e $s.Name), $(if ($s.Reached) { 'reached' } else { 'not reached' }), $(if ($null -ne $s.PSObject.Properties['Meaning'] -and $s.Meaning) { '. <span class="muted">' + (& $e $s.Meaning) + '</span>' } else { '' }))
         foreach ($c in @($s.Criteria)) {
             $mark = $(if ($c.Met -eq $true) { 'met' } elseif ($c.Met -eq $false) { 'not met' } else { 'could not check' })
             [void]$sb.AppendFormat('<li>{0}: <span class="{1}">{2}</span>{3}</li>', (& $e $c.Text), $(if ($c.Met -eq $true) { 's-pass' } elseif ($c.Met -eq $false) { 's-warn' } else { 'muted' }), $mark, $(if ($c.Evidence) { ' <span class="muted">(' + (& $e $c.Evidence) + ')</span>' } else { '' }))

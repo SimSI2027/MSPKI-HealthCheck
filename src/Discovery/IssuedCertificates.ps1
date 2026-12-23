@@ -1,11 +1,11 @@
 # Issued-certificate inventory (REQUIREMENTS IC-01 to IC-05): what each Enterprise CA has issued, by template, requester and expiry.
 # OPT-IN (-IncludeIssuedCertificates): a CA database can be very large. Read-only: the in-box COM object CertificateAuthority.View only
 # reads the database; no request is submitted and nothing is changed. Plain COM automation, no command-line tool, no compiled code.
-# Only text and date columns are read (request id, template, requester, common name, validity, serial number, disposition): never a
-# certificate, request or key blob. Paged by request id, capped (default 50,000 rows per CA), cancellable between pages, every page
+# Only text, number and date columns are read (request id, template, requester, common name, validity, serial number, disposition and,
+# since PQC-2 (PQ1-2), the public-key algorithm identifier and key length): never a certificate, request or key blob. Paged by request id, capped (default 50,000 rows per CA), cancellable between pages, every page
 # time-limited. The rows go only to issued-certificates.csv in the run folder; results.json carries the summaries.
 
-$script:MspkiIssuedColumns = @('Request.RequestID', 'CertificateTemplate', 'Request.RequesterName', 'CommonName', 'NotBefore', 'NotAfter', 'SerialNumber', 'Request.Disposition')
+$script:MspkiIssuedColumns = @('Request.RequestID', 'CertificateTemplate', 'Request.RequesterName', 'CommonName', 'NotBefore', 'NotAfter', 'SerialNumber', 'Request.Disposition', 'PublicKeyAlgorithm', 'PublicKeyLength')
 $script:MspkiIssuedDisposition = @{ '20' = 'Issued'; '21' = 'Revoked' }
 
 # One page of the view. Runs inside a separate runspace (Invoke-MspkiTimeLimitedScript), so it is self-contained. $View is only for tests
@@ -13,7 +13,7 @@ $script:MspkiIssuedDisposition = @{ '20' = 'Issued'; '21' = 'Revoked' }
 $script:MspkiIssuedDbReader = {
     param([string]$Config, [int64]$AfterId, [int]$PageSize, $View = $null)
     $result = @{ Rows = (New-Object System.Collections.ArrayList); Fatal = $null; More = $false; LastId = $AfterId }
-    $columns = @('Request.RequestID', 'CertificateTemplate', 'Request.RequesterName', 'CommonName', 'NotBefore', 'NotAfter', 'SerialNumber', 'Request.Disposition')
+    $columns = @('Request.RequestID', 'CertificateTemplate', 'Request.RequesterName', 'CommonName', 'NotBefore', 'NotAfter', 'SerialNumber', 'Request.Disposition', 'PublicKeyAlgorithm', 'PublicKeyLength')
     try {
         $v = $View
         if ($null -eq $v) { $v = New-Object -ComObject CertificateAuthority.View }
@@ -68,7 +68,7 @@ function ConvertTo-MspkiIssuedRow {
     <#
     .SYNOPSIS
     Normalises one reader row: { RequestId; Template (AD name when the database holds the template OID); TemplateOid; Requester; CommonName;
-    NotBefore; NotAfter; SerialNumber; Status (Issued or Revoked) }. Pure.
+    NotBefore; NotAfter; SerialNumber; Status (Issued or Revoked); KeyAlgorithmOid; KeyLength }. Pure.
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory = $true)][hashtable]$Row, [hashtable]$TemplateOidMap = @{}, [string]$CaName = '')
@@ -81,6 +81,8 @@ function ConvertTo-MspkiIssuedRow {
     return [pscustomobject][ordered]@{
         CA = $CaName; RequestId = (& $g 'request.requestid'); Template = $tpl; TemplateOid = $oid; Requester = (& $g 'request.requestername')
         CommonName = (& $g 'commonname'); NotBefore = (& $g 'notbefore'); NotAfter = (& $g 'notafter'); SerialNumber = (& $g 'serialnumber'); Status = $status
+        # PQC-2 (PQ1-2): the key's algorithm identifier and length, for the counts per algorithm (not written to the CSV).
+        KeyAlgorithmOid = (& $g 'publickeyalgorithm'); KeyLength = (& $g 'publickeylength')
     }
 }
 
@@ -89,16 +91,33 @@ function Get-MspkiIssuedCertificateSummary {
     .SYNOPSIS
     Summaries of the issued-certificate rows of one CA (IC-04): totals, revoked, expired, expiring within 30, 60 and 90 days (issued, not yet
     expired; cumulative), counts by template, the ten top requesters, and certificates from templates that no CA publishes now. Pure.
+    PQC-2 (PQ1-2): ByAlgorithm (every certificate once, by key algorithm with its family, level and class, and how many are still valid)
+    and PostQuantumValid (valid post-quantum or composite certificates, split into those issued to this computer or the running account,
+    which are pilot evidence, and those issued to other requesters, with the ten top other requesters). SelfRequesters holds -like patterns
+    (Get-MspkiSelfRequesterPattern); without it nobody counts as pilot.
     #>
     [CmdletBinding()]
-    param([AllowEmptyCollection()][object[]]$Rows = @(), [DateTime]$Now = (Get-MspkiUtcNow), [AllowEmptyCollection()][string[]]$PublishedTemplates = @())
+    param([AllowEmptyCollection()][object[]]$Rows = @(), [DateTime]$Now = (Get-MspkiUtcNow), [AllowEmptyCollection()][string[]]$PublishedTemplates = @(),
+        [AllowEmptyCollection()][string[]]$SelfRequesters = @())
     $pub = @{}; foreach ($p in @($PublishedTemplates | Where-Object { $_ })) { $pub[$p.ToLowerInvariant()] = $true }
     $s = [ordered]@{ Total = 0; Issued = 0; Revoked = 0; Expired = 0; Expiring30 = 0; Expiring60 = 0; Expiring90 = 0; ByTemplate = @(); TopRequesters = @(); FromUnpublishedTemplates = $null
         # BUILD-3 F3: certificates still valid now (issued, not revoked, not expired), by template with the latest expiry (decommission readiness).
-        Valid = 0; LatestValidNotAfter = ''; ValidByTemplate = @() }
+        Valid = 0; LatestValidNotAfter = ''; ValidByTemplate = @()
+        ByAlgorithm = @(); PostQuantumValid = $null }
     $byT = @{}; $byR = @{}; $unpub = @{}; $unpubCount = 0; $vByT = @{}; $vLast = @{}; $vMax = [datetime]::MinValue
+    $byA = [ordered]@{}; $pqAll = 0; $pqSelf = 0; $pqOther = @{}
+    $self = @($SelfRequesters | Where-Object { $_ })
+    $keyCache = @{}
     foreach ($r in @($Rows | Where-Object { $null -ne $_ })) {
         $s.Total++
+        $ko = $(if ($null -ne $r.PSObject.Properties['KeyAlgorithmOid']) { [string]$r.KeyAlgorithmOid } else { '' })
+        $kl = $(if ($null -ne $r.PSObject.Properties['KeyLength']) { [string]$r.KeyLength } else { '' })
+        $kk = '{0}|{1}' -f $ko, $kl
+        if (-not $keyCache.ContainsKey($kk)) { $keyCache[$kk] = Get-MspkiIssuedKeyCrypto -Oid $ko -Bits $kl }
+        $key = $keyCache[$kk]
+        if (-not $byA.Contains($key.Text)) { $byA[$key.Text] = [pscustomobject][ordered]@{ Family = [string]$key.Family; Algorithm = [string]$key.Text; NistCategory = [int]$key.NistCategory; Class = [string]$key.Class; Count = 0; Valid = 0 } }
+        $byA[$key.Text].Count++
+        $stillValid = $false
         if ($r.Status -eq 'Revoked') { $s.Revoked++ } else { $s.Issued++ }
         $t = [string]$r.Template; if (-not $t) { $t = '(no template)' }
         if (-not $byT.ContainsKey($t)) { $byT[$t] = 0 }; $byT[$t]++
@@ -109,6 +128,7 @@ function Get-MspkiIssuedCertificateSummary {
             if ($na -le $Now) { $s.Expired++ }
             elseif ($r.Status -ne 'Revoked') {
                 $s.Valid++
+                $stillValid = $true
                 if (-not $vByT.ContainsKey($t)) { $vByT[$t] = 0; $vLast[$t] = [datetime]::MinValue }
                 $vByT[$t]++; if ($na -gt $vLast[$t]) { $vLast[$t] = $na }; if ($na -gt $vMax) { $vMax = $na }
                 $days = ($na - $Now).TotalDays
@@ -117,7 +137,20 @@ function Get-MspkiIssuedCertificateSummary {
                 if ($days -le 90) { $s.Expiring90++ }
             }
         }
+        if ($stillValid) {
+            $byA[$key.Text].Valid++
+            if ($key.Class -in @('PostQuantum', 'Composite')) {
+                $pqAll++
+                $who = [string]$r.Requester
+                $mine = $false; foreach ($pat in $self) { if ($who -like $pat) { $mine = $true; break } }
+                if ($mine) { $pqSelf++ }
+                else { $wk = $(if ($who) { $who } else { '(no requester recorded)' }); if (-not $pqOther.ContainsKey($wk)) { $pqOther[$wk] = 0 }; $pqOther[$wk]++ }
+            }
+        }
     }
+    $s.ByAlgorithm = @($byA.Values | Sort-Object @{ Expression = { $_.Count }; Descending = $true }, @{ Expression = { $_.Algorithm } })
+    $s.PostQuantumValid = [pscustomobject][ordered]@{ Count = $pqAll; FromThisComputerOrAccount = $pqSelf; FromOthers = ($pqAll - $pqSelf)
+        OtherRequesters = @($pqOther.Keys | Sort-Object @{ Expression = { $pqOther[$_] }; Descending = $true }, @{ Expression = { $_ } } | Select-Object -First 10 | ForEach-Object { [pscustomobject][ordered]@{ Requester = $_; Count = $pqOther[$_] } }) }
     $s.ByTemplate = @($byT.Keys | Sort-Object @{ Expression = { $byT[$_] }; Descending = $true }, @{ Expression = { $_ } } | ForEach-Object { [pscustomobject][ordered]@{ Template = $_; Count = $byT[$_] } })
     $s.TopRequesters = @($byR.Keys | Sort-Object @{ Expression = { $byR[$_] }; Descending = $true }, @{ Expression = { $_ } } | Select-Object -First 10 | ForEach-Object { [pscustomobject][ordered]@{ Requester = $_; Count = $byR[$_] } })
     $s.FromUnpublishedTemplates = [pscustomobject][ordered]@{ Count = $unpubCount; Templates = @($unpub.Keys | Sort-Object) }
@@ -242,6 +275,20 @@ function Get-MspkiIssuedCertificateInventory {
     return $out
 }
 
+function Get-MspkiSelfRequesterPattern {
+    <#
+    .SYNOPSIS
+    PQC-2 (PQ1-2): the requester names under which a CA database records this computer and the running account, as -like patterns:
+    the account's own name (DOMAIN\user) and "*\<computer>$" for this computer's account in any domain. Read from Windows, never configured.
+    Certificates issued to them are pilot evidence (enrollment works here), not use outside the pilot.
+    #>
+    [CmdletBinding()]
+    param()
+    $me = ''
+    try { $me = [string][System.Security.Principal.WindowsIdentity]::GetCurrent().Name } catch { $me = '' }
+    return @($me, ('*\{0}$' -f $env:COMPUTERNAME))
+}
+
 function Invoke-MspkiIssuedCertificateAnalysis {
     <#
     .SYNOPSIS
@@ -255,15 +302,17 @@ function Invoke-MspkiIssuedCertificateAnalysis {
     $published = @()
     try { $pm = Get-MspkiPublishedTemplateMap -Inventory $inv; $published = @($pm.Keys | ForEach-Object { [string]$pm[$_].Name }) } catch { $published = @() }
     $cas = New-Object System.Collections.ArrayList
+    $selfReq = @(); try { $selfReq = @(Get-MspkiSelfRequesterPattern | Where-Object { $_ }) } catch { $selfReq = @() }
     foreach ($ca in @($inv.EnterpriseCAs | Where-Object { $_ -and $_.Name })) {
         $r = Get-MspkiIssuedCertificateInventory -CA $ca -Inventory $inv -MaxRows $MaxRows -TimeoutSeconds $TimeoutSeconds -SkipNetwork:$SkipNetwork
         foreach ($f in @($r.Findings)) { [void]$findings.Add($f) }
         foreach ($row in @($r.Rows)) { [void]$all.Add($row) }
         $sum = $null
         if ($r.Status -in @('Read', 'Truncated', 'Cancelled')) {
-            $sum = Get-MspkiIssuedCertificateSummary -Rows @($r.Rows) -PublishedTemplates $published
+            $sum = Get-MspkiIssuedCertificateSummary -Rows @($r.Rows) -PublishedTemplates $published -SelfRequesters $selfReq
             $ev = @(('Issued {0}, revoked {1}, expired {2}' -f $sum.Issued, $sum.Revoked, $sum.Expired), ('Expiring within 30 / 60 / 90 days: {0} / {1} / {2}' -f $sum.Expiring30, $sum.Expiring60, $sum.Expiring90),
                 ('By template: {0}' -f ((@($sum.ByTemplate) | Select-Object -First 10 | ForEach-Object { '{0} {1}' -f $_.Template, $_.Count }) -join ', ')),
+                ('By key algorithm: {0}' -f ((@($sum.ByAlgorithm) | Select-Object -First 10 | ForEach-Object { '{0} {1} ({2} still valid)' -f $_.Algorithm, $_.Count, $_.Valid }) -join ', ')),
                 ('From templates that no CA publishes now: {0}{1}' -f $sum.FromUnpublishedTemplates.Count, $(if (@($sum.FromUnpublishedTemplates.Templates).Count) { ' (' + (@($sum.FromUnpublishedTemplates.Templates) -join ', ') + ')' } else { '' })))
             foreach ($f in @($r.Findings)) { $f.Evidence = [string[]](@($f.Evidence) + $ev) }
         }

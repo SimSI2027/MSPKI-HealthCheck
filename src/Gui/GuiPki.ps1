@@ -847,7 +847,7 @@ function Get-MspkiGuiIssuedView {
     }
     $ic = $null
     if ($null -ne $Inventory -and $null -ne $Inventory.PSObject.Properties['IssuedCertificates']) { $ic = $Inventory.IssuedCertificates }
-    $read = 'It reads the request id, template, requester, common name, validity, serial number and status of every issued or revoked certificate. It never reads a certificate, a request or a key.'
+    $read = 'It reads the request id, template, requester, common name, validity, serial number, status, key algorithm and length of every issued or revoked certificate. It never reads a certificate, a request or a key.'
     if ($null -eq $ic -or ($null -ne $ic.PSObject.Properties['Requested'] -and -not (ConvertTo-MspkiGuiFlag -Value $ic.Requested))) {
         $out.Title = 'Issued certificates were not read in this run'
         $out.Text = 'Reading what each CA has issued is an option that is off by default. ' + $read
@@ -1242,7 +1242,7 @@ function Get-MspkiGuiIssuedStatePane {
     param([Parameter(Mandatory = $true)]$View, [hashtable]$Labels = @{})
     $v = $View
     $fact = { param([string]$n, $val) [pscustomobject]@{ Name = $n; Value = [string]$val; Shown = [string]$val } }
-    $read = 'The request id, template, requester, common name, validity, serial number and status of every issued or revoked certificate. It never reads a certificate, a request or a key.'
+    $read = 'The request id, template, requester, common name, validity, serial number, status, key algorithm and length of every issued or revoked certificate. It never reads a certificate, a request or a key.'
     $sections = New-Object System.Collections.ArrayList
     $cas = @($v.CaRows | Where-Object { $null -ne $_ })
     if ($cas.Count -gt 0) {

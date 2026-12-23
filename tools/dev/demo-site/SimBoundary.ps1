@@ -617,6 +617,12 @@ function Get-MspkiSimCaDatabase {
 
 # --- this computer's stores, registry, events and services ---------------------------------------------------------------------------
 
+function Get-MspkiSelfRequesterPattern {
+    # The simulated account and computer, never the real ones the generator runs as.
+    $c = $script:MspkiSim.Computer
+    return @([string]$c.User, ('*\{0}$' -f [string]$c.Name))
+}
+
 function Read-MspkiLocalStore {
     param([string]$Location, [Parameter(Mandatory = $true)][string]$Name)
     Step-MspkiSimClock (Get-MspkiSimLatency 'Local')

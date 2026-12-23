@@ -30,6 +30,7 @@ $script:MspkiGuiStages = @(
     @('Analysis:StaleReferences', 'Reviewing stale references'),
     @('Analysis:Hierarchy', 'Reviewing the CA hierarchy'),
     @('Analysis:LocalEvidence', 'Reading this computer''s certificates, events and policy'),
+    @('Analysis:WeakCryptography', 'Checking for cryptography that is weak today'),
     @('Analysis:Identity', 'Recording endpoint identity and Web Enrollment'),
     @('Analysis:NdesCa', 'Tying each NDES to the CA it issues from'),
     @('Probe:WatchList', 'Reading the certificates of the watched addresses'),

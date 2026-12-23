@@ -79,7 +79,9 @@ function New-TestCertificate {
         $Key = $null,
         [switch]$WithAki,
         [string[]]$Eku = @(),
-        [object[]]$Extensions = @()
+        [object[]]$Extensions = @(),
+        # The hash of an RSA signature (NIGHT-5, D83: a CA that still signs with SHA-1). An RSA key only.
+        [ValidateSet('SHA256', 'SHA1')][string]$Hash = 'SHA256'
     )
     if ($Ecdsa) {
         $rsa = $Key
@@ -147,7 +149,20 @@ function New-TestCertificate {
         if ($Ecdsa) { $full = [System.Security.Cryptography.X509Certificates.ECDsaCertificateExtensions]::CopyWithPrivateKey($issued, $rsa) }
         else { $full = [System.Security.Cryptography.X509Certificates.RSACertificateExtensions]::CopyWithPrivateKey($issued, $rsa) }
     }
-    $public = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2(, $full.RawData)
+    $raw = [byte[]]$full.RawData
+    if ($Hash -eq 'SHA1') {
+        # .NET refuses to make a SHA-1 signature in a request, so the certificate is signed again with SHA-1: the last byte of both
+        # sha256RSA identifiers becomes sha1RSA (same length) and the signature bits (the last of the DER) are replaced. RSA signers only.
+        $oid = '2A-86-48-86-F7-0D-01-01-0B'
+        $pos = @(); $hex = [BitConverter]::ToString($raw); $at = $hex.IndexOf($oid)
+        while ($at -ge 0) { $pos += [int]($at / 3); $at = $hex.IndexOf($oid, $at + 1) }
+        foreach ($p in @($pos[0], $pos[-1])) { $raw[$p + 8] = 0x05 }
+        $tbsLen = ([int]$raw[6] * 256) + [int]$raw[7] + 4          # 30 82 LL LL, then the signed part 30 82 LL LL
+        $signKey = $(if ($null -ne $Signer) { [System.Security.Cryptography.X509Certificates.RSACertificateExtensions]::GetRSAPrivateKey($Signer) } else { $rsa })
+        $sig = $signKey.SignData($raw, 4, $tbsLen, [System.Security.Cryptography.HashAlgorithmName]::SHA1, [System.Security.Cryptography.RSASignaturePadding]::Pkcs1)
+        [Array]::Copy($sig, 0, $raw, $raw.Length - $sig.Length, $sig.Length)
+    }
+    $public = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2(, $raw)
     return [pscustomobject]@{ Full = $full; Public = $public; Key = $rsa }
 }
 
@@ -221,13 +236,15 @@ function New-TestCrl {
         # Hours after thisUpdate at which the CA plans the next CRL (the Microsoft "Next CRL Publish" extension); -1 = no such extension.
         [double]$NextPublishHours = -1,
         # Revoked entries (FIX-5 B2): @{ Serial = '<hex>'; HoursAgo = <revocation time before now>; Reason = <reason code, -1 none> }.
-        [object[]]$Revoked = @()
+        [object[]]$Revoked = @(),
+        # The hash of the signature (NIGHT-5, D83).
+        [ValidateSet('SHA256', 'SHA1')][string]$Hash = 'SHA256'
     )
     $inv = [System.Globalization.CultureInfo]::InvariantCulture
     $now = [DateTime]::UtcNow
     $thisUpd = $now.AddHours(-$HoursBefore)
     $next = $thisUpd.AddHours($HoursValid)
-    $alg = New-TestDer 0x30 (Join-TestBytes @((New-TestDer 0x06 ([byte[]](0x2A, 0x86, 0x48, 0x86, 0xF7, 0x0D, 0x01, 0x01, 0x0B))), (New-TestDer 0x05)))
+    $alg = New-TestDer 0x30 (Join-TestBytes @((New-TestDer 0x06 ([byte[]](0x2A, 0x86, 0x48, 0x86, 0xF7, 0x0D, 0x01, 0x01, $(if ($Hash -eq 'SHA1') { 0x05 } else { 0x0B })))), (New-TestDer 0x05)))
     $exts = @()
     $exts += , (New-TestDer 0x30 (Join-TestBytes @((New-TestDer 0x06 ([byte[]](0x55, 0x1D, 0x14))), (New-TestDer 0x04 (ConvertTo-TestDerInteger $Number)))))
     if ($Delta) {
@@ -274,7 +291,7 @@ function New-TestCrl {
     $tbs = New-TestDer 0x30 (Join-TestBytes $parts)
     $key = $SigningKey
     if ($null -eq $key) { $key = $Issuer.Key }
-    $sig = $key.SignData($tbs, [System.Security.Cryptography.HashAlgorithmName]::SHA256, [System.Security.Cryptography.RSASignaturePadding]::Pkcs1)
+    $sig = $key.SignData($tbs, [System.Security.Cryptography.HashAlgorithmName]::$Hash, [System.Security.Cryptography.RSASignaturePadding]::Pkcs1)
     $bits = New-TestDer 0x03 (Join-TestBytes @(([byte[]](0x00)), $sig))
     return , (New-TestDer 0x30 (Join-TestBytes @($tbs, $alg, $bits)))
 }

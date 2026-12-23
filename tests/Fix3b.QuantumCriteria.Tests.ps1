@@ -186,7 +186,9 @@ Describe 'C3C-05: refused in part is "could not check" too' {
         $stage4 = { param([string[]]$Answered, [string]$Watch)
             $rows = @($Answered | ForEach-Object { [pscustomobject]@{ Touchpoint = 'WatchList'; Class = 'QuantumVulnerable'; SignatureClass = 'QuantumVulnerable'; SourceAddress = $_; Hierarchy = '' } })
             $inv = (& $script:Classical -CAs @()).Discovery.Inventory
-            @((InModuleScope MspkiHealthCheck -Parameters @{ I = $inv; R = $rows; W = $Watch } { param($I, $R, $W) Get-MspkiQuantumStageCriteria -Inventory $I -Rows $R -WatchAddress $W }).Stage4)[0] }
+            @((InModuleScope MspkiHealthCheck -Parameters @{ I = $inv; R = $rows; W = $Watch } { param($I, $R, $W) 
+                    # On this branch (D81) "not met" also needs the issued certificates read: here every CA's were, and none is post-quantum.
+                    Get-MspkiQuantumStageCriteria -Inventory $I -Rows $R -WatchAddress $W -Issued ([pscustomobject]@{ CAs = 1; Read = 1; Others = 0; Self = 0 }) }).Stage4)[0] }
         $c = & $stage4 @('www.example.test') 'www.example.test, shop.example.test:8443'
         ($null -eq $c.Met) | Should -BeTrue; $c.Evidence | Should -Match 'shop\.example\.test:8443'; $c.Evidence | Should -Not -Match 'www\.example\.test'
         (& $stage4 @('www.example.test', 'shop.example.test:8443') 'www.example.test, shop.example.test:8443').Met | Should -Be $false

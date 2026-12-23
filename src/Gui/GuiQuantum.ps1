@@ -138,6 +138,7 @@ function Get-MspkiGuiQuantumStage {
     $all = @($Model.Stages | Where-Object { $null -ne $_ } | Sort-Object { [int]$_.Number })
     foreach ($s in $all) {
         $n = [int]$s.Number
+        $meaning = $(if ($null -ne $s.PSObject.Properties['Meaning']) { [string]$s.Meaning } else { '' })
         $state = 'Later'; $word = 'Later'; $tone = 'Neutral'; $code = 0xEA3A
         if ($n -lt $num) { $state = 'Reached'; $word = 'Reached'; $tone = 'Good'; $code = 0xE73E }
         elseif ($n -eq $num) { $state = 'Current'; $word = 'You are here'; $tone = 'Info'; $code = 0xE81D }
@@ -152,11 +153,11 @@ function Get-MspkiGuiQuantumStage {
                     AutomationName = ('{0}: {1}{2}' -f $mw, [string]$c.Text, $(if ($ev) { ' (' + $ev + ')' } else { '' })) }
             })
         [void]$steps.Add([pscustomobject][ordered]@{
-                Number = $n; Name = [string]$s.Name; State = $state; StateText = $word; Tone = $tone; Glyph = [string][char]$code
+                Number = $n; Name = [string]$s.Name; Meaning = $meaning; HasMeaning = [bool]$meaning; State = $state; StateText = $word; Tone = $tone; Glyph = [string][char]$code
                 IsCurrent = ($state -eq 'Current'); IsReached = ($state -eq 'Reached'); IsLast = ($n -eq [int]$all[-1].Number)
                 Criteria = $crit; HasCriteria = ($crit.Count -gt 0)
                 CriteriaText = ((@($crit | ForEach-Object { '{0}: {1}' -f $_.Text, $_.MetText.ToLowerInvariant() })) -join '; ')
-                AutomationName = ('Stage {0}, {1}: {2}' -f $n, [string]$s.Name, $word)
+                AutomationName = ('Stage {0}, {1}: {2}{3}' -f $n, [string]$s.Name, $word, $(if ($meaning) { '. ' + $meaning } else { '' }))
             })
     }
     $partial = [bool](ConvertTo-MspkiGuiFlag $st.Partial)
@@ -170,8 +171,10 @@ function Get-MspkiGuiQuantumStage {
     }
     $headline = $(if ($num -gt 0) { 'Stage {0} of {1}: {2}' -f $num, $all.Count, [string]$st.Name } else { 'Stage 1 not reached yet' })
     if ($partial) { $headline += ' (partial)' }
+    # D100: which stage holds the PKI back, and what a later stage already shows; nothing in results of an older version.
+    $notes = @(foreach ($n in 'Held', 'Already') { if ($null -ne $st.PSObject.Properties[$n]) { @($st.$n) | Where-Object { $_ } | ForEach-Object { Format-MspkiGuiQuantumText -Text ([string]$_) } } })
     return [pscustomobject][ordered]@{
-        Number = $num; Name = [string]$st.Name; Headline = $headline; Partial = $partial; PartialReasons = $reasons
+        Number = $num; Name = [string]$st.Name; Headline = $headline; Notes = $notes; HasNotes = ($notes.Count -gt 0); Partial = $partial; PartialReasons = $reasons
         PartialTitle = $(if ($partial) { 'Partial: this run could not read everything the stage is judged on' } else { '' })
         NextStep = [string]$st.NextStep; Steps = $steps.ToArray(); CriteriaGroups = $groups.ToArray(); HasCriteriaGroups = ($groups.Count -gt 0)
         Pill = $(if ($partial) { New-MspkiGuiPill -Text 'Partial evidence' -Tone Admin -Code 0xE72E } else { $null })
@@ -437,7 +440,7 @@ function Get-MspkiGuiQuantumCoverage {
     <#
     .SYNOPSIS
     What the page is based on: one row per place the engine reads (its coverage list), with the state in words and an icon ("Read",
-    "Not read", "Needs rights", "Not used", "Not built yet") and the engine's own detail. Partial evidence is shown, never hidden:
+    "Partly read", "Not read", "Needs rights", "Not used", "Not built yet") and the engine's own detail. Partial evidence is shown, never hidden:
     Partial is true when a place that matters was not read. Pure.
     #>
     [CmdletBinding()]
@@ -447,6 +450,7 @@ function Get-MspkiGuiQuantumCoverage {
             $pill = switch ([string]$c.State) {
                 'Read' { New-MspkiGuiPill -Text 'Read' -Tone Good -Code 0xE73E }
                 'NeedsRights' { New-MspkiGuiPill -Text 'Needs rights' -Tone Admin -Code 0xE72E }
+                'Partial' { New-MspkiGuiPill -Text 'Partly read' -Tone Admin -Code 0xE9CE }
                 'NotUsed' { New-MspkiGuiPill -Text 'Not used' -Tone Neutral -Code 0xE738 }
                 'NotBuilt' { New-MspkiGuiPill -Text 'Not built yet' -Tone Neutral -Code 0xE946 }
                 'NotRead' { New-MspkiGuiPill -Text 'Not read' -Tone Neutral -Code 0xE9CE }
@@ -457,9 +461,11 @@ function Get-MspkiGuiQuantumCoverage {
                 AutomationName = ('{0}: {1}. {2}' -f [string]$c.Touchpoint, [string]$pill.Text, $detail) }
         })
     $gaps = @($rows | Where-Object { $_.State -in @('NeedsRights', 'NotRead') })
+    $cut = @($rows | Where-Object { $_.State -eq 'Partial' })
+    $cutText = $(if ($cut.Count -gt 0) { ' {0} read only in part.' -f (Format-MspkiGuiCount -Count $cut.Count -Singular 'place was' -Plural 'places were') } else { '' })
     return [pscustomobject][ordered]@{
-        Rows = $rows; HasRows = ($rows.Count -gt 0); Partial = ($gaps.Count -gt 0)
-        Summary = $(if ($rows.Count -eq 0) { '' } elseif ($gaps.Count -eq 0) { 'Every place this page reads was read in this run.' } else { '{0} of {1} places were read; {2} not read in this run.' -f @($rows | Where-Object { $_.State -eq 'Read' }).Count, $rows.Count, (Format-MspkiGuiCount -Count $gaps.Count -Singular 'place was' -Plural 'places were') })
+        Rows = $rows; HasRows = ($rows.Count -gt 0); Partial = ($gaps.Count + $cut.Count -gt 0)
+        Summary = $(if ($rows.Count -eq 0) { '' } elseif ($gaps.Count + $cut.Count -eq 0) { 'Every place this page reads was read in this run.' } elseif ($gaps.Count -eq 0) { '{0} of {1} places were read.{2}' -f @($rows | Where-Object { $_.State -eq 'Read' }).Count, $rows.Count, $cutText } else { '{0} of {1} places were read; {2} not read in this run.' -f @($rows | Where-Object { $_.State -eq 'Read' }).Count, $rows.Count, (Format-MspkiGuiCount -Count $gaps.Count -Singular 'place was' -Plural 'places were') + $cutText })
         Scope = $(if ($null -ne $Model.PSObject.Properties['RelyingPartiesScope']) { [string]$Model.RelyingPartiesScope } else { '' })
     }
 }

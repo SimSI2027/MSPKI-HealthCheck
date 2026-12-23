@@ -186,8 +186,8 @@ The views of the estate:
 - **Issued certificates** (only when the run option *Also read what each CA has issued* was on). For each CA: totals by status, what
   expires within 30, 60 and 90 days, the templates and requesters with the most certificates, certificates from templates the CA no longer
   publishes, and a searchable table (also `issued-certificates.csv`). It reads request id, template, requester, common name, validity,
-  serial number and status, never a certificate itself. It needs the CA administration view component (part of the AD CS management
-  tools) on the computer that runs the tool and Read permission on the CA; otherwise each CA says which is missing. A CA database can be
+  serial number, status, and the key algorithm and length (counted per algorithm for Quantum Readiness; the counts are in the finding of that CA and in `QuantumInventory.json`), never a certificate
+  itself. It needs the CA administration view component (part of the AD CS management tools) on the computer that runs the tool and Read permission on the CA; otherwise each CA says which is missing. A CA database can be
   large: the read is paged, capped at 50,000 rows per CA (`-IssuedCertificateMaxRows`), time-limited and can be cancelled.
 - **Addresses.** Every address the run found, with what each layer (DNS, TCP, HTTP, TLS, content) saw.
 - **This computer.** The certificates this computer holds from your company PKI, soonest to expire first.
@@ -272,7 +272,11 @@ The run folder also has `QuantumInventory.csv` and `QuantumInventory.json`, one 
 | 1 | Know | The tool can name the key and signature algorithm of every CA certificate it found |
 | 2 | Prepare | At least one CA server can issue ML-DSA, at least one template can issue post-quantum certificates, and a capable CA publishes its certificate and CRL over HTTP |
 | 3 | Pilot | A post-quantum hierarchy has a complete, verified chain from a post-quantum root, its CRLs were fetched over HTTP in this run, and a post-quantum template is published on its issuing CA |
-| 4 | Transition | Post-quantum (or combined) certificates are in use outside the pilot: a PKI service, or an address on your watch-list, presents one |
+| 4 | Transition | Post-quantum (or combined) certificates are in use outside the pilot: a PKI service or an address on your watch-list presents one, or (with the issued-certificate option) a CA issued a valid one to somebody other than this computer and your account |
+
+The page has one line under each name that says what it means. A stage counts only when **every stage before it** is met. When a later
+stage already shows something, the page says it as a sentence of its own, for example "1 post-quantum certificate is already in use.",
+and names the stage that holds the PKI back: not met yet, or not checked in full.
 
 Each condition is shown as **met**, **not met** or **could not check**, with the evidence, and the section says what to do next.
 **Not met** means that the run looked and has the evidence. What it could not read is **could not check**, with the reason: the exact right
@@ -305,7 +309,21 @@ make the run incomplete.
 
 A normal domain user gets the section. A CA host's Windows version and the CA's key provider need local Administrators on that host.
 The tool looks only at the PKI servers it found and at this computer; it never lists the other computers of your domain, so check
-whether they can use post-quantum certificates with your own management tools. It does not yet count issued certificates by algorithm.
+whether they can use post-quantum certificates with your own management tools. Certificates that a CA issued are counted by algorithm only
+with the option *Also read what each CA has issued*. When that read was cut short (the row limit, or a cancelled run), the newest
+certificates are missing, so the page says "Partly read" and stage 4 says "could not check", never "not met".
+
+### Weak today: a health check of its own
+
+Some cryptography is a problem now, not in 2030, so it is a **Warning** among the normal findings and counts in the score, unlike Quantum
+Readiness. The check looks at every CA certificate, at what each CA signs today, and at every published template, for:
+
+- SHA-1 or MD5 signatures;
+- RSA keys under 2048 bits;
+- elliptic curves under 256 bits (also curves with an unusual name: the size then comes from the key itself);
+- DSA keys, at any size.
+
+It needs no more than a normal domain user. What was not read is said as "not fully checked", never as a Pass.
 
 The full guide, with every finding and the export columns, is `docs/HOWTO/quantum-readiness.md` in the project repository.
 

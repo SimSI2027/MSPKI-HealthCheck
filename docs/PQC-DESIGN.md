@@ -86,7 +86,9 @@ This is a fact per hierarchy, never the headline.
 
 ## 6. The headline: readiness stage
 
-Four stages. The overall stage is the highest one whose criteria all hold. The page always shows the next step in one plain sentence.
+Four stages. The overall stage is the last one of the unbroken run from stage 1 whose criteria all hold (owner decision D100, 2026-12-14; until then the
+highest one). What a later stage already shows stays as a sentence of its own. One plain line under each stage name says what it means (D101).
+The page always shows the next step in one plain sentence.
 
 | Stage | Name | Criteria |
 |---|---|---|

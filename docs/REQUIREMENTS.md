@@ -523,7 +523,7 @@ Each requirement has an id and a test. "Lab-proven" means all four steps ran in 
 ### 11.3 "Issued certificates" view
 | Id | Requirement | Test |
 |---|---|---|
-| IC-01 | An opt-in switch (off by default) reads what each CA has issued: request id, template, requester, common name, valid from, valid to, serial number, status. Never a certificate or key blob. | Parameter test (default off); column list test. |
+| IC-01 | An opt-in switch (off by default) reads what each CA has issued: request id, template, requester, common name, valid from, valid to, serial number, status, key algorithm and length (counted per algorithm for Quantum Readiness, not in the CSV). Never a certificate or key blob. | Parameter test (default off); column list test. |
 | IC-02 | It runs only when the in-box CA administration view component exists on the computer and the account may read the CA. Otherwise one honest, distinct status per CA: component not present (`UNSUPPORTED`), or permission denied (`PERMISSION_DENIED`), each saying what is needed. | Fake view: component missing; access denied; both give their own status. |
 | IC-03 | Read-only, paged, capped (default 50,000 rows per CA; the result says when it was truncated), cancellable, with a time limit per CA. | Fake view with more rows than the cap: truncated flag and count; time-limit fake. |
 | IC-04 | Summaries: per CA and template counts; certificates expiring within 30, 60 and 90 days; top requesters; certificates from templates that no CA publishes now. In `results.json`; the rows in `issued-certificates.csv` under the run folder. | Model test over a fake result set. |
