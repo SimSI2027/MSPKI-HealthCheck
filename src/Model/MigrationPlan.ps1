@@ -361,6 +361,75 @@ function Get-MspkiMigrationCaFacts {
     return [pscustomobject][ordered]@{ CA = $CAName; Offline = $offline; Facts = @($facts); Addresses = @($addresses); Issued = @($issued | ForEach-Object { (& $tpOf $_) }); CdpContainer = $ldapContainer }
 }
 
+function Get-MspkiMigrationSizeText {
+    param($Bytes)
+    $b = [double]$Bytes; $inv = [System.Globalization.CultureInfo]::InvariantCulture
+    foreach ($u in @(@('GB', 1GB), @('MB', 1MB), @('KB', 1KB))) { if ($b -ge $u[1]) { return ('{0} {1}' -f [Math]::Round($b / $u[1], 1).ToString($inv), $u[0]) } }
+    return ('{0} bytes' -f $b.ToString($inv))
+}
+
+function Get-MspkiMigrationPeriodText([string]$Period) {
+    # A CA period as it is stored ("1 Weeks", "2 Years") in plain words ("1 week", "2 years").
+    if ($Period -notmatch '^\s*(\d+)\s+([A-Za-z]+?)s?\s*$') { return $Period }
+    return ('{0} {1}{2}' -f $Matches[1], $Matches[2].ToLowerInvariant(), $(if ($Matches[1] -ne '1') { 's' }))
+}
+
+function Get-MspkiMigrationFactText {
+    <#
+    .SYNOPSIS
+    The value of one fact of a migration plan in plain words, for the written plan and the window: never the raw data. Empty when the fact
+    has no value (its state and reason say why). A value whose shape is not known is listed as "name: value" pairs.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)][AllowNull()]$Fact)
+    if ($null -eq $Fact -or [string]$Fact.State -notin @('Confirmed', 'Inferred')) { return '' }
+    $v = $Fact.Value
+    $p = { param([string]$n) [string](Get-MspkiMigrationProp $v $n) }
+    $day = { param($t) $s = [string]$t; if ($s -match '^\d{4}-\d\d-\d\d') { $s.Substring(0, 10) } elseif ($s) { $s } else { 'an unknown date' } }
+    $list = { param($items) $l = @($items | Where-Object { $null -ne $_ -and [string]$_ -ne '' }); if ($l.Count) { $l -join ', ' } else { 'none' } }
+    switch ([string]$Fact.Id) {
+        'ca.type' { return (Get-MspkiMigrationWord -Kind CaType -Value ([string]$v)) }
+        'ca.exitmodules' { return (& $list @($v)) }
+        'ca.templates' { return (& $list @($v)) }
+        'ca.addresses' { $n = @($v).Count; return ('{0} address{1}: listed under Addresses' -f $n, $(if ($n -ne 1) { 'es' })) }
+        'ca.cert' { return ('{0}, signature {1}, valid until {2}, thumbprint {3}' -f (& $p 'Key'), (& $p 'Signature'), (& $day (& $p 'NotAfter')), (& $p 'Thumbprint')) }
+        'ca.generations' {
+            $g = @(@($v) | Where-Object { $null -ne $_ } | ForEach-Object { '{0}: valid until {1}, thumbprint {2}' -f $(if ([string]$_.Lifecycle -eq 'Current') { 'current' } else { 'earlier' }), (& $day $_.NotAfter), [string]$_.Thumbprint })
+            return $(if ($g.Count) { $g -join '; ' } else { 'none read' })
+        }
+        'ca.periods' {
+            $x = { param([string]$n) $t = Get-MspkiMigrationPeriodText (& $p $n); if ($t -and $t -notmatch '^0 ') { ' (overlap ' + $t + ')' } else { '' } }
+            $d = & $p 'DeltaCrl'
+            return ('certificates for up to {0}; base CRL every {1}{2}; {3}' -f (Get-MspkiMigrationPeriodText (& $p 'Validity')), (Get-MspkiMigrationPeriodText (& $p 'Crl')), (& $x 'CrlOverlap'), $(if (-not $d -or $d -match '^\s*0\s') { 'no delta CRL' } else { 'delta CRL every ' + (Get-MspkiMigrationPeriodText $d) + (& $x 'DeltaCrlOverlap') }))
+        }
+        'ca.publication' { return ('CRL: {0}; CA certificate: {1} (as certutil shows them: the number holds the options, %1 to %14 are filled in by the CA)' -f (& $list @(Get-MspkiMigrationProp $v 'Crl')), (& $list @(Get-MspkiMigrationProp $v 'CaCert'))) }
+        'ca.database' {
+            $one = { param($what, $dir, $bytes, $files) '{0} in {1}: {2}{3}' -f $what, (& $p $dir), (Get-MspkiMigrationSizeText (Get-MspkiMigrationProp $v $bytes)), $(if ((& $p $files)) { ' in {0} file{1}' -f (& $p $files), $(if ((& $p $files) -ne '1') { 's' }) }) }
+            return ((& $one 'database' 'DatabaseDirectory' 'DatabaseBytes' 'DatabaseFiles') + '; ' + (& $one 'log' 'LogDirectory' 'LogBytes' 'LogFiles'))
+        }
+        'ca.capolicy' {
+            if (-not [bool](Get-MspkiMigrationProp $v 'Present')) { return ('not there ({0})' -f (& $p 'Path')) }
+            return ('there: {0}, {1} bytes, changed {2}' -f (& $p 'Path'), (& $p 'Size'), (& $day (& $p 'LastModified')))
+        }
+        'ca.platform' {
+            $parts = @()
+            if ([bool](Get-MspkiMigrationProp $v 'OsRead')) { $n = & $p 'OsProductName'; $parts += ('{0}{1}{2}' -f $(if ($n) { $n + ', build ' } else { 'Windows build ' }), (& $p 'OsBuild'), $(if ((& $p 'OsUbr')) { '.' + (& $p 'OsUbr') })) } else { $parts += 'Windows version not read' }
+            if ([bool](Get-MspkiMigrationProp $v 'CspRead')) { $parts += ('key provider {0}{1}' -f (& $p 'CspProvider'), $(if ((& $p 'CNGHashAlgorithm')) { ', hash ' + (& $p 'CNGHashAlgorithm') })) } else { $parts += 'key provider not read' }
+            return ($parts -join '; ')
+        }
+        'ca.crl' { $d = [int](Get-MspkiMigrationProp $v 'DaysLeft'); return ('number {0}, next update {1} ({2})' -f (& $p 'Number'), (& $day (& $p 'NextUpdate')), $(if ($d -lt 0) { 'already past' } else { '{0} day{1} after this plan' -f $d, $(if ($d -ne 1) { 's' }) })) }
+        'root.evidence' {
+            $age = Get-MspkiMigrationProp $v 'AgeDays'
+            return ('results file made on {0} on {1}{2}, as {3}; file {4}' -f (& $p 'SourceComputer'), (& $day (& $p 'RunStartedUtc')), $(if ($null -ne $age -and [int]$age -ge 0) { ', {0} day{1} before this plan' -f [int]$age, $(if ([int]$age -ne 1) { 's' }) }), $(if ([bool](Get-MspkiMigrationProp $v 'RunAsAdministrator')) { 'administrator' } else { 'a user who is not an administrator' }), (& $p 'File'))
+        }
+    }
+    if ($null -eq $v) { return '' }
+    if ($v -is [bool]) { return $(if ($v) { 'yes' } else { 'no' }) }
+    if ($v -is [string] -or $v -is [ValueType]) { return [string]$v }
+    $flat = { param($o) if ($null -eq $o) { '' } elseif ($o -is [string] -or $o -is [ValueType]) { [string]$o } elseif ($o -is [System.Collections.IEnumerable]) { (@($o | ForEach-Object { & $flat $_ })) -join ', ' } else { (@($o.PSObject.Properties | ForEach-Object { $_.Name + ' ' + (& $flat $_.Value) })) -join '; ' } }
+    return [string](& $flat $v)
+}
+
 function Get-MspkiMigrationFactValue {
     param($Facts, [string]$Id)
     return @($Facts.Facts | Where-Object { $_.Id -eq $Id })[0]

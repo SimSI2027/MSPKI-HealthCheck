@@ -57,9 +57,7 @@ function ConvertTo-MspkiMigrationMarkdown {
         & $ln ''
         & $ln '| Fact | Value | State | Source, right or reason |'; & $ln '|---|---|---|---|'
         foreach ($f in @($p.Facts)) {
-            $v = $f.Value
-            $vt = $(if ($null -eq $v) { '' } elseif ($f.Id -eq 'ca.type') { & $wd CaType $v } elseif ($v -is [string] -or $v -is [int] -or $v -is [bool]) { [string]$v } else { (ConvertTo-Json -InputObject $v -Depth 4 -Compress) })
-            if ($vt.Length -gt 400) { $vt = $vt.Substring(0, 400) + '...' }
+            $vt = Get-MspkiMigrationFactText -Fact $f
             & $ln ('| {0} | {1} | {2} | {3} |' -f (& $m $f.Name), (& $m $vt), (& $wd Evidence $f.State), (& $m $(if ($f.State -eq 'Inaccessible') { 'Needs ' + $f.Right } elseif ($f.Reason) { $f.Reason } else { $f.Source })))
         }
         & $ln ''
