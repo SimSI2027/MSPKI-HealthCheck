@@ -354,21 +354,44 @@ function New-MspkiGuiPkiCaColumn {
     $i = [int]$Column.Index
     # GUI-2: the template of column i is the same for every run. It is built once, from element factories (no markup is parsed: parsing
     # twenty templates took most of the time a new run needs to appear), and kept. A glyph in its tone, then the word of the cell, side
-    # by side in a dock panel; the glyph takes its look and its vertical centring from a style of the page (PkiCellGlyph).
+    # by side in a dock panel. LAB-7: both are drawn only (styles PkiCellIcon and PkiCellWord), so that a filter, a chip or a sort of a
+    # large matrix is quick in a used window too: Windows' accessibility service is told of every text of a cell by itself, and the cell
+    # already says its template, its CA and its state in words. Without the file of the window's font the word is a text, as before.
     if ($null -eq $script:MspkiGuiPkiCellTemplates) { $script:MspkiGuiPkiCellTemplates = @{} }
     if (-not $script:MspkiGuiPkiCellTemplates.ContainsKey($i)) {
-        $tbType = [System.Windows.Controls.TextBlock]
+        $tbType = [System.Windows.Controls.TextBlock]; $drawn = [System.Windows.Documents.Glyphs]
         $panel = New-Object System.Windows.FrameworkElementFactory([System.Windows.Controls.DockPanel])
-        $glyph = New-Object System.Windows.FrameworkElementFactory($tbType)
-        $glyph.SetResourceReference([System.Windows.FrameworkElement]::StyleProperty, 'PkiCellGlyph')
+        $glyph = New-Object System.Windows.FrameworkElementFactory($drawn)
+        $glyph.SetValue([System.Windows.FrameworkElement]::StyleProperty, $ui.TabPki.FindResource('PkiCellIcon'))
         $glyph.SetBinding([System.Windows.FrameworkElement]::TagProperty, (New-Object System.Windows.Data.Binding(('[T{0}]' -f $i))))
-        $glyph.SetBinding($tbType::TextProperty, (New-Object System.Windows.Data.Binding(('[G{0}]' -f $i))))
-        # (The word needs no style of its own: the cell centres its content, and the glyph centres itself beside the word.)
-        $word = New-Object System.Windows.FrameworkElementFactory($tbType)
-        $word.SetBinding($tbType::TextProperty, (New-Object System.Windows.Data.Binding(('[W{0}]' -f $i))))
+        $glyph.SetBinding($drawn::UnicodeStringProperty, (New-Object System.Windows.Data.Binding(('[G{0}]' -f $i))))
+        if ($null -ne $ui.TabPki.TryFindResource('F.TextFile')) {
+            $word = New-Object System.Windows.FrameworkElementFactory($drawn)
+            $word.SetValue([System.Windows.FrameworkElement]::StyleProperty, $ui.TabPki.FindResource('PkiCellWord'))
+            $word.SetBinding($drawn::UnicodeStringProperty, (New-Object System.Windows.Data.Binding(('[W{0}]' -f $i))))
+        }
+        else {
+            # (The word needs no style of its own: the cell centres its content, and the glyph centres itself beside the word.)
+            $word = New-Object System.Windows.FrameworkElementFactory($tbType)
+            $word.SetBinding($tbType::TextProperty, (New-Object System.Windows.Data.Binding(('[W{0}]' -f $i))))
+        }
         $panel.AppendChild($glyph); $panel.AppendChild($word)
+        # Nothing is built in an empty cell (most cells of a large matrix are empty): the content appears only with a word to show.
+        $ctl = [System.Windows.Controls.Control]
+        $inner = New-Object System.Windows.Controls.ControlTemplate($ctl)
+        $inner.VisualTree = $panel
+        $inner.Seal()
+        $show = New-Object System.Windows.Style($ctl)
+        $show.Setters.Add((New-Object System.Windows.Setter($ctl::TemplateProperty, $inner)))
+        $none = New-Object System.Windows.DataTrigger
+        $none.Binding = New-Object System.Windows.Data.Binding(('[W{0}]' -f $i)); $none.Value = ''
+        $none.Setters.Add((New-Object System.Windows.Setter($ctl::TemplateProperty, $null)))
+        $show.Triggers.Add($none)
+        $cell = New-Object System.Windows.FrameworkElementFactory($ctl)
+        $cell.SetValue([System.Windows.UIElement]::FocusableProperty, $false)
+        $cell.SetValue([System.Windows.FrameworkElement]::StyleProperty, $show)
         $dt = New-Object System.Windows.DataTemplate
-        $dt.VisualTree = $panel
+        $dt.VisualTree = $cell
         $dt.Seal()
         $script:MspkiGuiPkiCellTemplates[$i] = $dt
     }

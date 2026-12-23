@@ -85,6 +85,9 @@ function New-MspkiGuiWindow {
     # The icon font of this Windows, for the icons that are drawn only (theme styles Icon and ToneIcon).
     $faces = @(Get-MspkiGuiIconFace -Window $window)
     if ($faces.Count -gt 0) { $window.Resources['F.IconFile'] = $faces[0].FontUri }
+    # ... and the file of the window's own font, for the words of a large table that are drawn only (style PkiCellWord).
+    $face = $null
+    if ((New-Object System.Windows.Media.Typeface(([string]$window.FontFamily.Source -split ',')[0].Trim())).TryGetGlyphTypeface([ref]$face)) { $window.Resources['F.TextFile'] = $face.FontUri }
     $ui = @{}
     foreach ($m in [regex]::Matches($xaml, 'x:Name="(\w+)"')) {
         $n = $m.Groups[1].Value

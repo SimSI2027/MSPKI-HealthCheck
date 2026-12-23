@@ -2736,6 +2736,24 @@
                 <Setter Property="AutomationProperties.Name" Value="{Binding [Say]}"/>
                 <Setter Property="Height" Value="NaN"/>
                 <Setter Property="MinHeight" Value="36"/>
+                <!-- LAB-7: the theme's row without its two unused parts (row header, row details): fewer parts to build and to report per row. -->
+                <Setter Property="Template">
+                  <Setter.Value>
+                    <ControlTemplate TargetType="DataGridRow">
+                      <Border x:Name="DGR_Border" Background="{TemplateBinding Background}" BorderBrush="{DynamicResource B.Divider}" BorderThickness="0,0,0,1" SnapsToDevicePixels="True">
+                        <Grid>
+                          <DataGridCellsPresenter ItemsPanel="{TemplateBinding ItemsPanel}" SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}"/>
+                          <Border x:Name="Mark" Width="3" HorizontalAlignment="Left" Background="{DynamicResource B.Accent}" Margin="0,6" CornerRadius="1.5" Visibility="Collapsed"/>
+                        </Grid>
+                      </Border>
+                      <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="DGR_Border" Property="Background" Value="{DynamicResource B.Hover}"/></Trigger>
+                        <Trigger Property="IsSelected" Value="True"><Setter TargetName="DGR_Border" Property="Background" Value="{DynamicResource B.Select}"/><Setter TargetName="Mark" Property="Visibility" Value="Visible"/></Trigger>
+                        <Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter TargetName="DGR_Border" Property="BorderBrush" Value="{DynamicResource B.AccentStroke}"/></Trigger>
+                      </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                  </Setter.Value>
+                </Setter>
                 <Style.Triggers>
                   <DataTrigger Binding="{Binding [PublishedOn]}" Value="0"><Setter Property="Foreground" Value="{DynamicResource B.Muted}"/></DataTrigger>
                   <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=DataGrid}}" Value="Narrow"><Setter Property="MinHeight" Value="30"/></DataTrigger>
@@ -2770,6 +2788,25 @@
               <!-- The glyph of a matrix cell (the page code builds the cell templates: this glyph in its tone, then the word). -->
               <Style x:Key="PkiCellGlyph" TargetType="TextBlock" BasedOn="{StaticResource PkiToneGlyph}">
                 <Setter Property="VerticalAlignment" Value="Center"/>
+              </Style>
+              <!-- LAB-7: the same icon and the word of a matrix cell, drawn only (theme style Icon): a large matrix holds hundreds of cells, and
+                   Windows' accessibility service is told of every text by itself. The cell says its template, its CA and its state in words. -->
+              <Style x:Key="PkiCellIcon" TargetType="Glyphs" BasedOn="{StaticResource Icon}">
+                <Setter Property="Fill" Value="{DynamicResource B.NeutralFore}"/>
+                <Setter Property="FontRenderingEmSize" Value="12"/>
+                <Setter Property="Margin" Value="0,0,6,0"/>
+                <Style.Triggers>
+                  <Trigger Property="Tag" Value="Good"><Setter Property="Fill" Value="{DynamicResource B.GoodFore}"/></Trigger>
+                  <Trigger Property="Tag" Value="Warn"><Setter Property="Fill" Value="{DynamicResource B.WarnFore}"/></Trigger>
+                  <Trigger Property="Tag" Value="Bad"><Setter Property="Fill" Value="{DynamicResource B.BadFore}"/></Trigger>
+                  <Trigger Property="Tag" Value="Info"><Setter Property="Fill" Value="{DynamicResource B.InfoFore}"/></Trigger>
+                  <Trigger Property="Tag" Value="Admin"><Setter Property="Fill" Value="{DynamicResource B.AdminFore}"/></Trigger>
+                </Style.Triggers>
+              </Style>
+              <Style x:Key="PkiCellWord" TargetType="Glyphs" BasedOn="{StaticResource Icon}">
+                <Setter Property="FontUri" Value="{DynamicResource F.TextFile}"/>
+                <Setter Property="FontRenderingEmSize" Value="{Binding Path=(TextElement.FontSize), RelativeSource={RelativeSource Self}}"/>
+                <Setter Property="TextOptions.TextRenderingMode" Value="Auto"/>
               </Style>
               <!-- One CA of the hierarchy: indented under its issuer, with what a PKI owner asks first. The whole row is read as one sentence. -->
               <DataTemplate x:Key="PkiHierRow">
@@ -3074,14 +3111,22 @@
                                     <!-- Wide layout only: the template's own name beside its display name (it is always in the tooltip and the pane). -->
                                     <!-- GUI-2 A1 (D12): a long name takes a second line instead of ending in an ellipsis. -->
                                     <TextBlock DockPanel.Dock="Left" Text="{Binding [Title]}" FontWeight="SemiBold" TextWrapping="Wrap" MaxHeight="34" LineHeight="17" LineStackingStrategy="BlockLineHeight" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
-                                    <TextBlock Text="{Binding [NameShown]}" FontSize="12" Foreground="{DynamicResource B.Muted}" Margin="12,0,0,0" TextAlignment="Right" TextTrimming="CharacterEllipsis" VerticalAlignment="Center">
-                                      <TextBlock.Style>
-                                        <Style TargetType="TextBlock">
-                                          <Setter Property="Visibility" Value="Collapsed"/>
-                                          <Style.Triggers><DataTrigger Binding="{Binding Tag, ElementName=PkiGrid}" Value="Wide"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers>
+                                    <!-- LAB-7: built only when it is shown (a hidden text costs as much as a visible one in a used window). -->
+                                    <Control Focusable="False">
+                                      <Control.Style>
+                                        <Style TargetType="Control">
+                                          <Style.Triggers>
+                                            <DataTrigger Binding="{Binding Tag, ElementName=PkiGrid}" Value="Wide">
+                                              <Setter Property="Template">
+                                                <Setter.Value>
+                                                  <ControlTemplate TargetType="Control"><TextBlock Text="{Binding [NameShown]}" FontSize="12" Foreground="{DynamicResource B.Muted}" Margin="12,0,0,0" TextAlignment="Right" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/></ControlTemplate>
+                                                </Setter.Value>
+                                              </Setter>
+                                            </DataTrigger>
+                                          </Style.Triggers>
                                         </Style>
-                                      </TextBlock.Style>
-                                    </TextBlock>
+                                      </Control.Style>
+                                    </Control>
                                   </DockPanel>
                                 </DataTemplate>
                               </DataGridTemplateColumn.CellTemplate>
@@ -3090,10 +3135,24 @@
                               <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
                                   <!-- GUI-7 W-24: the words take a second line before they are cut ("No object i..." read as a riddle). -->
-                                  <DockPanel>
-                                    <TextBlock DockPanel.Dock="Left" Style="{StaticResource PkiToneGlyph}" Tag="{Binding [RiskTone]}" Text="{Binding [RiskGlyph]}" VerticalAlignment="Center"/>
-                                    <TextBlock Text="{Binding [RiskText]}" ToolTip="{Binding [RiskText]}" VerticalAlignment="Center" TextWrapping="Wrap" MaxHeight="34" LineHeight="17" LineStackingStrategy="BlockLineHeight" TextTrimming="CharacterEllipsis"/>
-                                  </DockPanel>
+                                  <!-- LAB-7: nothing is built in the cell of a template without a finding. -->
+                                  <Control Focusable="False">
+                                    <Control.Style>
+                                      <Style TargetType="Control">
+                                        <Setter Property="Template">
+                                          <Setter.Value>
+                                            <ControlTemplate TargetType="Control">
+                                                  <DockPanel>
+                                                    <Glyphs DockPanel.Dock="Left" Style="{StaticResource PkiCellIcon}" Tag="{Binding [RiskTone]}" UnicodeString="{Binding [RiskGlyph]}"/>
+                                                    <TextBlock Text="{Binding [RiskText]}" ToolTip="{Binding [RiskText]}" VerticalAlignment="Center" TextWrapping="Wrap" MaxHeight="34" LineHeight="17" LineStackingStrategy="BlockLineHeight" TextTrimming="CharacterEllipsis"/>
+                                                  </DockPanel>
+                                            </ControlTemplate>
+                                          </Setter.Value>
+                                        </Setter>
+                                        <Style.Triggers><DataTrigger Binding="{Binding [RiskText]}" Value=""><Setter Property="Template" Value="{x:Null}"/></DataTrigger></Style.Triggers>
+                                      </Style>
+                                    </Control.Style>
+                                  </Control>
                                 </DataTemplate>
                               </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
