@@ -26,12 +26,26 @@
 - Every list, table, tree and drop-down of the window shows where the keyboard is, with a ring that stands out from the row in the light
   and the dark theme and in every Windows contrast theme. (History showed nothing; others showed only which row was chosen.)
 - The fix scripts and their guide no longer name documents that are not part of the product.
+- When one server is off, the Overview's first action is that server, and the findings that follow from it say so. Before, one server that was
+  off looked like several separate problems.
+- NTAuth: a certificate that only looks like one of your CAs no longer passes, and the warning about a CA that is not in the forest states what
+  was seen and names the reasons why it may be there on purpose (a cloud CA, a third-party CA, another forest, your own root).
+- Offline-root import: when the root's certificate is not in the directory, the message says what to do next.
+- Migration plan: every fact in plain words, no raw data; the HTML page is complete; a CA name with quotes or a dollar sign is one safe value in
+  a command; on a server without a CA the names move only after its roles run on the new server.
+- RP-34 removes and restores every HTTP binding by its exact name. An IPv6 binding could not be removed, and its undo line was wrong.
+- RP-16 and RP-34 say first when the window is not elevated. Before, RP-16 said that Web Enrollment is not installed.
+- RP-41 says which CAs it is for (the server was lost or wiped without uninstalling), handles earlier certificates of a renewed CA, and says what to do
+  when it is the only certificate on the list.
+- "CAs and templates": filters, sorting and the CA choice are about twice as quick in a window that has been in use for a while.
 
 ### Changed
 - A Quantum Readiness stage counts only when every stage before it is met. One certificate no longer lifts a PKI to stage 4; that it is
   already in use stays on the page as its own sentence.
 - RP-16 (Web Enrollment sign-in) checks that `/CertSrv` exists on this server and stops, with nothing changed, where it does not.
 - RP-16 and RP-34 end with the exit codes 0, 1 and 2 like the other scripts (43 of the 44; RP-33 is withdrawn).
+- **RP-37 and RP-41** (the directory entry and the NTAuth certificate of a retired CA) are now offered: 29 Offerable, 14 Under revision, 1 Withdrawn. They need the
+  proof that the server no longer exists and the typed name of the CA, and they are never one-click fixes.
 
 ## 0.1.0-test2 - 2026-12-13
 

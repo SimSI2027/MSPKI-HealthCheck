@@ -166,7 +166,7 @@ Readiness, has no Ctrl+number key: open it from the navigation pane, from its li
   card. The script screen says which cause it repairs, why the fix works, the risk, the rights needed and where to run it, the values
   filled from the finding (anything uncertain stays `<REPLACE-ME:...>`), how to verify and how to undo, and how it was proven in the lab.
   The window **never runs it**: you copy or save it, read it and run it yourself (`docs/USER-GUIDE.md`, "Copy fix script"). The catalog
-  holds 44 scripts: 27 are offered, 16 are under revision and 1 is withdrawn.
+  holds 44 scripts: 29 are offered, 14 are under revision and 1 is withdrawn.
 
 ### Rules worth knowing
 

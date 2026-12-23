@@ -1971,3 +1971,13 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
   258 and 264 after; the two new ones are the weak-today findings.
 - New: C4C-01 to C4C-09, no merge blocker. Before the next release: C4C-01 (a Pass with a lookalike in NTAuth) and C4C-02 (the Warning says more than was seen).
 - Next: a short builder session for C4C-01 and C4C-02; session MIG-GUI starts from `main`; the owner decides on switching `root-ca01` on again and on RP-41.
+
+## 2026-12-23: LAB-7, first half: the repairs of CHECK-4C, the legacy PKI awake, the last directory scripts (record `docs/LAB-7.md`)
+- One server that is off is now the first action on the Overview, and what follows from it says so (made red with the two real outage runs first).
+- Legacy PKI: CRLs published, Certificate Services on `sub-ca01` started, the OCSP responder restarted once. Baseline: administrator 282 findings, standard account 275, exit 3.
+- Closed: C4C-01 to C4C-09, C4B-01, C4B-02, C4B-03, C4B-07, C4B-09, C4-14, F4B-2, F3B-10, F3C-1. Partly: F4B-1 (the matrix is about twice as quick in a used window; chip,
+  sort and CA choice still take about 64 ms).
+- DIR-1 passed: RP-41 and RP-37 are Offerable (D107). RP-34 and RP-16 passed a live cycle each; the one of RP-34 found that it could not remove an IPv6 binding (fixed, run again).
+  States: 29 Offerable, 14 Under revision, 1 Withdrawn. Every lab change restored, hash-equal.
+- A mistake: a red test run added one binding to the dev VM's own IIS; removed, hash-equal; `Assert-TestStandIn` now stops any test that would run such a text.
+- Next: the grand lab test (`docs/LAB-8.md`).

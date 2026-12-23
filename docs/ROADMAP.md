@@ -365,7 +365,7 @@ of every defect of the independent round is in `docs/REVIEW-GUI-1.md` ("Status a
   wording of the run limits and of some finding messages (they name components such as the CA database reader).
 - [ ] **The Findings filter row at the minimum size** takes three lines once the "Fix script" chip is there (R15: a collapsible row).
 ## Fix scripts (FIX-3 Part D, 2026-11-30; completed in FIX-4, 2026-12-01): the catalog is data; the screen comes next
-*The counts below are those of their date. Current (FIX-12): 44 entries, 27 offerable, 16 under revision, 1 withdrawn (`docs/FIX-12.md`).*
+*The counts below are those of their date. Current (LAB-7): 44 entries, 29 offerable, 14 under revision, 1 withdrawn (`docs/LAB-7.md`).*
 - [x] **Catalog** `src/Knowledge/FixScripts.*.psd1`, loader and matcher in `src/Model/FixScripts.ps1`, the matching ids on each finding in
   results.json (`FixScripts`). FIX-4: 26 entries, **24 offerable** (RP-01 to RP-24 and RP-26), RP-25 proven but not offered (no finding,
   F4-05). Awaiting independent verification.
@@ -762,7 +762,7 @@ work of GUI-9; the list with files and places is in `docs/FIX-3B.md`, "For GUI-9
 | F3B-7 | C3B-19, texts. Some shipped texts, script comments among them, name documents that are not in the release zip. | The advice texts: done in FIX-3C (`tests/Fix3c.Pointers.Tests.ps1`). The catalog scripts ("playbook RP-nn" in their headers, one message of RP-20): done in FIX-4 of 2026-12-14, with C3C-09 |
 | F3B-8 | RP-16 (D90): a real check that `/CertSrv` exists, and the exit-code conversion, then a live cycle on the legacy root CA's Web Enrollment. | **Done in FIX-4 of 2026-12-14:** RP-16 refuses (exit 1, nothing changed) where there is no `/CertSrv`, follows the exit codes, and passed a live cycle on the legacy root CA's Web Enrollment |
 | F3B-9 | RP-34: the exit-code conversion, then a live cycle on the CEP/CES server. | **Done in FIX-4 of 2026-12-14:** RP-34 follows the exit codes and passed a live cycle on the CEP/CES server. The finding itself was not seen in that cycle (the site has no HTTP binding); its detection is proven by FIX-13 |
-| F3B-10 | RP-41 (NTAuth entry of a retired CA) is Under revision. Until it is decided, RP-37 can rarely finish: a retired CA usually still has its certificate in NTAuth, and RP-37 rightly refuses then. | **Waiting:** decide RP-41, then a directory session of its own (D104) |
+| F3B-10 | RP-41 (NTAuth entry of a retired CA) is Under revision. Until it is decided, RP-37 can rarely finish: a retired CA usually still has its certificate in NTAuth, and RP-37 rightly refuses then. | **Done in LAB-7** (owner decisions D106, D107): RP-41 repaired and proven with RP-37 in one directory cycle; both are Offerable. |
 | F3B-11 | D86: the release zip ships every file README.md links to, images and animations included. The FIX-3B prompt did not list it and did not allow a change of the release builder, so it was not built. | Done in FIX-3C |
 
 ## CHECK-3C and FIX-3C follow-ups (2026-12-12; records: `docs/CHECK-3C.md`, `docs/FIX-3C.md`)
@@ -778,7 +778,7 @@ C3C-01, 02, 03, 04 and 06 were closed in FIX-3C. Everything below is for after t
 | C3C-11 | window, small | Windows contrast themes: the focus ring on a selected row, and on the page on show in the page list, is weak (1.4:1 to 1.9:1; 3:1 is the recommended floor). It needs a palette colour of its own. | **Done in REL-2D:** the ring has the highlight's own text colour on a selected row: 7.89, 7.00, 7.33 and 7.96:1 |
 | C3C-12 | window, small | The Hierarchy list shows three CAs at the minimum window size. | **Done in REL-2D:** four CAs stand there whole, for an administrator and for a normal user, with a results file open; taller windows are unchanged |
 | C3C-13 | window, small | The details pane shows the raw value "QuantumVulnerable"; one date column is 2 px too narrow. | **Done in REL-2D** |
-| F3C-1 | script, lab | RP-37: a live proof that it refuses while the retired CA's certificate is still in NTAuth, made together with RP-41 (see F3B-10). | **Waiting:** the same directory session, after RP-41 is decided (D104) |
+| F3C-1 | script, lab | RP-37: a live proof that it refuses while the retired CA's certificate is still in NTAuth, made together with RP-41 (see F3B-10). | **Done in LAB-7**: RP-37 refused live (exit 1, nothing changed) while the certificate was in NTAuth, and finished after RP-41 had taken it out. |
 
 ## PQC-2 follow-ups (2026-12-10; record: `docs/PQC-2.md`; branch `feature/quantum-readiness-2`, not merged)
 | # | Item | State |
@@ -834,10 +834,10 @@ F3B-9, F3B-10, F3C-1, R2D-1) and the plan for C3C-09: sections 6 and 7.
 | C4-08 | **Merge blocker**, `feature/migration-planner` | The offline-root import refuses every genuine file | **Fixed in FIX-4 of 2026-12-14** (`tests/Fix4b.RootEvidence.Tests.ps1`, and both offline roots' real published certificates, the roots off); CHECK-4B confirms |
 | C4-09, C4-10, C4-11 | Before a merge, `feature/migration-planner` | Import and comparison: damaged, oversized, missing and wrongly dated files | **Fixed in FIX-4 of 2026-12-14** (`tests/Fix4b.MigrationFiles.Tests.ps1`); CHECK-4B confirms |
 | C4-13 | Before a merge, `feature/migration-planner` | "design section nn" in texts for users; a placeholder in PROGRESS | **Fixed in FIX-4 of 2026-12-14**; CHECK-4B confirms |
-| C4-14, C4-15, C4-16 | Later | The HTML plan; tests with hand-made objects; the planner in the user guide | Open |
+| C4-14, C4-15, C4-16 | Later | The HTML plan; tests with hand-made objects; the planner in the user guide | C4-14 **fixed in LAB-7** (`7d9a6bc`); C4-15 open; C4-16 open, due with the planner's page |
 | C3C-09 | Owner | The text-only rule covers the comment lines of all 28 entries, but not one message of RP-20 (`Exit-Result`) | **Done in FIX-4 of 2026-12-14** (D98: the rule is not widened; D99: plain words; RP-20 proven again) |
 | F4B-1 | Later, window speed | Once a drop-down has been opened in the window, the actions on the template matrix of a large estate took 113 to 118 ms of the window's thread (measured in LAB-7; the limit of a fresh window is 50 ms). **Halved in LAB-7** (`tests/Lab7.MatrixSpeed.Tests.ps1`): searching 40 ms, scrolling 32, choosing a template 39; icons and cell words are drawn only, an empty cell builds nothing, the look is the same to the pixel. **Left:** a chip, a sort and the choice of a CA take about 63 ms, because Windows is told of every row that goes and every row that comes, one message each. Inside the window's limit (150 ms) | Partly done; the rest later |
-| F4B-2 | Later, `feature/migration-planner` | In the plan of a server without a CA the alias and the old name move (X-10, X-16) before the roles are installed on the target (X-20 to X-27), so there is a gap in service. Order the steps the other way round for such a server | Open |
+| F4B-2 | Later, `feature/migration-planner` | In the plan of a server without a CA the alias and the old name move (X-10, X-16) before the roles are installed on the target (X-20 to X-27), so there is a gap in service. Order the steps the other way round for such a server | **Fixed in LAB-7** (`92d1803`) |
 | F4B-3 | For MIG-LAB, `feature/migration-planner` | The plan keeps the role on the source, so the directory still holds the CA's entry when the CA is installed on the target. Step X-06 says `-OverwriteExistingCAinDS` is not needed; that is read from its reference page and not proven. Prove it, and R-06, in the real move | Open |
 
 ## CHECK-4B follow-ups (2026-12-14; record: `docs/CHECK-4B.md`)
@@ -849,14 +849,14 @@ completely (C4B-04, C4B-06).
 | C4B-04 | Before a merge, `feature/quantum-readiness-2` | Two texts of the page "Issued certificates" leave out the key algorithm and length | **Fixed in FIX-4C** on `feature/quantum-readiness-2` (`12cdf81`; `tests/Fix4b.IssuedTexts.Tests.ps1`, the page and its pane built by the product's own view functions). Closes C4-04. CHECK-4C confirms |
 | C4B-05 | Before a merge, `feature/migration-planner` | Where an offline-root import is shown, say that a consistently forged file cannot be detected | **Fixed in FIX-4C** on `feature/migration-planner` (`4b7b4e6`; `tests/Fix4c.ImportLimit.Tests.ps1`): one sentence in the import result, the plan (JSON, Markdown, HTML), both facts taken from the file, the console, the run log and the help of both entry scripts. CHECK-4C confirms |
 | C4B-06 | Before a merge, `feature/migration-planner` | The import accepts the root's thumbprint written over another root's line; the test's fixture has a shape that real results never have | **Fixed in FIX-4C** on `feature/migration-planner` (`23bf9ae`; `tests/MigrationRealFiles.ps1` writes both files with the product's own functions; checked privately with both roots' real published certificates). Closes C4-08. CHECK-4C confirms |
-| C4B-01 | Later (after test release 2), text | RP-30's risk text names an internal paper (not shown today) | Later |
-| C4B-02 | Later (after test release 2), script, live cycle | RP-16 in a window that is not elevated says Web Enrollment is not installed | Later |
-| C4B-03 | Later (after test release 2), script, live cycle | RP-34: undo line for an IPv6 binding; `-RemoveHttpBinding` and the finding seen live with the present text (`cepces01`, IIS) | Later |
-| C4B-07 | Later (after test release 2), script and text, live cycle | RP-41: its stated reason, the only certificate on the list, a renewed CA | Later: with the directory session below; waiting for the owner's decision on RP-41 (paper: `docs/CHECK-4B.md` section 5) |
+| C4B-01 | Later (after test release 2), text | RP-30's risk text names an internal paper (not shown today) | **Fixed in LAB-7** (`3b57bad`) |
+| C4B-02 | Later (after test release 2), script, live cycle | RP-16 in a window that is not elevated says Web Enrollment is not installed | **Fixed in LAB-7** (`65b446e`; live cycle passed): RP-16 and RP-34 say first when the window is not elevated |
+| C4B-03 | Later (after test release 2), script, live cycle | RP-34: undo line for an IPv6 binding; `-RemoveHttpBinding` and the finding seen live with the present text (`cepces01`, IIS) | **Fixed in LAB-7** (`65b446e`, `13077a0`; live cycle passed, with an IPv6 binding, `-RemoveHttpBinding` and the finding seen by both accounts). The cycle found that the script could not even remove an IPv6 binding; it does now |
+| C4B-07 | Later (after test release 2), script and text, live cycle | RP-41: its stated reason, the only certificate on the list, a renewed CA | **Fixed in LAB-7** (`65b446e`; directory cycle passed; the renewed CA and the only certificate on the list are proven by tests, not live) |
 | C4B-08 | Later, engine (built now on `main`) | A CA that was uninstalled properly stays in NTAuth and the product says Pass | **Fixed in FIX-4C** on `main` (`bacf369`; `tests/Fix4c.NtAuthOwner.Tests.ps1`): a Warning for a certificate in NTAuth that no Enterprise CA of the forest has, "could not check" with the right and the domain controller when the Enterprise CAs were not all read. No fix script (RP-41's work). The lab has no such CA: no new finding there. CHECK-4C confirms |
-| C4B-09 | Later (after test release 2) | Raw JSON in the facts table of the Markdown plan | Later, with C4-14 |
+| C4B-09 | Later (after test release 2) | Raw JSON in the facts table of the Markdown plan | **Fixed in LAB-7** (`97c7903`; `tests/Lab7.PlanWords.Tests.ps1`) |
 | F4B-3 | MIG-LAB | Prove live: the installation on the target while the CA's old directory entry exists, and the rollback of that entry. The overwrite switch does not go with a certificate file | Waiting: MIG-LAB (D2) |
-| DIR-1 | Directory session (needs the owner's authorisation by name) | RP-41 and RP-37 in one live cycle on a planted test entry in `CN=Enrollment Services` and `CN=NTAuthCertificates` (`docs/CHECK-4B.md` section 5: plant, warn from both accounts, RP-37 refuses, RP-41 fixes and undoes, RP-37 finishes and undoes, "nothing to do", container hash equal). Settles F3B-10 (the decision on RP-41) and F3C-1 (RP-37 refuses while the certificate is in NTAuth); C4B-07 is repaired first | Waiting: the owner's named authorisation of the directory change |
+| DIR-1 | Directory session (needs the owner's authorisation by name) | RP-41 and RP-37 in one live cycle on a planted test entry in `CN=Enrollment Services` and `CN=NTAuthCertificates` (`docs/CHECK-4B.md` section 5: plant, warn from both accounts, RP-37 refuses, RP-41 fixes and undoes, RP-37 finishes and undoes, "nothing to do", container hash equal). Settles F3B-10 (the decision on RP-41) and F3C-1 (RP-37 refuses while the certificate is in NTAuth); C4B-07 is repaired first | **Passed in LAB-7**, every step, both containers equal afterwards |
 
 ### For CHECK-4C (one line per FIX-4C item)
 1. `feature/quantum-readiness-2`, C4B-04: both "Issued certificates" texts (page and details pane) name the key algorithm and length; the report and exports carry no such text.
@@ -873,11 +873,11 @@ or names one of the two branches, read `main`. `main` now holds the Migration Pl
 
 | # | Class | Item | State |
 |---|---|---|---|
-| C4C-01 | **Before the next release**, engine | NTAuth says Pass, "each belongs to an Enterprise CA of this forest", while the certificate of a lookalike is in it | Open |
-| C4C-02 | **Before the next release**, text and engine | The NTAuth Warning says that the CA "seems to be gone", also for the forest's own offline root and for a CA that was never here; a cloud CA is not named as a legitimate reason | Open |
-| C4C-05 | Later: before the release that ships the planner, text | A genuine offline-root file is refused without a next step when the root's certificate is not in the directory | Open |
-| C4C-09 | Later: before the release that ships the planner, text | The written plan and the map's data show code words ("DirectoryHostPath", "NotKnown", "mig:target") | Open; with C4-14 and C4B-09 |
-| C4C-03, C4C-04 | Later, text and engine | NTAuth: three small cases of "could not check" and "gone"; a lookalike also called "a generation of" the CA | Open |
-| C4C-06 | Later, text | Two refusals of the import are less exact than they could be | Open |
-| C4C-07 | Later, window | The window's own copy of the rights text lacks the directory kind | Open |
-| C4C-08 | Later, test | The history test fails after a `git fetch` while a branch of the dependency robot is open on origin | Open; until then remove the local pointer to that branch before a full suite |
+| C4C-01 | **Before the next release**, engine | NTAuth says Pass, "each belongs to an Enterprise CA of this forest", while the certificate of a lookalike is in it | **Fixed in LAB-7** (`80bcfc8`) |
+| C4C-02 | **Before the next release**, text and engine | The NTAuth Warning says that the CA "seems to be gone", also for the forest's own offline root and for a CA that was never here; a cloud CA is not named as a legitimate reason | **Fixed in LAB-7** (`80bcfc8`) |
+| C4C-05 | Later: before the release that ships the planner, text | A genuine offline-root file is refused without a next step when the root's certificate is not in the directory | **Fixed in LAB-7** (`dd6a118`) |
+| C4C-09 | Later: before the release that ships the planner, text | The written plan and the map's data show code words ("DirectoryHostPath", "NotKnown", "mig:target") | **Fixed in LAB-7** (`bfb91c1`): one table of plain words for the plan, the comparison and the map |
+| C4C-03, C4C-04 | Later, text and engine | NTAuth: three small cases of "could not check" and "gone"; a lookalike also called "a generation of" the CA | **Fixed in LAB-7** (`80bcfc8`) |
+| C4C-06 | Later, text | Two refusals of the import are less exact than they could be | **Fixed in LAB-7** (`dd6a118`) |
+| C4C-07 | Later, window | The window's own copy of the rights text lacks the directory kind | **Fixed in LAB-7** (`4ac083c`) |
+| C4C-08 | Later, test | The history test fails after a `git fetch` while a branch of the dependency robot is open on origin | **Fixed in LAB-7** (`c22fcdd`): branches of the dependency robot are left out |
