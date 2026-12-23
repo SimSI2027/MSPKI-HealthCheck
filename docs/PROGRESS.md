@@ -1962,3 +1962,12 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
 - Final runs on `main`, read-only: normal user exit 3, 274 findings; administrator exit 3, 281 findings. The same findings as FIX-4's runs (274 and 281);
   the only change is the NTAuth Pass sentence, which now also says that each certificate belongs to an Enterprise CA. Only documents changed after the suites.
 - Next: CHECK-4C on the list in ROADMAP, then the owner decides on the merges (quantum first) and on the directory session.
+
+## 2026-12-23: CHECK-4C, an independent check of FIX-4C, then both merges (record `docs/CHECK-4C.md`)
+- C4B-04, C4B-05, C4B-06 closed, and with them C4-04 and C4-08; C4B-08 closed for a CA that was uninstalled. Import simulation: 27 of 27 files as wanted.
+- `feature/quantum-readiness-2` (`3abf68a`) and `feature/migration-planner` (`c249c18`) are merged into `main` and deleted. Full suites, machine quiet: 5355 run, 5351 passed, 0 failed (42 min 3 s; a
+  first one had one failure that the merge did not cause, C4C-08); 5600 run, 5596 passed, 0 failed (49 min 6 s). No timing failure.
+- Lab, read-only: `root-ca01` has been off since about 2026-12-17, so its CRLs ran out and Certificate Services on `sub-ca01` stopped. Exit 4 for both accounts: 256 and 262 findings before the merges,
+  258 and 264 after; the two new ones are the weak-today findings.
+- New: C4C-01 to C4C-09, no merge blocker. Before the next release: C4C-01 (a Pass with a lookalike in NTAuth) and C4C-02 (the Warning says more than was seen).
+- Next: a short builder session for C4C-01 and C4C-02; session MIG-GUI starts from `main`; the owner decides on switching `root-ca01` on again and on RP-41.

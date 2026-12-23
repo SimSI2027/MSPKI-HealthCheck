@@ -865,3 +865,19 @@ completely (C4B-04, C4B-06).
 3. `main`, C4B-08: a CA that is gone but still in NTAuth is never a Pass; the finding names the certificate, the evidence, and the right and host when not read.
 4. Both branches hold the new `main` (merges `21e7dc4`, `a43f225`), both sides kept in every conflict.
 5. ROADMAP and PROGRESS on all three: the later items, the directory session, F4B-3 under MIG-LAB, this list.
+
+## CHECK-4C follow-ups (2026-12-23; record: `docs/CHECK-4C.md`)
+C4B-04, C4B-05, C4B-06 and, for a CA that was uninstalled, C4B-08 are confirmed closed, and with them C4-04 and C4-08. **Both feature branches are merged into `main` and deleted**, so where an older section says "not merged"
+or names one of the two branches, read `main`. `main` now holds the Migration Planner as a command-line option, so any release built from
+`main` ships it, with or without its page: C4C-05, C4C-09 and C4-16 belong before that release, or the owner decides that the planner stays unannounced in it.
+
+| # | Class | Item | State |
+|---|---|---|---|
+| C4C-01 | **Before the next release**, engine | NTAuth says Pass, "each belongs to an Enterprise CA of this forest", while the certificate of a lookalike is in it | Open |
+| C4C-02 | **Before the next release**, text and engine | The NTAuth Warning says that the CA "seems to be gone", also for the forest's own offline root and for a CA that was never here; a cloud CA is not named as a legitimate reason | Open |
+| C4C-05 | Later: before the release that ships the planner, text | A genuine offline-root file is refused without a next step when the root's certificate is not in the directory | Open |
+| C4C-09 | Later: before the release that ships the planner, text | The written plan and the map's data show code words ("DirectoryHostPath", "NotKnown", "mig:target") | Open; with C4-14 and C4B-09 |
+| C4C-03, C4C-04 | Later, text and engine | NTAuth: three small cases of "could not check" and "gone"; a lookalike also called "a generation of" the CA | Open |
+| C4C-06 | Later, text | Two refusals of the import are less exact than they could be | Open |
+| C4C-07 | Later, window | The window's own copy of the rights text lacks the directory kind | Open |
+| C4C-08 | Later, test | The history test fails after a `git fetch` while a branch of the dependency robot is open on origin | Open; until then remove the local pointer to that branch before a full suite |

@@ -4,6 +4,18 @@ This check tests the repairs of session FIX-4C against the findings of `docs/CHE
 treated as claims to test. Nothing is fixed here: no product code, test, catalog text, entry state or window file was changed, and nothing in the lab. Names are generic
 (`docs/NAMING.md`); "the standard account" is the dev VM's standard account.
 
+**Result in short: the four repairs are in, both branches are merged into `main`, and `main` is pushed.**
+
+| Item | Verdict |
+|---|---|
+| C4B-04 (quantum branch), and with it C4-04 | **Closed** (section 3) |
+| C4B-05, C4B-06 (migration branch), and with them C4-08 | **Closed** (section 4) |
+| C4B-08 (`main`) | **Closed for the reported case, a CA that was uninstalled.** The check itself is not finished: C4C-01 and C4C-02 (section 5) |
+| The import simulation | 27 of 27 files as wanted (section 4a) |
+| FIX-4C's two doubts | Both real, both for later (section 6) |
+| The merges | Both done, a clean full suite after each, final runs as expected, both branches deleted (section 7) |
+| New findings | 9: no merge blocker; 2 to fix before the next release (both on `main` already); 7 for later |
+
 ## 1. State
 
 | Check | Result |
@@ -139,7 +151,51 @@ The lab has no such entry; it was tried with test certificates.
 | The window's own copy of the rights text lacks the new directory kind | **Real, and harmless today (C4C-07).** Nothing in the window asks for that kind, and the finding shows its full text there. Only the window's reader of rights does not recognise it, so the summary of missing rights says "its finding says what it needs" instead of naming the right. The test that ties both copies together checks only the three old kinds, so it did not notice | Later |
 | README and the user guide do not describe the Migration Planner | **Real, known as C4-16.** The changelog does not name it either. After the merge `main` holds a command-line option that only its own help explains. Users work in the window, and the planner has no page yet, so the guide is best written with the page | Later: with the page, before the release that ships the planner |
 
+## 7. The merges
+
+Neither branch had a merge blocker or a finding to fix before the merge, so both were merged, as real merge commits.
+
+| Step | Result |
+|---|---|
+| `feature/quantum-readiness-2` into `main` | `3abf68a`, no conflict, 45 files |
+| Full suite on `3abf68a`, first | 5355 run, 5350 passed, **1 failed**, 4 skipped, 43 min 12 s, no timing failure, ended clean. The cause was not the merge (below) |
+| Full suite on `3abf68a`, second | **5355 run, 5351 passed, 0 failed**, 4 skipped, 42 min 3 s, ended clean |
+| `feature/migration-planner` into `main` | `c249c18`; conflicts in the six files of section 1, both sides kept. The counts in `docs/FIX-MODE.md` are the sum of both: 178 topics (26 with a fix script, 100 guided, 11 nothing yet, 41 nothing to repair) |
+| Full suite on `c249c18` | **5600 run, 5596 passed, 0 failed**, 4 skipped, 49 min 6 s, no timing failure, ended clean |
+| `main` pushed | Origin and local agree on `c249c18` |
+| Branches | Every commit of both is in `main` (0 missing, checked against the local branches and against origin). Then deleted, locally and on origin |
+
+**The one failure.** The test that no real name is in the history (`tests/Hygiene.Tests.ps1`) reads every branch this repository knows. This check's own fetch had brought in the dependency robot's new branch (section 1), and
+the test counts the robot as a foreign identity. Shown in two throw-away copies: `main` **before** the merge fails in the same way when it knows that branch; `main` **after** the merge passes when it does not. The local pointer
+to the robot's branch was removed for the second suite; the branch on origin was left alone. The next `git fetch` brings the failure back (C4C-08). The order allows a second suite for a timing failure only; here it was run
+because the cause was proven to lie outside the merge.
+
+**A slip of this session.** While preparing those two copies, one command meant for a copy ran in the real repository and moved the local `main` back to the commit before the first merge. Nothing was lost and nothing had been pushed:
+the merge commit was still there, and `main` was moved forward to it again. The second suite ran on exactly the merged files.
+
+### Final runs of both accounts, against the baseline of section 2
+
+| Account | Baseline | `main` after both merges | Difference |
+|---|---|---|---|
+| Standard account | exit 4, 256 findings | exit 4, 258 findings | Two new, none gone |
+| Administrator | exit 4, 262 findings | exit 4, 264 findings | The same two, none gone |
+
+The two are the weak-today findings of the quantum branch, as expected, and both are true in the lab: the published template for OCSP signing asks for SHA-1 request signatures (Warning), and no CA signs with SHA-1 or MD5 (Pass).
+
+## 8. The fact sheet for session MIG-GUI
+
+Written (private, 199 lines, facts only, on the merged code). It names the start branch, `main`, and one real sample plan for each account, both for the CA on `sub-ca02`:
+
+| Account | Verdict of the sample plan | Facts and steps |
+|---|---|---|
+| Administrator | Ready with prerequisites: 3 prerequisites, 1 risk; complexity High | 17 facts, all Confirmed; 38 steps |
+| Standard account | Not enough evidence: 1 prerequisite, 1 risk, 5 not known; complexity High, partial | 10 facts Confirmed, 7 that need a right (each names it); 35 steps |
+
+The plan in `results.json` is the same as the exported one, in full. From the final runs a plan can also be built afterwards for each of the ten PKI servers and offline roots, for either account (0.2 to 0.9 s each).
+
 ## New findings
+
+Both branches are in `main` now, so every finding is on `main`; "Where" names the part it came from.
 
 | ID | Class | Kind, size | Where | What | What closes it |
 |---|---|---|---|---|---|
@@ -150,3 +206,11 @@ The lab has no such entry; it was tried with test certificates.
 | C4C-05 | Later: before the release that ships the planner | text, small | migration | A genuine root file is refused without a next step when the root's certificate is not in the directory. Section 4b | One sentence in both refusals and in "No PKI server of this run matches" |
 | C4C-06 | Later | text, small | migration | Two refusals are less exact than they could be: with two offline roots, a file whose store was changed is said to show both roots' certificates; a line whose name was emptied is called "not made on that root" | Name only the root that was seen; say that the name is missing |
 | C4C-07 | Later | mechanical, small | main, window | The window does not recognise the new kind of right. Section 6 | The fourth kind in the copy, in the reader's pattern and in the test |
+| C4C-08 | Later | test, small | main, tests | The test of the history fails on any computer that has fetched while a branch of the dependency robot is open on origin, although no real name is there. Section 7 | Read the project's own branches and tags only, or accept the robot's public identity by name |
+| C4C-09 | Later: before the release that ships the planner | text, small | migration | The written plan (Markdown, HTML) shows code words of its own data: how an address depends on the server ("DirectoryHostPath", "AliasElsewhere", each followed by a plain sentence), the result of a rule ("NotKnown", "NotApplicable"), and in the Markdown step list the phase and node names ("PreStage", "mig:target"). The map's data has the first kind too ("Answers (DirectoryHostPath)") | Plain words for each, from one table that the exports and the page share |
+
+C4C-09 was seen only after the merge, while the facts for the next session were collected. It would not have held the merge: it is the same kind of fault as C4B-09 (raw data in the plan's tables), which is also for later. An earlier
+check did class internal words in the planner's texts as "before a merge" (C4-13), so the owner may see it more strictly.
+
+**To know before the next release:** `main` now holds the planner as a command-line option, so any release built from `main` ships it, with or without its page. C4C-05, C4C-09 and C4-16 (no document for users names the planner) belong
+before that release, or the owner decides that the planner stays unannounced in it.
