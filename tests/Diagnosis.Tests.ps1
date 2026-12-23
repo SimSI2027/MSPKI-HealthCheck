@@ -153,8 +153,8 @@ Describe 'Rules and coverage' {
         }
     }
 
-    It 'every topic is reachable: a rule or a status-code default points at it, or it is a reference topic for an ESC pattern the tool cannot detect' {
-        $reach = @($script:Kb.Rules | ForEach-Object { $_.Topic }) + @($script:Kb.Codes.Values)
+    It 'every topic is reachable: a rule name, a text rule or a status-code default points at it, or it is a reference topic for an ESC pattern the tool cannot detect' {
+        $reach = @($script:Kb.Rules | ForEach-Object { $_.Topic }) + @($script:Kb.Codes.Values) + @($script:Kb.RuleTopics.Values)
         $orphans = @($script:Kb.Topics.Keys | Where-Object { $reach -notcontains $_ -and $_ -notmatch '^ESC\d+$' })
         $orphans.Count | Should -Be 0 -Because ($orphans -join ', ')
     }

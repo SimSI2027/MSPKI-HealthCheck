@@ -107,6 +107,8 @@
         'ca-audit-partly-checked'     = 'CA_AUDIT_PARTLY_CHECKED'
         'ndes-templates-not-read'     = 'NDES_TEMPLATES_NOT_READ'
         'ndes-template-unpublished'   = 'NDES_TEMPLATE_UNPUBLISHED'
+        # LAB-7: a CA host that answers on no port (src/Analyzers/Correlation.ps1).
+        'pki-host-silent'             = 'PKI_HOST_SILENT'
         # LAB-5: the watch-list (src/Analyzers/WatchList.ps1).
         'watch-cert-expiry'           = 'WATCHED_CERT_EXPIRY'
         'watch-cert-untrusted'        = 'WATCHED_CERT_UNTRUSTED'
@@ -124,6 +126,8 @@
         @{ Category = 'Hierarchy'; StatusCode = 'CONFIG_RISK'; Match = '^Weak today:'; Topic = 'WEAK_TODAY_CRYPTO' }
         # NIGHT-5 (D83): the hash a CA signs with, when this run holds nothing that CA signed.
         @{ Category = 'Hierarchy'; StatusCode = @('NOT_DISCOVERED', 'NOT_APPLICABLE'); Match = 'signing hash of the CA '; Topic = 'CA_SIGNING_HASH_NOT_READ' }
+        # LAB-7: no address of an AIA or CDP list worked: not a question of the order.
+        @{ StatusCode = 'RETRIEVAL_ORDER'; Match = '^The only (AIA|CDP) URL of|^None of the \d+ (AIA|CDP) URLs of|could be tested from here, and none of them returned'; Topic = 'NO_ADDRESS_WORKS' }
         @{ StatusCode = 'CONTENT_WRONG_TYPE'; Match = 'is served with Content-Type|is Base64 text, not DER'; Topic = 'HTTP_CONTENT_LABEL' }
         @{ Category = 'CA'; StatusCode = 'PERMISSION_DENIED'; Match = '^Needs rights: the CA-side settings'; Topic = 'CA_SETTINGS_NEEDS_RIGHTS' }
         # NIGHT-5 (D84): the CA on this computer, a standalone root.

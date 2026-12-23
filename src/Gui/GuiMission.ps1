@@ -507,6 +507,11 @@ function Get-MspkiGuiNextAction {
             $observed = ($null -ne $top -and (Test-MspkiGuiCauseSupported -Cause $top))
             if (-not $AdRead -and $noDc -contains [string]$d.Topic -and $null -ne $top) { $observed = $true; $cause = 'Most likely: {0}' -f $top.Cause }
         }
+        # LAB-7: the server is named, so the first line of the Overview says which one to look at.
+        if ($null -ne $d -and [string]$d.Topic -eq 'PKI_HOST_SILENT') {
+            $hosts = @($gr.Findings | ForEach-Object { ([string]$_.Endpoint -split '\\')[0] } | Where-Object { $_ } | Select-Object -Unique)
+            if ($hosts.Count -eq 1) { $title = 'The server {0} does not answer at all' -f $hosts[0] } elseif ($hosts.Count -gt 1) { $title = '{0} servers of the PKI do not answer at all' -f $hosts.Count }
+        }
         if ($title.Length -gt 110) { $title = $title.Substring(0, 107) + '...' }
         $area = Get-MspkiGuiAreaOfFinding -Category ([string]$worst.Category) -StatusCode ([string]$worst.StatusCode)
         $pill = Get-MspkiGuiFindingPill -Finding $worst
@@ -525,10 +530,57 @@ function Get-MspkiGuiNextAction {
             FindingIds = [string[]]@($gr.Findings | ForEach-Object { [string]$_.Id })
         }
     }
-    $sorted = @($actions | Where-Object { $_ } | Sort-Object -Property @{ Expression = 'Priority'; Descending = $true }, @{ Expression = 'Title' })
+    $list = @($actions | Where-Object { $_ })
+    $roots = Get-MspkiGuiActionRoot -Actions $list -Findings $Findings
+    # LAB-7: an action that explains others comes before all of them; the others keep their own order.
+    foreach ($a in $list) {
+        $mine = @($list | Where-Object { $roots.ContainsKey([string]$_.Tag) -and $roots[[string]$_.Tag] -eq [string]$a.Tag })
+        $a | Add-Member -NotePropertyName Explains -NotePropertyValue $mine.Count -Force
+        if ($mine.Count -gt 0) { $a.Priority = [math]::Max([int]$a.Priority, 1 + [int](@($mine | ForEach-Object { [int]$_.Priority }) | Measure-Object -Maximum).Maximum) }
+    }
+    $sorted = @($list | Sort-Object -Property @{ Expression = 'Priority'; Descending = $true }, @{ Expression = 'Title' })
     $i = 0
     foreach ($a in $sorted) { $i++; $a | Add-Member -NotePropertyName Rank -NotePropertyValue $i -Force; $a | Add-Member -NotePropertyName RankText -NotePropertyValue ([string]$i) -Force }
+    foreach ($a in $sorted) {
+        if (-not $roots.ContainsKey([string]$a.Tag)) { continue }
+        $r = @($sorted | Where-Object { [string]$_.Tag -eq $roots[[string]$a.Tag] })[0]
+        $note = ' (follows from action {0})' -f $r.Rank
+        $short = $a.Title; if ($short.Length + $note.Length -gt 110) { $short = $short.Substring(0, 107 - $note.Length) + '...' }
+        $a.Title = $short + $note
+        $a.RowTip = 'It follows from "{0}". Repair action {1} first, then run the check again.{2}{3}' -f $r.Title, $r.Rank, [Environment]::NewLine, $a.RowTip
+        $a.AccessibleName = '{0}. {1}: {2}' -f $a.Title, $a.Verdict, $a.VerdictWhy
+    }
     return [pscustomobject]@{ Total = $sorted.Count; Items = @($sorted | Select-Object -First $Max) }
+}
+
+function Get-MspkiGuiActionRoot {
+    <#
+    .SYNOPSIS
+    LAB-7: which actions exist only because of another one. Returns a table: the Tag of an action to the Tag of the action that explains it.
+    An action follows from another one only when every finding of it does (FollowsFrom, followed up to the finding that follows from none),
+    and all of them lead to the same action. Pure.
+    #>
+    [CmdletBinding()]
+    [OutputType([hashtable])]
+    param([AllowEmptyCollection()][object[]]$Actions = @(), [AllowEmptyCollection()][object[]]$Findings = @())
+    $out = @{}
+    $from = @{}
+    foreach ($f in @($Findings)) { if ($null -ne $f -and $null -ne $f.PSObject.Properties['FollowsFrom'] -and [string]$f.FollowsFrom) { $from[[string]$f.Id] = [string]$f.FollowsFrom } }
+    if ($from.Count -eq 0) { return $out }
+    $actionOf = @{}
+    foreach ($a in @($Actions)) { foreach ($id in @($a.FindingIds)) { $actionOf[[string]$id] = [string]$a.Tag } }
+    foreach ($a in @($Actions)) {
+        $target = ''; $all = $true
+        foreach ($id in @($a.FindingIds)) {
+            $x = [string]$id; $seen = @{}
+            while ($from.ContainsKey($x) -and -not $seen.ContainsKey($x)) { $seen[$x] = $true; $x = $from[$x] }
+            $t = $(if ($x -ne [string]$id -and $actionOf.ContainsKey($x)) { $actionOf[$x] } else { '' })
+            if (-not $t -or $t -eq [string]$a.Tag -or ($target -and $target -ne $t)) { $all = $false; break }
+            $target = $t
+        }
+        if ($all -and $target) { $out[[string]$a.Tag] = $target }
+    }
+    return $out
 }
 
 function Get-MspkiGuiMissionData {
@@ -629,6 +681,9 @@ function Get-MspkiGuiHeadline {
     }
     if ($total -gt 0) {
         $s = '{0}. Most urgent: {1}.' -f $n, $first
+        # LAB-7: when the first action explains others, say so: one thing to repair, not several.
+        $top = @($Actions.Items)[0]
+        if ($null -ne $top.PSObject.Properties['Explains'] -and [int]$top.Explains -gt 0) { $s += $(if ([int]$top.Explains -eq 1) { ' 1 of the others follows from it.' } else { ' {0} of the others follow from it.' -f [int]$top.Explains }) }
         if (-not $Completed) { $s = 'Partial run: ' + $s.Substring(0, 1).ToLowerInvariant() + $s.Substring(1) }
         return ($s + $unreadText + $covGap + $tail)
     }

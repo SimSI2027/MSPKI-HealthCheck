@@ -146,6 +146,8 @@
         PTR_SHORT_NAME = @{ Coverage = 'Guided'; Why = 'A short-name PTR usually comes from another DNS source (WINS, a static record): a person checks which.' }
         PUBLICATION_FAIL = @{ Coverage = 'Guided'; Why = 'The generic publication note; the specific topics carry the repairs.' }
         RETRIEVAL_FAIL = @{ Coverage = 'Guided'; Why = 'No address works: the repair depends on which address should work.' }
+        NO_ADDRESS_WORKS = @{ Coverage = 'Guided'; Why = 'The finding of each failing address carries its own repair; this one goes away with it.' }
+        PKI_HOST_SILENT = @{ Coverage = 'Guided'; Why = 'A server that does not answer must be looked at where it stands; nothing can be repaired from here.' }
         RETRIEVAL_ORDER = @{ Coverage = 'Guided'; Why = 'The order is in the CA''s extension list and applies only to new certificates: a design change.' }
         REVERSE_ZONE_MISSING = @{ Coverage = 'Guided'; Why = 'A proven script for this problem is being revised; use the guided steps until it is offered again.' }
         RPC_ACCESS_DENIED = @{ Coverage = 'Guided'; Why = 'A proven script for this problem is being revised; use the guided steps until it is offered again.' }

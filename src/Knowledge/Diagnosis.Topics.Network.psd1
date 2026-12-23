@@ -66,6 +66,29 @@
                    Signals = @(@{ When = 'No DNS answer within|DnsStatus=Timeout'; Weight = 40; Because = 'the DNS step is the one that timed out' }) }
             ) }
 
+        # LAB-7: a CA host that answers on none of the ports the run tried (src/Analyzers/Correlation.ps1 gives the finding this rule name).
+        'PKI_HOST_SILENT' = @{
+            Title = 'A server of the PKI does not answer at all'
+            Verdict = 'Act now'
+            VerdictWhy = 'Everything on this server is out of reach at once, and what depends on it fails or soon will: start here.'
+            What = 'This computer found the address of a CA server in DNS and got no answer from it on any port it tried. When a CA is down, other faults follow within days: its CRLs run out, then CAs below it refuse to start and clients reject certificates. Repair the server first; the findings that name this one usually go away with it.'
+            Sources = @('S42', 'S06', 'S16', 'S55')
+            Causes = @(
+                @{ Id = 'host-off'; Cause = 'The server is switched off, has crashed or hangs, or has lost its network connection.'
+                   FixOwner = 'Server owner'
+                   Confirm = @('Look in the virtualization console or at the server itself: is <Host> on, and can somebody sign in there?', 'From another computer in the same network as the server: Test-NetConnection <Host> -Port 135')
+                   Fix = @('Start the server or restore its network connection. When Certificate Services starts there it publishes a CRL that is overdue by itself; check the CRL dates with the next run.', 'Then look at the CAs below this one: Certificate Services that stopped because this CA''s CRL had run out does not start again by itself. Start it on each of those CA hosts.')
+                   Signals = @(@{ When = 'Linked: a CRL of this CA (has expired|is past its next-publish time)'; Weight = 40; Because = 'a CRL of this CA was not renewed on time: a firewall in front of this computer does not stop a CA from publishing, a server that is off does' }) }
+                @{ Id = 'path-filtered'; Cause = 'The server works, but a firewall or a network fault blocks every path from this computer to it.'
+                   FixOwner = 'Network owner'
+                   Confirm = @('Run the health check from a computer in the server''s own network: if the CA answers there, the path is blocked.', 'Test-NetConnection <Host> -Port 135')
+                   Fix = @('Open the ports the CA needs (TCP 135 and the dynamic RPC ports, and TCP 80 or 443 when it also serves web addresses) from the networks that use it, or run the health check from a network that is allowed.')
+                   Signals = @(@{ When = 'Linked: the CRLs of this CA are current'; Weight = 40; Because = 'this CA has published its CRLs on time, so it was working although this computer cannot reach it' }) }
+                @{ Id = 'host-gone'; Cause = 'The server was retired, renamed or given another address, and its old DNS record was left behind.'
+                   Confirm = @('Resolve-DnsName <Host>  (is this still the address of the CA server?)', 'Ask the PKI owner whether this CA is still in use.')
+                   Fix = @('Correct the DNS record. If the CA really was retired, follow Microsoft''s guide for decommissioning an enterprise CA; never remove its entries only because it did not answer.') }
+            ) }
+
         'HTTP_REDIRECT' = @{
             Title = 'A URL answers with a redirect'
             What = 'A CRL, CA certificate or service URL redirects to another address. Windows revocation checking does not follow redirects to another host in every case, and a redirect to a login page never returns a CRL.'
@@ -353,6 +376,25 @@
                    Confirm = @('Read the finding of the failing address itself (DNS, TCP or HTTP status) in the same run.', 'Request the failing HTTP address from another computer.')
                    Fix = @('Repair what the failing address''s own finding names (the DNS alias, the web site, the file, the folder settings).')
                    Signals = @(@{ When = 'Evidence: 1\. https?://[^\r\n]*-> Failed'; Weight = 40; Because = 'the failing URL is the HTTP address listed first' }) }
+            ) }
+        # LAB-7: no address of the list worked (often there is only one). The order is not the fault, so it has a topic of its own.
+        'NO_ADDRESS_WORKS' = @{
+            Title = 'No address in the list returned a usable CRL or CA certificate'
+            What = 'A certificate lists the addresses where Windows can fetch the CRL or the CA certificate. In this run every address of the list that was tested failed, so a client without a cached copy gets nothing. Each address has a finding of its own that says why; repair that one, and this finding goes away with it.'
+            Sources = @('S14', 'S15', 'S52')
+            Causes = @(
+                @{ Id = 'object-expired'; Cause = 'The address answers, but what it holds has expired: the CA has not put a new CRL there in time.'
+                   Confirm = @('Open the finding of the address (its number is in the evidence) and read the Next Update date.', 'certutil -URL <Url>')
+                   Fix = @('Repair what that finding names: get the CA working again so that it publishes a new CRL.')
+                   Signals = @(@{ When = 'Linked: the address in place \d+ fails because of its own finding \S+ \(OBJECT_EXPIRED\)'; Weight = 40; Because = 'the finding of the address says that what it returns has expired' }) }
+                @{ Id = 'address-down'; Cause = 'The address itself does not answer: its DNS record, its server, its web site or the file is gone.'
+                   Confirm = @('Open the finding of the address: it says which step failed (DNS, connection or HTTP answer).', 'Request the address from another computer.')
+                   Fix = @('Repair what that finding names (the DNS record, the server, the web site, the file or its permissions).')
+                   Signals = @(@{ When = 'Linked: the address in place \d+ fails because of its own finding \S+ \((DNS_FAIL|TCP_FAIL|TIMEOUT|HTTP_\w+|RETRIEVAL_FAIL|DIRECTORY_\w+|NETWORK_PATH_FAIL|TLS_\w+)\)'; Weight = 40; Because = 'the finding of the address says at which step it failed' }) }
+                @{ Id = 'wrong-object'; Cause = 'The address returns something that clients reject: another CA''s file, a web page, or a damaged file.'
+                   Confirm = @('Open the finding of the address: it says what came back.', 'certutil -URL <Url>')
+                   Fix = @('Put the right file at the address (the one the CA itself wrote), then run the check again.')
+                   Signals = @(@{ When = 'Linked: the address in place \d+ fails because of its own finding \S+ \((CONTENT_\w+|SIGNATURE_INVALID|SIZE_LIMIT)\)'; Weight = 40; Because = 'the finding of the address says that what came back is not the right object' }) }
             ) }
         # ===== LAB-5: the watch-list (addresses the user listed) =====
         'WATCHED_CERT_EXPIRY' = @{

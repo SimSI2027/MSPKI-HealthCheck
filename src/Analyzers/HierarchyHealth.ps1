@@ -182,9 +182,9 @@ function Test-MspkiRetrievalOrder {
     }
     else {
         if ($untested -gt 0) { $p.Confidence = 'Referenced' }
-        if ($untested -gt 0) { $msg = '{0} of the {1} {2} URLs of {3} could be tested from here, and none of them returned the {4}.' -f $tested, $list.Count, $Kind, $IssuerName, $what }
-        elseif ($list.Count -eq 1) { $msg = 'The only {0} URL of {1} did not return the {2} from here.' -f $Kind, $IssuerName, $what }
-        else { $msg = 'None of the {0} {1} URLs of {2} returned the {3} from here.' -f $list.Count, $Kind, $IssuerName, $what }
+        if ($untested -gt 0) { $msg = '{0} of the {1} {2} URLs of {3} could be tested from here, and none of them returned a usable {4}.' -f $tested, $list.Count, $Kind, $IssuerName, $what }
+        elseif ($list.Count -eq 1) { $msg = 'The only {0} URL of {1} did not return a usable {2} from here.' -f $Kind, $IssuerName, $what }
+        else { $msg = 'None of the {0} {1} URLs of {2} returned a usable {3} from here.' -f $list.Count, $Kind, $IssuerName, $what }
         $p += @{ Status = 'Fail'; StatusCode = 'RETRIEVAL_ORDER'; Severity = $(if ($Kind -eq 'CDP') { 'High' } else { 'Medium' })
             Message = $msg
             Notes = $(if ($Kind -eq 'CDP') { 'Without a CRL, clients that check revocation reject certificates issued by this CA (or wait and then fail).' } else { 'Without the issuing CA certificate, clients that do not already have it cannot build the chain.' }) }

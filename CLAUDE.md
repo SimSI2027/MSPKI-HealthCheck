@@ -306,6 +306,14 @@ An optional Fix mode (remediation, off by default, a separate module) is being d
 - **D105. Migration steps that remove or change a role** follow Microsoft's published AD CS migration guidance; each such step cites the
   Microsoft Learn page it follows.
 
+### Owner decisions of 2026-12-23 (standing; given for session LAB-7; record in `docs/LAB-7.md`)
+- **D106. RP-41, option (b).** RP-41 is repaired and proven, not withdrawn (decision paper: `docs/CHECK-4B.md` section 5). The directory cycle DIR-1 is
+  authorised by name: one test entry of an invented CA in `CN=Enrollment Services` and one test certificate in `CN=NTAuthCertificates`.
+- **D107. States of RP-41 and RP-37.** Both become Offerable if, and only if, every step of DIR-1 passes with their final text; otherwise they stay
+  Under revision. The typed name stays, and neither ever becomes a one-click fix (D25).
+- **D108. RP-34 and RP-16.** One more live cycle each on the hosts their proofs name (IIS only), with their final text.
+- **D109. The Migration Planner ships in the next test release, with its page.** Everything marked "before the release that ships the planner" is due now.
+
 ## Hard rules (never break these)
 1. **The scan engine is read-only. The only exception is the Remediation module, which acts only when the user has turned on Fix
    mode and confirmed one specific fix.** The scan engine never installs, enrolls, requests, revokes, publishes, restarts, repairs or

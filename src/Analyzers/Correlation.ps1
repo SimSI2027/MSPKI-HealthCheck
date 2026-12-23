@@ -30,6 +30,64 @@ function Get-MspkiCaReadStateText {
     }
 }
 
+function Set-MspkiFindingRule {
+    # LAB-7: gives a finding the name of the rule that says what it is, when only the whole run shows it (the diagnosis picks the topic by it).
+    param([Parameter(Mandatory = $true)]$Finding, [Parameter(Mandatory = $true)][string]$Rule)
+    $Finding | Add-Member -NotePropertyName 'Rule' -NotePropertyValue $Rule -Force
+}
+
+function Set-MspkiFindingFollowsFrom {
+    # LAB-7: notes on a finding that it exists only because of another finding of the run (its id). The first cause found stays.
+    param([Parameter(Mandatory = $true)]$Finding, [AllowEmptyString()][string]$CauseId = '')
+    if (-not $CauseId -or $CauseId -eq [string]$Finding.Id) { return }
+    if ($null -ne $Finding.PSObject.Properties['FollowsFrom'] -and [string]$Finding.FollowsFrom) { return }
+    $Finding | Add-Member -NotePropertyName 'FollowsFrom' -NotePropertyValue $CauseId -Force
+}
+
+function Get-MspkiFindingHostName {
+    # The host a probe finding is about, in lower case: from its address, else its target.
+    param([Parameter(Mandatory = $true)]$Finding)
+    $m = [regex]::Match([string]$Finding.Endpoint, '^(?i)[a-z]+://([^/:?]+)')
+    if ($m.Success) { return $m.Groups[1].Value.ToLowerInvariant() }
+    return ([string]$Finding.Target).Trim().ToLowerInvariant()
+}
+
+function Get-MspkiSilentHostPort {
+    <#
+    .SYNOPSIS
+    LAB-7: the TCP ports this run tried on the host of a CA that could not be reached, when none of them answered; nothing when one did.
+
+    .DESCRIPTION
+    From the findings only: the CA read (TCP 135 and 445), the web, OCSP and enrolment probes of the same host, and the reads of the CA's
+    settings on its host. One answer on any port, or one read that worked, means that the server is up and the path is the problem.
+    #>
+    param([Parameter(Mandatory = $true)]$CaFinding, [AllowEmptyCollection()][object[]]$Findings = @())
+    if ([string]$CaFinding.StatusCode -notin @('TIMEOUT', 'TCP_FAIL') -or [string]$CaFinding.TcpStatus -eq 'Pass') { return @() }
+    $text = @($CaFinding.Evidence) -join "`n"
+    if ($text -notmatch '(?m)^TCP 135: ' -or $text -notmatch '(?m)^TCP 445 .* did not answer either') { return @() }
+    $hostName = ([string]$CaFinding.Endpoint -split '\\')[0].Trim().ToLowerInvariant()
+    if (-not $hostName) { return @() }
+    $ports = New-Object System.Collections.Generic.List[int]; $ports.Add(135); $ports.Add(445)
+    $more = New-Object System.Collections.Generic.List[int]
+    foreach ($f in $Findings) {
+        if ($null -eq $f -or [object]::ReferenceEquals($f, $CaFinding)) { continue }
+        # A read made on the CA host itself that worked: the server is up.
+        if (@($f.Sources | Where-Object { [string]$_ -like 'CAHost:*' }).Count -gt 0 -and [string]$f.Target -eq [string]$CaFinding.Target -and [string]$f.Status -notin @('Skipped', 'Error')) { return @() }
+        if ((Get-MspkiFindingHostName -Finding $f) -ne $hostName) { continue }
+        if ([string]$f.TcpStatus -eq 'Pass') { return @() }
+        if ([string]$f.TcpStatus -in @('Timeout', 'Fail') -and [string]$f.Endpoint -match '^(?i)https?://') {
+            $u = $null; if ([uri]::TryCreate([string]$f.Endpoint, [UriKind]::Absolute, [ref]$u)) { $more.Add([int]$u.Port) }
+        }
+        foreach ($line in @($f.Evidence)) {
+            $m = [regex]::Match([string]$line, '^TCP (\d+): (\S+)')
+            if (-not $m.Success) { continue }
+            if ($m.Groups[2].Value -in @('TIMEOUT', 'TCP_FAIL', 'Timeout', 'Fail')) { $more.Add([int]$m.Groups[1].Value) } else { return @() }
+        }
+    }
+    foreach ($p in @($more | Sort-Object -Unique)) { if (-not $ports.Contains($p)) { $ports.Add($p) } }
+    return @($ports)
+}
+
 function Add-MspkiFindingCorrelation {
     <#
     .SYNOPSIS
@@ -38,7 +96,10 @@ function Add-MspkiFindingCorrelation {
     .DESCRIPTION
     - NDES failing (SERVICE_FAILING) and the read of a CA it enrolls through (its RelatedCA) that failed: a line on each.
     - A CRL past its next-publish time (PUBLICATION_OVERDUE) or expired, and the failed read of the CA that issues it: a line on each.
-    Links are by CA name as the findings carry it (RelatedCA of the service or CRL finding, Target of the CA read finding).
+    - LAB-7: a CA host that answers on no port this run tried, and every address on it. A finding that exists only because of another one
+      carries FollowsFrom, the id of that finding (a CRL that ran out because its CA is down; a CA that stopped because its issuer's CRL ran
+      out; an address list that fails because its only address does), so the Overview can lead with the one thing to repair.
+    Links are by CA name as the findings carry it (RelatedCA of a service finding, Target of a CRL finding and of the CA read finding).
     #>
     [CmdletBinding()]
     param([AllowEmptyCollection()][object[]]$Findings = @())
@@ -51,8 +112,32 @@ function Add-MspkiFindingCorrelation {
         $name = [string]$f.Target
         if ($name -and -not $caRead.ContainsKey($name)) { $caRead[$name] = $f }
     }
-    if ($caRead.Count -eq 0) { return 0 }
     $namesOf = { param($f) @(([string]$f.RelatedCA) -split '\s*,\s*' | Where-Object { $_ }) }
+    # LAB-7: the CA that issued a CRL is the finding's Target (its name, or its full subject in older results). RelatedCA also names the CAs
+    # whose own certificates point at that CRL: a run called a CRL of the root "a CRL of" the subordinate CA under it.
+    $issuerOf = { param($f) $t = [string]$f.Target; $cnOf = [regex]::Match($t, '(?i)(?:^|,)\s*CN=([^,]+)'); @($(if ($cnOf.Success) { $cnOf.Groups[1].Value.Trim() } else { $t.Trim() }) | Where-Object { $_ }) }
+    $silent = @{}
+    foreach ($n in @($caRead.Keys)) {
+        $c = $caRead[$n]
+        $ports = @(Get-MspkiSilentHostPort -CaFinding $c -Findings $all)
+        if ($ports.Count -lt 2) { continue }
+        $hostName = ([string]$c.Endpoint -split '\\')[0]
+        $silent[$n] = $hostName
+        Set-MspkiFindingRule -Finding $c -Rule 'pki-host-silent'
+        $list = $(if ($ports.Count -eq 2) { $ports -join ' and ' } else { '{0} and {1}' -f (($ports | Select-Object -First ($ports.Count - 1)) -join ', '), $ports[-1] })
+        if (Add-MspkiFindingEvidenceLine -Finding $c -Line ('Linked: {0} answered on none of the ports this run tried (TCP {1}).' -f $hostName, $list)) { $added++ }
+        $ownCrl = @($all | Where-Object { [string]$_.Category -eq 'CRL' -and (& $issuerOf $_) -contains $n })
+        $current = @($ownCrl | Where-Object { [string]$_.Status -eq 'Pass' -and [string]$_.StatusCode -eq 'OK' })
+        if ($current.Count -gt 0 -and @($ownCrl | Where-Object { [string]$_.StatusCode -in @('PUBLICATION_OVERDUE', 'OBJECT_EXPIRED') }).Count -eq 0) {
+            if (Add-MspkiFindingEvidenceLine -Finding $c -Line ('Linked: the CRLs of this CA are current (finding {0}): it published them on time, so it was working when the last one was due.' -f [string]$current[0].Id)) { $added++ }
+        }
+        foreach ($f in $all) {
+            if ([string]$f.Stage -ne 'Probe' -or [string]$f.Status -notin @('Critical', 'Fail', 'Warning', 'Error') -or [string]$f.TcpStatus -notin @('Timeout', 'Fail')) { continue }
+            if ((Get-MspkiFindingHostName -Finding $f) -ne $hostName.ToLowerInvariant()) { continue }
+            if (Add-MspkiFindingEvidenceLine -Finding $f -Line ('Linked: this address is on {0}, which answers on no port in this run (finding {1}): repair the server first.' -f $hostName, [string]$c.Id)) { $added++ }
+            Set-MspkiFindingFollowsFrom -Finding $f -CauseId ([string]$c.Id)
+        }
+    }
 
     foreach ($f in $all) {
         $cat = [string]$f.Category; $code = [string]$f.StatusCode
@@ -77,9 +162,11 @@ function Add-MspkiFindingCorrelation {
             }
         }
         elseif ($cat -eq 'CRL' -and $code -in @('PUBLICATION_OVERDUE', 'OBJECT_EXPIRED')) {
-            foreach ($n in (& $namesOf $f)) {
+            foreach ($n in (& $issuerOf $f)) {
                 if (-not $caRead.ContainsKey($n)) { continue }
                 $c = $caRead[$n]
+                # A CA that is stopped, or whose whole server is silent, publishes nothing: its late CRL follows from that.
+                if ([string]$c.StatusCode -eq 'SERVICE_STOPPED' -or $silent.ContainsKey($n)) { Set-MspkiFindingFollowsFrom -Finding $f -CauseId ([string]$c.Id) }
                 $what = $(if ($code -eq 'OBJECT_EXPIRED') { 'has expired' } else { 'is past its next-publish time and no newer one was seen' })
                 if (Add-MspkiFindingEvidenceLine -Finding $f -Line ('Linked: the CA that issues this CRL, {0}, {1} (finding {2}).' -f $n, (Get-MspkiCaReadStateText -CaFinding $c), [string]$c.Id)) { $added++ }
                 if (Add-MspkiFindingEvidenceLine -Finding $c -Line ('Linked: a CRL of this CA {0} (finding {1}): a CA that is running publishes its CRLs on time.' -f $(if ($code -eq 'OBJECT_EXPIRED') { 'has expired' } else { 'is past its next-publish time' }), [string]$f.Id)) { $added++ }
@@ -125,10 +212,31 @@ function Add-MspkiFindingCorrelation {
         $good = @($crls | Where-Object { [string]$_.Status -eq 'Pass' -and [string]$_.Message -like 'base CRL of *' })
         if ($bad.Count -gt 0) {
             if (Add-MspkiFindingEvidenceLine -Finding $c -Line ('Linked: a CRL of the issuing CA {0}, which the start-up check of this CA''s certificate needs, is not usable in this run: {1} (finding {2}).' -f $issuer, [string]$bad[0].StatusCode, [string]$bad[0].Id)) { $added++ }
+            # LAB-7: while that CRL has expired the service cannot start, so it is the first thing to repair; unless the service's own exit
+            # code, read in this run, says that it stopped for another reason.
+            $expired = @($bad | Where-Object { [string]$_.StatusCode -ne 'PUBLICATION_OVERDUE' })
+            $exitText = @($c.Evidence) -join "`n"
+            if ($expired.Count -gt 0 -and ($exitText -notmatch 'stopped with (the service-specific )?exit code' -or $exitText -match 'exit code 0x80092013')) { Set-MspkiFindingFollowsFrom -Finding $c -CauseId ([string]$expired[0].Id) }
         }
         elseif ($good.Count -gt 0) {
             if (Add-MspkiFindingEvidenceLine -Finding $c -Line ('Linked: the base CRL of the issuing CA {0} was fetched in this run and is current (finding {1}): the revocation check of this CA''s own certificate would pass now.' -f $issuer, [string]$good[0].Id)) { $added++ }
         }
+    }
+    # LAB-7: an AIA or CDP list with failing addresses repeats what the finding of each failing address already says: it follows from the first.
+    foreach ($f in $all) {
+        if ([string]$f.StatusCode -ne 'RETRIEVAL_ORDER') { continue }
+        $firstCause = ''; $unexplained = 0
+        foreach ($line in @($f.Evidence | ForEach-Object { [string]$_ })) {
+            $m = [regex]::Match($line, '^(\d+)\. (.+) -> Failed$')
+            if (-not $m.Success) { continue }
+            $key = Get-MspkiRetrievalUrlKey -Url $m.Groups[2].Value
+            $own = @($all | Where-Object { [string]$_.Endpoint -and [string]$_.Category -in @('CRL', 'CDP', 'AIA') -and [string]$_.StatusCode -ne 'RETRIEVAL_ORDER' -and [string]$_.Status -in @('Critical', 'Fail', 'Error', 'Warning') -and (Get-MspkiRetrievalUrlKey -Url ([string]$_.Endpoint)) -eq $key } |
+                Sort-Object -Property @{ Expression = { @('Critical', 'Fail', 'Error', 'Warning').IndexOf([string]$_.Status) } }, @{ Expression = { [string]$_.Id } })[0]
+            if ($null -eq $own) { $unexplained++; continue }
+            if (Add-MspkiFindingEvidenceLine -Finding $f -Line ('Linked: the address in place {0} fails because of its own finding {1} ({2}).' -f $m.Groups[1].Value, [string]$own.Id, [string]$own.StatusCode)) { $added++ }
+            if (-not $firstCause) { $firstCause = [string]$own.Id }
+        }
+        if ($firstCause -and $unexplained -eq 0) { Set-MspkiFindingFollowsFrom -Finding $f -CauseId $firstCause }
     }
     return $added
 }
