@@ -31,6 +31,23 @@ function Start-MspkiHealthCheck {
     A full http:// or https:// SCEP service address in the list may also confirm a probable NDES host, only when this run resolves it,
     gets valid NDES answers there and matches it with the probable host by DNS name and AD computer object (FIX-9, L5-G3).
 
+    .PARAMETER MigrationPlan
+    Migration Planner (NIGHT-2 MIG-1, DAY-3 MIG-2): a plan for replacing this PKI server (its host name, or the name of a CA on it; an
+    offline root by its CA name): the CA and the other roles on it (Web Enrolment, OCSP, CEP, CES, NDES, web publishing). As an
+    administrator it also reads, on that server only, the Online Responder's configurations, IIS_IUSRS, IIS and the permissions of the
+    publishing shares (read-only, D66). Facts, rules, verdict, runbook and the Migration view, written as migration-plan.json, .md and .html.
+    Never a finding, never the exit code. -MigrationTarget and -MigrationTargetOS are planned values, never verified.
+
+    .PARAMETER MigrationBefore
+    A results.json saved before the move: the plan's CA is compared with it (migration-compare.json and .md).
+
+    .PARAMETER MigrationOfflineRootEvidence
+    MIG-3 (D82): a results.json made by running this tool on the offline root itself; extra evidence for that root only, labelled with its
+    source computer and date, read-only, stale past 30 days (Import-MspkiOfflineRootEvidence). A file forged with care, consistently in every
+    place, cannot be told from a genuine one: the import only checks that the file is complete, was written by this product and fits this
+    run. So what the plan takes from it is only as trustworthy as the file: use a file you made on the root yourself, or one from a person
+    you trust, kept where no one else could change it.
+
     .PARAMETER Control
     Optional object from New-MspkiRunControl, for a caller that runs this function in another runspace (the GUI). Setting
     $Control.Cancel to $true stops the run at the next stage or probe (partial results are still written); progress messages
@@ -61,6 +78,14 @@ function Start-MspkiHealthCheck {
         [string[]]$DecommissionCA = @(),
         # LAB-5: addresses whose certificate the run reads and reports (watch-list); empty by default.
         [string[]]$WatchAddress = @(),
+        # NIGHT-2 (MIG-1): a migration plan ("Replace a server", CA role) for this PKI server (host name or CA name); empty = none.
+        [string]$MigrationPlan = '',
+        [string]$MigrationTarget = '',
+        [string]$MigrationTargetOS = '',
+        # A results.json saved before the move: the plan's CA is compared with it (before and after).
+        [string]$MigrationBefore = '',
+        # MIG-3 (D82): a results file made on the offline root itself, evidence for that root only.
+        [string]$MigrationOfflineRootEvidence = '',
         [hashtable]$Control = $null
     )
     # The tool needs Full Language mode (audit 2 M13); stop before anything is written.
@@ -86,6 +111,8 @@ function Start-MspkiHealthCheck {
         IncludeIssuedCertificates = [bool]$IncludeIssuedCertificates; IssuedCertificateMaxRows = $IssuedCertificateMaxRows
         DecommissionCA = (@($DecommissionCA) -join ', ')
         WatchAddress = (@($WatchAddress | Where-Object { $_ } | ForEach-Object { (ConvertTo-MspkiWatchTarget -Address $_).Address }) -join ', ')
+        MigrationPlan = $MigrationPlan; MigrationTarget = $MigrationTarget; MigrationTargetOS = $MigrationTargetOS; MigrationBefore = $(if ($MigrationBefore) { Split-Path -Leaf $MigrationBefore } else { '' })
+        MigrationOfflineRootEvidence = $(if ($MigrationOfflineRootEvidence) { Split-Path -Leaf $MigrationOfflineRootEvidence } else { '' })
     }
     $folder = New-MspkiOutputFolder -Root $OutputPath
     Start-MspkiLogFile -Path (Join-Path $folder 'run.log')
@@ -194,7 +221,7 @@ function Start-MspkiHealthCheck {
             # FIX-2 B1 (owner decision D11): CA-side settings, read-only on the CA hosts named by AD; "needs rights" without the rights.
             $sw = Start-MspkiStageTimer -Stage 'Discovery:CASettings'
             try {
-                $caCfg = Invoke-MspkiCaConfigurationAnalysis -Discovery $d -TimeoutSeconds $TimeoutSeconds -SkipNetwork:$SkipNetwork
+                $caCfg = Invoke-MspkiCaConfigurationAnalysis -Discovery $d -TimeoutSeconds $TimeoutSeconds -SkipNetwork:$SkipNetwork -IsAdministrator $runInfo.IsAdmin
                 foreach ($f in $caCfg.Findings) { [void]$findings.Add($f) }
                 $inventory | Add-Member -NotePropertyName 'CaSettings' -NotePropertyValue @($caCfg.Summary) -Force
             }
@@ -465,6 +492,42 @@ function Start-MspkiHealthCheck {
                 Write-MspkiLog -Message ('Decommission readiness: {0}' -f ((@($dr.CAs) | ForEach-Object { '{0} {1}' -f $_.CA, $_.Verdict }) -join '; '))
             }
             catch { Write-MspkiLog -Level Warning -Message ('Decommission readiness not built: {0}' -f $_.Exception.Message) }
+            # NIGHT-2 (MIG-1): the Migration Planner, only when asked for (-MigrationPlan). Pure, from the data above; its results are not
+            # findings, so they never change the PKI score or the exit code. Its runbook commands are text: nothing here runs them.
+            if ($MigrationPlan) {
+                try {
+                    $mres = [pscustomobject]@{ RunInfo = [pscustomobject]$runInfo; Inventory = $inventory; Graph = $graph; Findings = @($findings) }
+                    # MIG-2 (D66): the administrator-only role reads on the server to move and on its publishing share hosts, only here.
+                    try {
+                        $mr = Invoke-MspkiMigrationRoleRead -Results $mres -Server $MigrationPlan -TimeoutSeconds $TimeoutSeconds -SkipNetwork:$SkipNetwork
+                        $inventory | Add-Member -NotePropertyName 'MigrationReads' -NotePropertyValue @($mr.Reads) -Force
+                        $inventory | Add-Member -NotePropertyName 'MigrationIis' -NotePropertyValue @($mr.Iis) -Force
+                    }
+                    catch { Write-MspkiLog -Level Warning -Message ('Migration role reads not made: {0}' -f $_.Exception.Message) }
+                    # MIG-3 (D82): a results file made on the offline root itself, read-only evidence for that root only (never a finding or a script).
+            $ore = $null
+            if ($MigrationOfflineRootEvidence) {
+                $ore = Import-MspkiOfflineRootEvidence -Path $MigrationOfflineRootEvidence -Results $mres
+                Write-MspkiLog -Message ('Offline-root evidence {0}: {1}. {2}{3}' -f $ore.File, $ore.State, $ore.Reason, $(if ([string]$ore.State -eq 'Accepted') { ' ' + $ore.Limit } else { '' }))
+            }
+            $mp = New-MspkiMigrationPlan -Results $mres -Server $MigrationPlan -TargetHost $MigrationTarget -TargetOS $MigrationTargetOS -OfflineRootEvidence $ore
+                    $inventory | Add-Member -NotePropertyName 'MigrationPlan' -NotePropertyValue $mp -Force
+                    $cmp = $null
+                    if ($MigrationBefore) {
+                        # C4-10: a bad "before" file is said in the plan; it never costs the plan.
+                        $bf = Compare-MspkiMigrationBeforeFile -Path $MigrationBefore -Plan $mp -Results $mres
+                        $mp.BeforeFile = $bf.Note; $cmp = $bf.Comparison
+                        Write-MspkiLog -Message ('Migration comparison: {0}' -f $bf.Note.Reason)
+                        if ($null -ne $cmp) { $inventory | Add-Member -NotePropertyName 'MigrationComparison' -NotePropertyValue @($bf.PerCa) -Force }
+                    }
+                    $mf = @(Write-MspkiMigrationExport -Folder $folder -Plan $mp -Comparison $cmp)
+                    Write-MspkiLog -Message ('Migration plan for {0}: {1}. Wrote {2}.' -f $mp.Subject.Label, ((@($mp.Plans | ForEach-Object { '{0} {1}' -f $_.CA, $_.Verdict.OverallText })) -join '; '), ((@($mf | ForEach-Object { Split-Path -Leaf $_ })) -join ', '))
+                }
+                catch {
+                    $inventory | Add-Member -NotePropertyName 'MigrationPlan' -NotePropertyValue ([pscustomobject]@{ Kind = 'MspkiMigrationPlan'; Error = $_.Exception.Message }) -Force
+                    Write-MspkiLog -Level Warning -Message ('Migration plan not built: {0}' -f $_.Exception.Message)
+                }
+            }
             # PW-1: the CA certificates this run read (public part only) as .cer files beside results.json, listed in Inventory.CaCertificateFiles.
             try {
                 $cf = New-Object System.Collections.ArrayList

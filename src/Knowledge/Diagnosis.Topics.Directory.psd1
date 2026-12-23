@@ -287,6 +287,19 @@
                    Fix = @('Fix the CA read first; the next run judges the design again.') }
             ) }
 
+        # NIGHT-5 (owner decision D84): the product runs on a standalone root and may not read its settings.
+        'LOCAL_ROOT_SETTINGS_NOT_READ' = @{
+            Title = 'The settings of the CA on this computer were not read'
+            What = 'This computer is itself a Certification Authority that Active Directory does not know (a standalone root, often kept switched off). The tool can read its settings, read-only, but only for a local Administrator of this computer. They were not read in this run: this is neither a pass nor a fault of the CA.'
+            Sources = @('S49', 'S17')
+            Causes = @(
+                @{ Id = 'not-elevated'; Cause = 'The run was made by an account that is not a local Administrator here, or from a window that was not started as administrator.'
+                   Confirm = @('whoami /groups in the same window: BUILTIN\Administrators is missing, or is marked "Group used for deny only".')
+                   Fix = @('Start the tool again on this computer in a window started as administrator, with an account in its local Administrators group.') }
+                @{ Id = 'local-read-failed'; Cause = 'The account has the right, but Windows could not answer the read (the management service on this computer has a problem).'
+                   Confirm = @('Get-Service Winmgmt (view only) shows whether the Windows management service runs.', 'certutil -getreg ca (read-only) shows the same settings without it.')
+                   Fix = @('Repair the Windows management service on this computer, then run the tool again.') }
+            ) }
         'CA_SETTINGS_NEEDS_RIGHTS' = @{
             Title = 'The CA-side settings need local Administrators on the CA host'
             What = 'CA auditing, the request flags (ESC6, ESC16), RPC encryption (ESC11) and the CA''s own permissions (ESC7) live in the registry of the CA host. The tool reads them read-only through remote management (WinRM and the in-box WMI registry provider) only when the account may use it there, which by default only the host''s administrators may. The CA host turned this account down, so these settings were not judged: this is neither a pass nor a fault of the PKI.'

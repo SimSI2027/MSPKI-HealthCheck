@@ -1,6 +1,6 @@
 # Migration Planner: design
 
-**Status:** design, approved by the owner. Built in slices (section 14). Window page in a Fable GUI session.
+**Status:** design, approved by the owner. Built in slices (section 14). Window page in a Fable GUI session. MIG-1 built in NIGHT-2 (docs/MIG-1.md); owner decisions of NIGHT-2 in section 16.
 **Applies to:** MSPKI Health Check, 0.1.x line.
 **Rules this design never bends:** read-only; in-box components only; AV/EDR-safe; runs as a normal domain user; Windows PowerShell 5.1; the product never runs a command it prints.
 
@@ -68,7 +68,7 @@ For each component: what is read, which account can read it, and the evidence st
 | Web Enrolment, OCSP, CEP, CES | role present, IIS application and pool, binding certificate, revocation configurations (OCSP), which CA each serves, cross-forest use (CEP/CES) | admin (D31 scope) |
 | NDES | service account (the one named in its configuration only), its SPN state, RA certificates, the CA it uses | admin, targeted reads only |
 | Publishing paths | shares and write rights used to publish CRLs to the web folder | admin |
-| Network paths | which client subnets reach which addresses (from the PKI path check) | normal user |
+| Network paths | from the computer the product runs on only (D68); other client networks: checklist (run the product on a client of each network) | normal user |
 | Consumers outside the PKI | not discovered: checklist (VPN, Wi-Fi/NPS, Intune connectors, LDAPS, mTLS apps, scripts that name the CA's config string) | n/a |
 
 **Evidence states** (one per fact and per relationship): **Confirmed** (read this run), **Inferred** (derived from confirmed facts by a stated rule), **Unresolved** (expected but not found), **Inaccessible** (needs rights this account lacks; names the right), **Not applicable** (with the reason, e.g. "offline root: no enrolment object").
@@ -85,10 +85,10 @@ Each rule has: what it checks, evidence used, result (blocker, prerequisite, ris
 
 | ID | Rule |
 |---|---|
-| MR-01 | An address that names the host appears in issued certificates: the old name must keep answering until the latest expiry shown. Blocker until a plan exists (alias, redirect or keep-alive). |
+| MR-01 | An address that names the host appears in issued certificates: it must keep answering until the latest expiry shown. Prerequisite with a standard remedy and a coexistence item (D71, section 17); an address that is only published to is not MR-01. |
 | MR-02 | An address uses an alias that points at this host: move the alias at cutover (prerequisite, low risk). |
 | MR-03 | CA key in an HSM: vendor key-migration steps required (prerequisite; the runbook marks them as vendor steps). |
-| MR-04 | CA key on a legacy CSP: moves as is; note that this CA can never use CNG-only algorithms (links to Quantum Readiness). |
+| MR-04 | CA key on a legacy CSP: moves as is; note that this CA can never use CNG-only algorithms (links to Quantum Readiness). Information only (MIG-2, section 19). |
 | MR-05 | Key archival on: KRA certificates and archived keys travel with the database; test recovery after the move. |
 | MR-06 | Non-default policy or exit module: must be installed and registered on the target first (blocker if the module's source is unknown). |
 | MR-07 | CAPolicy.inf present: copy it to the target before role installation. |
@@ -98,12 +98,12 @@ Each rule has: what it checks, evidence used, result (blocker, prerequisite, ris
 | MR-11 | OCSP: revocation configurations that point at this CA's config string or CRL addresses; signing certificates re-enrol on the new host. |
 | MR-12 | Enrolment object host name: updates when the CA is installed on the new host; stale object of the old host must be cleaned (reuses stale-object detection). |
 | MR-13 | Database and log size: time and disk prerequisites on the target. |
-| MR-14 | Offline root: the move must finish inside the current CRL's validity; shows the date. |
+| MR-14 | Offline root: the move must finish inside the current CRL's validity; shows the date. An expired CRL is a prerequisite (publish a new one first; D72). |
 | MR-15 | Publishing path to the web folder: shares and rights for the new host's computer account. |
-| MR-16 | Target OS supports the CA's algorithms (ML-DSA needs Windows Server 2025 at the KB5087539 level or a 2028 build). |
+| MR-16 | Target OS supports the CA's algorithms (ML-DSA needs Windows Server 2025 at the KB5087539 level or a 2028 build). Blocker only when the planned target is known not to support it (D72); unknown target: prerequisite. |
 | MR-17 | CA certificate near renewal: renew before or after the move, not during. |
 | MR-18 | Templates published only on this CA: enrolment for them stops during cutover (risk, with the window length). |
-| MR-19 | Client network paths to the new address (from the PKI path check): firewall prerequisites. |
+| MR-19 | Client network paths to the new address: an always-shown checklist item; the product tests paths only from the computer it runs on (D68). |
 | MR-20 | Consumers outside the PKI: the checklist, always shown, never claimed complete. |
 
 ## 9. Verdict and complexity
@@ -151,3 +151,161 @@ Built in a Fable GUI session. Pick a server, pick "Replace this server", optiona
 - Microsoft Learn: AD CS migration guidance (migrating the certification authority), CA backup and restore, Online Responder, NDES, CEP and CES installation and configuration.
 - Microsoft Learn: AD CS ML-DSA requirements (for MR-16).
 - The product's own design documents: PQC-DESIGN.md (algorithms), FIX and LAB records (D31 IIS read scope, hard rule 4).
+
+## 16. Owner decisions of NIGHT-2 (2026-12-09; numbered D64 to D68 in CLAUDE.md)
+
+- **Rights principle (D64).** The product never needs Domain Admins or Enterprise Admins. Every read needs at most local Administrators on
+  the named PKI host, a CA role (CA Administrator, CA Manager) or the CA's default Read permission, and every "Could not check" names the
+  exact right that unlocks it. The check of the product against it is in `docs/MIG-1.md` section 3.
+- **Rights per runbook step (D65).** Every step names the minimum right and its least-privilege alternative, checked against Microsoft Learn
+  with the source; what no source states is marked "verify". The plan opens with "Before you start, you'll need:" listing every right and
+  machine (built from the steps of the plan, so it never lists a right no step needs).
+- **D11 widened (D66).** The reads of section 6 marked "admin" are approved within these limits: named PKI hosts the run discovered only;
+  administrator-only; never change the exit code; read-only; only through the channels the product already uses for administrator reads
+  (remote management with the in-box WMI registry and file classes); never admin$ or C$. A value that cannot be read is a checklist item.
+  MIG-1 reads the CA's values (periods, publication addresses with tokens, exit modules, database and log location and size, CAPolicy.inf
+  presence, size and date); CAPolicy.inf content is read only when the CA host is the computer the product runs on (WMI gives no file
+  content), otherwise it is a checklist item. MIG-2 adds OCSP revocation configurations, IIS on CA hosts, the NDES service account (its SPNs
+  and local group membership only) and the shares named in publication addresses (their permissions).
+- **Migration view (D67).** Section 7's picture is a view of the Discovery Map, not a second map: same nodes and stable ids (the entity
+  graph's ids where the node exists there; `mig:` ids for target, key, database and consumers), states Now, During cutover and After,
+  numbered cutover-order badges, blockers marked, coexistence during cutover, the evidence state of every node and edge, the evidence and
+  runbook steps of each node, the step sequence beside the map, deterministic 2D layout. MIG-1 builds the data model only
+  (`Get-MspkiMigrationView`); the window draws it in MIG-GUI.
+- **Network paths (D68, design correction).** The "PKI path check" is a developer-only tool (`tools\dev\`), never part of the product. The
+  product tests addresses only from the computer it runs on. Section 6's "Network paths" row and MR-19 change accordingly: MR-19 is an
+  always-shown checklist item ("run this health check on a client of each network after the move; the before/after comparison covers it").
+
+## 17. Owner decisions of DAY-3 (2026-12-10; D71 to D73 in CLAUDE.md)
+
+- **Old addresses in issued certificates are a prerequisite (D71, MR-01).** An address that names the source host and appears inside issued
+  certificates (the CA prints it in the certificates it issues, or a certificate this run read carries it) is a **prerequisite**, not a
+  blocker, because a standard remedy exists. The remedy goes into the runbook with its end date (the latest expiry of the certificates that
+  carry the address: Confirmed from the certificates read, or the CA certificate's expiry as an Inferred upper bound) and the address is a
+  **coexistence item** in the Migration view (node `Coexistence` with remedy, date and steps; a `coexistence...` edge to the target; the
+  view's `Coexistence` list). The three cases:
+  - **Directory** (a directory CDP path that names the host's container, `CN=<host>,CN=CDP`): the new CA also publishes its CRLs there,
+    publication only, never included in new certificates (`Add-CACrlDistributionPoint -PublishToServer -PublishDeltaToServer`, the old
+    container written literally instead of `%2`), and its computer account gets write on those objects; after the date the entry and
+    the container are removed (steps X-11, X-15, D-04; D-03 keeps the container until then).
+  - **Name** (an address with the host name): the old name keeps resolving to the new server, as an alias (CNAME) once the source's own
+    record is removed, and the new server answers the same path; removed after the date (S-09, X-16, R-04, D-05).
+  - **Address** (the host's IP address): the new server takes the address over, after the source is off; released after the date
+    (X-17, R-05, D-06).
+  An address that is only published to and never included in certificates is not MR-01: it is neither in the CA's certificate address
+  properties nor in a certificate, so it never enters the address list. An address on an alias is MR-02 (move the alias), never a
+  coexistence item. **Lab case checked:** the modern sub CA's directory CDP entry has flags 79 (1 publish + 2 include in the CDP extension
+  + 4 freshest CRL + 8 IDP + 64 deltas), so it is included in its certificates: MR-01, Directory case, like the legacy root's.
+- **Blocked (D72).** A plan is "Blocked" only when the move cannot start and no known in-place remedy exists. The full list of blocking
+  conditions (also `BlockingConditions` in `src/Knowledge/Migration.psd1`; a test keeps the two in step):
+  1. **MR-06**: a policy or exit module that is not the Microsoft default and whose installer, version and configuration are not known
+     (this tool cannot see where it came from).
+  2. **MR-16**: the CA key is post-quantum and the planned target Windows cannot use it (older than Windows Server 2025 at build
+     26100.32860 / KB5087539, and not a Windows Server 2028 build). No planned target, or a Windows Server 2025 without its update level:
+     a prerequisite.
+  Nothing else blocks. An expired offline-root CRL (MR-14) is a prerequisite with its remedy (publish a new CRL on the root first);
+  addresses in issued certificates (MR-01) are prerequisites; an HSM key (MR-03, MIG-2) is a prerequisite with the vendor's key-migration
+  steps. Evidence that was not read is "Not enough evidence", never "Blocked".
+- **Runbook knowledge is documentation data (D73, N2-3).** `src/Knowledge/MigrationRunbook.psd1` is treated like the fix catalog: never
+  executed, never assembled into a script file by the product (a step is copied one at a time), and it passes the catalog's content-safety
+  scans. Its commands never contain a password: they prompt (`Read-Host -AsSecureString`, `certutil -p *`). CLAUDE.md rule 6 has the
+  clarification; the release builder has an exception for that one path, and a test proves the exception covers nothing else.
+
+## 18. Rights checked against Microsoft Learn (DAY-3)
+
+NIGHT-2 marked some rights and one order "verify". Checked on 2026-12-10 (pages paraphrased, never copied):
+
+- **X-05, the order of removal.** Microsoft's guide removes the CA role service from the source before installing it on the target
+  (removing it also deletes the CA's directory configuration). Keeping the role is not recommended, but documented: disable Certificate
+  Services and shut the source down first, and then never remove the role from the source, because that would delete what the new CA needs.
+  The plan keeps it, because the untouched source is the fastest rollback; X-05 says that this is the exception, how to take the
+  recommended way instead, and D-02 retires the source without starting it or removing the role (corrected in FIX-4 of 2026-12-14, C4-05,
+  D105: until then D-02 removed the role after validation, against the guide). The guide also publishes a CRL with an extended validity first: X-01 now does (period set back
+  before the registry export in X-03). `-OverwriteExistingCAinDS` is for a reused computer name only (cmdlet reference), so X-06 does not
+  use it. Sources: https://learn.microsoft.com/en-us/windows-server/identity/ad-cs/migrate-certification-authority ;
+  https://learn.microsoft.com/en-us/powershell/module/adcsdeployment/install-adcscertificationauthority
+- **Backup Operators: not offered.** No Learn page says the group can run the CA backup; the migration guide and the
+  `Backup-CARoleService` reference need a CA administrator, and the group would only copy files. No step used it; it is removed from the
+  rights data. Sources: https://learn.microsoft.com/en-us/powershell/module/adcsadministration/backup-caroleservice ;
+  https://learn.microsoft.com/en-us/windows-server/identity/ad-ds/manage/understand-security-groups
+- **Cert Publishers membership: verified.** The least-privilege form is the Delegation of Control Wizard's common task "Modify the
+  membership of a group", given on the Cert Publishers group of each domain. Source:
+  https://learn.microsoft.com/en-us/windows-server/identity/ad-ds/manage/delegation-control-wizard
+- **CDP change on the new CA (MR-01 directory remedy, X-11, D-04): CA Administrator**, verified
+  (https://learn.microsoft.com/en-us/windows-server/identity/ad-cs/operate-certificate-revocation-crl-cdp); the restart of Certificate
+  Services needs local Administrators of the target.
+- **Closed in NIGHT-3 (checked on 2026-12-10):** a single DNS record: the record pages name the Administrators group or equivalent and
+  describe delegation per zone only, so the plan says "Microsoft documents no delegated alternative" for one record
+  (https://learn.microsoft.com/en-us/windows-server/networking/dns/manage-resource-records). The write on the old AIA and CDP objects for
+  the target's computer account (X-15): the migration guide gives that computer account Full Control on those objects, set by a member of
+  Enterprise Admins (https://learn.microsoft.com/en-us/windows-server/identity/ad-cs/migrate-certification-authority).
+## 19. Slice MIG-2: the other roles on a server (DAY-3)
+
+Built in DAY-3 item 9 (record: `docs/MIG-2.md`). Pure model `src/Model/MigrationRoles.ps1`; reads `src/Discovery/MigrationRoleReads.ps1`.
+
+**Roles found** (by the server that runs them; an alias leads to its canonical server):
+
+| Role | Evidence |
+|---|---|
+| CA | AD Enrollment Services (Confirmed). |
+| Web Enrolment, OCSP, CEP, CES, NDES | The run's own service entities (directory, CA properties, probes), and IIS applications read on the server (`/certsrv`, `/ocsp`, `/ADPolicyProvider_CEP_*`, `*_CES_*`, `/certsrv/mscep`). |
+| Web publishing | A server behind an HTTP CDP or AIA address that a CA prints or a certificate carries (Inferred: a server that answers those addresses publishes those files). |
+
+A name with exactly the same addresses but its own A record (not an alias) is listed as `AlsoKnownAs` and can be used to pick the server;
+it is never merged silently. A server that runs no CA is a candidate of its own and gets a **role-only plan**: the address rules and the
+role rules, no CA rule and no CA step.
+
+**Reads (D66; administrator-only; only with `-MigrationPlan`; never `-SkipNetwork`; never admin$ or C$; read-only):**
+the Online Responder's revocation configurations (registry, read methods of StdRegProv: CA, signing template, flags), the members of
+IIS_IUSRS (`Win32_GroupUser` references filtered on that group: following them to the accounts needs delegation a remote session does
+not have), the permissions of the shares named in UNC publication addresses (`Win32_LogicalShareSecuritySetting.GetSecurityDescriptor`),
+and IIS through the existing reader. The server is read by the one of its names that holds a computer account (a service name with its own
+A record has none, so Kerberos to it would fail). Each part that is not read becomes a checklist item naming the exact right and host (D69).
+
+**Rules:**
+
+| Rule | Result |
+|---|---|
+| MR-03 | Provider not a Microsoft software provider = Prerequisite (vendor key migration); Microsoft = Info; not read = Not known. |
+| MR-04 | Always Info: a legacy CryptoAPI provider moves as it is (note on CNG-only algorithms); CNG = Info. Never a prerequisite. |
+| MR-05 | Key recovery agent certificates > 0 = Prerequisite with a recovery test (V-21); none = Info. |
+| MR-08 | Two or more roles = Prerequisite (separation decision P-20). On a CA server, publishing the CA's own files is part of the CA move (MR-01, MR-02) and is not counted. |
+| MR-09 | CEP or CES = Risk, evidence Unresolved: another forest's use cannot be seen from here (checklist P-21). |
+| MR-10 | NDES = Prerequisite: account and SPNs (directory), RA certificates, IIS_IUSRS (read), group managed service account note, Intune checklist. |
+| MR-11 | OCSP = Prerequisite: configurations listed when read, otherwise a checklist naming the right. |
+| MR-12 | Enterprise CA = Info (the object takes the new host name; leftovers in D-03); offline root = Not applicable. |
+| MR-15 | Shares named = Prerequisite (share permissions when read; folder permissions always a checklist); a web-publishing-only server = Prerequisite (checklist); none = Info. |
+
+The verdict counts MR-03, MR-05, MR-08, MR-09, MR-10, MR-11 and MR-15 once each (the NIGHT-2 drivers on key archival and the key
+provider were replaced by MR-05 and MR-03, so nothing is counted twice). None of them is a blocker (D72).
+
+**Runbook:** each step has a `Scope` (CA, Role, Any); a role step's `When` is `Role:<role>` or `Role:Any`. New steps: P-20 to
+P-23, X-20 to X-28, V-20, V-21, R-20, D-20, D-21. Passwords are always prompted (`Read-Host -AsSecureString`; D73).
+
+**Migration view:** one node per role (`role:<role>:<host>`, kind Role, column with the CA), with its evidence, the steps that touch it
+and its Now / During / After states.
+
+**Rights of the role steps** (checked on Microsoft Learn on 2026-12-10). DAY-3 marked four of them `verify`. NIGHT-3 replaced each with
+the requirement Microsoft documents, with its source. Where Microsoft documents no delegated alternative, the text says exactly that
+("Microsoft documents no delegated alternative") instead of proposing one. No right is marked `verify` any more.
+
+| Key | Right | Least privilege | Source | Verified |
+|---|---|---|---|---|
+| `TemplateAcl` | Change the permissions of a certificate template (Domain Admins, or equivalent delegated permissions) | Microsoft documents "equivalent delegated permissions" as the alternative to Domain Admins for administering templates: Write on the one template object (its Security tab in the Certificate Templates console). | https://learn.microsoft.com/en-us/windows-server/identity/ad-cs/manage-certificate-templates<br>https://learn.microsoft.com/en-us/windows-server/identity/ad-cs/certificate-template-concepts | yes |
+| `EnrollServicesInstall` | Enterprise Admins, and Request Certificates on the CA (CES installation) | Request Certificates on the CA is needed in any case. Microsoft documents no delegated alternative to Enterprise Admins (the Install-AdcsEnrollmentWebService reference names Domain Admins for an enterprise CA). | https://learn.microsoft.com/en-us/windows-server/identity/ad-cs/configure-certificate-enrollment-web-service<br>https://learn.microsoft.com/en-us/powershell/module/adcsdeployment/install-adcsenrollmentwebservice | yes |
+| `NdesInstall` | Domain Admins for the NDES configuration with an enterprise CA (local Administrators on the CA with a standalone CA) | Microsoft documents no delegated alternative. The NDES service account itself needs only Request on the CA, Read and Enroll on the NDES template and membership of IIS_IUSRS on the NDES server. | https://learn.microsoft.com/en-us/powershell/module/adcsdeployment/install-adcsnetworkdeviceenrollmentservice<br>https://learn.microsoft.com/en-us/windows-server/identity/ad-cs/create-domain-user-account-ndes-service-account | yes |
+| `SpnWrite` | Write the servicePrincipalName of the NDES service account (Domain Admins or Enterprise Admins, or delegated read and write of that attribute) | Read and write of servicePrincipalName on that one account ("Validated write to service principal name"), delegated instead of Domain Admins or Enterprise Admins. | https://learn.microsoft.com/en-us/windows-server/identity/ad-ds/manage/how-to-configure-spn<br>https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/setspn | yes |
+| `LocalAdminShareHost` | Local Administrators | None: share and folder permissions are changed by that server's administrators. | https://learn.microsoft.com/en-us/powershell/module/smbshare/grant-smbshareaccess | yes |
+
+## 20. Corrections of FIX-4 (2026-12-14; CHECK-4 C4-05 to C4-13, D105)
+
+- **The role stays on the retired source (C4-05).** See section 18, X-05. D-02 retires the source without starting it on the network and without
+  removing the role; D-20 (remove the other roles) is only in the plan of a server without a CA. Every step that installs, removes or retires a role
+  cites its Microsoft Learn page.
+- **Template list (C4-06).** P-11 writes it down before the stop, X-18 sets it on the target. Enterprise CAs only.
+- **Rollback and the directory (C4-07).** R-06 points `dNSHostName` of the CA's Enrollment Services object back at the source. From Microsoft's text;
+  not tried live.
+- **Steps of the own plan only (C4-12).** A text may hold `{if:X-06|text|other text}`: the first when the plan has that step, else the other. A server
+  without a CA has its own way back, R-21.
+- **Files (C4-08 to C4-11).** `docs/MIG-3.md`. The "before" file: `Compare-MspkiMigrationBeforeFile` never throws; the plan is always written and says in
+  one line whether the comparison was made.

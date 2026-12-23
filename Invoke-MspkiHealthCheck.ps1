@@ -66,8 +66,26 @@ each one the run makes one TLS handshake (nothing else is sent: no web request, 
 names, the issuer chain, the expiry (30 days for the server certificate; the CA thresholds above for the CAs in the chain), whether the
 chain is trusted on this computer and whether the name used matches. Empty by default; nothing is contacted with -SkipNetwork.
 
+.PARAMETER MigrationPlan
+Migration Planner: a plan for replacing this PKI server (host name, or the name of a CA on it; an offline root by its CA name). Written as
+migration-plan.json, .md and .html in the run folder. Read-only: the runbook commands are text for a person; the tool never runs them, and
+the plan never changes the exit code. -MigrationTarget and -MigrationTargetOS name the planned new server (never verified).
+
+.PARAMETER MigrationBefore
+A results.json saved before the move: the plan's CA is compared with it (migration-compare.json and .md).
+
+.PARAMETER MigrationOfflineRootEvidence
+A results.json made by running this tool on the offline root itself: extra evidence for that root only, labelled
+with its source computer and date, read-only (never a finding, never a fix script), shown as stale when older than 30 days.
+A file forged with care, consistently in every place, cannot be told from a genuine one: the import only checks that the file is
+complete, was written by this product and fits this run. So what the plan takes from it is only as trustworthy as the file: use a
+file you made on the root yourself, or one from a person you trust, kept where no one else could change it.
+
 .EXAMPLE
 .\Invoke-MspkiHealthCheck.ps1
+
+.EXAMPLE
+.\Invoke-MspkiHealthCheck.ps1 -MigrationPlan ca01.corp.example.test -MigrationTarget ca03.corp.example.test
 
 .EXAMPLE
 .\Invoke-MspkiHealthCheck.ps1 -WatchAddress router01.corp.example.test, https://192.0.2.1
@@ -95,7 +113,12 @@ param(
     [switch]$IncludeIssuedCertificates,
     [ValidateRange(1, 1000000)][int]$IssuedCertificateMaxRows = 50000,
     [string[]]$DecommissionCA = @(),
-    [string[]]$WatchAddress = @()
+    [string[]]$WatchAddress = @(),
+    [string]$MigrationPlan = '',
+    [string]$MigrationTarget = '',
+    [string]$MigrationTargetOS = '',
+    [string]$MigrationBefore = '',
+    [string]$MigrationOfflineRootEvidence = ''
 )
 
 # Constrained Language Mode (AppLocker or WDAC) blocks COM objects, System.DirectoryServices, sockets and WPF. Say so now and stop,
@@ -125,6 +148,8 @@ $run = @{
     IncludeIssuedCertificates = $IncludeIssuedCertificates; IssuedCertificateMaxRows = $IssuedCertificateMaxRows
     DecommissionCA = $DecommissionCA
     WatchAddress = $WatchAddress
+    MigrationPlan = $MigrationPlan; MigrationTarget = $MigrationTarget; MigrationTargetOS = $MigrationTargetOS; MigrationBefore = $MigrationBefore
+    MigrationOfflineRootEvidence = $MigrationOfflineRootEvidence
 }
 try { $result = Start-MspkiHealthCheck @run }
 catch {
@@ -139,6 +164,17 @@ foreach ($f in @($result.Findings | Where-Object { $_.Status -notin @('Pass', 'I
 }
 Write-Host ('Results: {0}' -f $result.ResultsPath)
 if ($result.CsvPath) { Write-Host ('CSV:     {0}' -f $result.CsvPath) }
+if ($null -ne $result.Inventory -and $null -ne $result.Inventory.PSObject.Properties['MigrationPlan']) {
+    $mp = $result.Inventory.MigrationPlan
+    if ($null -ne $mp.PSObject.Properties['Error']) { Write-Host ('Migration plan not built: {0}' -f $mp.Error) }
+    else {
+        Write-Host ('Migration: {0}' -f (Join-Path $result.OutputFolder 'migration-plan.html'))
+        if ($null -ne $mp.PSObject.Properties['BeforeFile'] -and $null -ne $mp.BeforeFile -and [string]$mp.BeforeFile.State -ne 'Read') { Write-Host ('  {0}' -f $mp.BeforeFile.Reason) }
+        if ($null -ne $mp.OfflineRootEvidence -and [string]$mp.OfflineRootEvidence.State -ne 'Accepted') { Write-Host ('  {0}' -f $mp.OfflineRootEvidence.Reason) }
+        elseif ($null -ne $mp.OfflineRootEvidence -and [string]$mp.OfflineRootEvidence.UsedFor) { Write-Host ('  Offline-root evidence: {0}. {1}' -f $mp.OfflineRootEvidence.Label, $mp.OfflineRootEvidence.Limit) }
+        elseif ($null -ne $mp.OfflineRootEvidence) { Write-Host ('  Offline-root evidence: {0}' -f $mp.OfflineRootEvidence.Note) }
+    }
+}
 if ($result.ReportPath) { Write-Host ('Report:  {0}' -f $result.ReportPath) }
 Write-Host ('Exit code: {0}' -f $result.ExitCode)
 # Open the report (opt out with -NoOpen). Invoke-Item hands the one file this run just wrote to the shell; nothing else is started.

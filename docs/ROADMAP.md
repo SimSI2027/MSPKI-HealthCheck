@@ -703,8 +703,8 @@ is done by VERIFY-2.
 The Migration Planner is in development on a separate branch; it is not part of main. The table below is main's view.
 | Slice | Content | State |
 |---|---|---|
-| MIG-1 | Engine: "Replace a server" for the CA role; addresses and aliases (MR-01, 02, 14, 16, 17, 18); dependency model; verdict and complexity; CA runbook; JSON and Markdown export; before/after comparison. | Not built. First: owner decision on the extra CA-side reads (MIGRATION-EVIDENCE section 5). |
-| MIG-2 | The other roles on a server: Web Enrolment, OCSP, CEP, CES, NDES, publishing paths (remaining MR rules). | Not built. Needs owner decisions on new remote reads (MIGRATION-EVIDENCE section 4). |
+| MIG-1 | Engine: "Replace a server" for the CA role; addresses and aliases (MR-01, 02, 14, 16, 17, 18); dependency model; verdict and complexity; CA runbook; JSON and Markdown export; before/after comparison. | Built in NIGHT-2 on branch `feature/migration-planner` (not merged): also MR-06, 07, 13; Markdown, HTML and JSON; Migration view data model (D67). Record: `docs/MIG-1.md`. |
+| MIG-2 | The other roles on a server: Web Enrolment, OCSP, CEP, CES, NDES, publishing paths (remaining MR rules). | Built in DAY-3 on `feature/migration-planner` (`docs/MIG-2.md`). Not tested in the lab: HSM, key archival, cross-forest CEP/CES, Intune connector, remote shares, refused reads (owner's normal-user run). |
 | MIG-GUI | The "Plan a migration" page. | Not built; a Fable GUI session. |
 | MIG-LAB | The real pilot sub CA move, from the product's own runbook. | Not built; needs an approved scenario batch (D2). |
 
@@ -713,7 +713,7 @@ The Migration Planner is in development on a separate branch; it is not part of 
 |---|---|---|
 | N2-1 | D64 wording: every "could not check" names the exact right ("local Administrators on <host>", "the CA's Read permission"). Engine texts listed in MIG-1 section 3; GUI texts in a GUI session. | Done in DAY-3 (D69) for engine, model, reports and diagnosis data: `Get-MspkiRightPhrase` (`src/Model/RightsText.ps1`); test `tests/Day3.Rights.Tests.ps1` (behaviour and a static scan of loose wording). Left for a GUI session: the window's own texts (`GuiView.ps1` service-state line, `GuiPki.ps1` database actions). |
 | N2-2 | CA-side reader: compare StdRegProv return values as 64-bit everywhere (a type-mismatch code overflows `[int]`). | Done in DAY-3: the CA-side, NDES and IIS readers compare return values as unsigned 32-bit numbers (HRESULT-safe; a wrong-type answer no longer turns the read into an error); test `tests/Day3.ReturnCodes.Tests.ps1`. |
-| N2-3 | CLAUDE.md rule 6: a clarification for `src/Knowledge/MigrationRunbook.psd1` like the fix catalog's (owner; only the decisions list could change in NIGHT-2), and the same exception in `tools\dev\New-MspkiRelease.ps1` (until then its 9 release-zip tests fail on the branch). | Owner decided in DAY-3; built on the branch. |
+| N2-3 | CLAUDE.md rule 6: a clarification for `src/Knowledge/MigrationRunbook.psd1` like the fix catalog's (owner; only the decisions list could change in NIGHT-2), and the same exception in `tools\dev\New-MspkiRelease.ps1` (until then its 9 release-zip tests fail on the branch). | Done in DAY-3 on the branch (D73): CLAUDE.md rule 6 clarification; release-builder exception by full path for certutil and service changes only; tests `tests/Day3.RunbookData.Tests.ps1` (content safety, no password, no script file) and planted cases in `tests/Release.Tests.ps1`. |
 
 ## NIGHT-3 follow-ups (2026-12-10; record: `docs/NIGHT-3.md`; branch `feature/catalog-hardening`)
 | # | Item | State |
@@ -727,6 +727,14 @@ The Migration Planner is in development on a separate branch; it is not part of 
 |---|---|---|
 | N4-1 | Low, catalog (on `main`). RP-16 and RP-34 still end with `throw`. D78 allowed their live cycles on the dev VM's PKI web site only, which hosts neither Web Enrollment (`/CertSrv`) nor CES/CEP applications, so no fix could be proven there. When converted, RP-16 also needs a real existence check: on a server without Web Enrollment, `appcmd list config "<site>/CertSrv"` answers "None" with exit 0 and `appcmd list app "<site>/CertSrv"` returns the site's root application, so the "does not exist" refusal never fires (the same flaw class as RP-21's, N3-1; seen read-only in NIGHT-4). | **Done in FIX-4 of 2026-12-14:** F3B-8 and F3B-9 below. |
 | N4-2 | Information, release. README.md shows an animation from `site/assets/media/`; the release zip never carries `site/` (pinned by a release test), so inside the zip that image shows as its alternative text. D80 covers documents; images were left out. | Done in FIX-3C (D86): the zip ships the one animation README.md shows, and the release test covers images. |
+
+## MIG-3 follow-ups (2026-12-10; record: `docs/MIG-3.md`; branch `feature/migration-planner`, not merged)
+| # | Item | State |
+|---|---|---|
+| M3-1 | Medium, window. The offline-root evidence file can be given only on the command line (`-MigrationOfflineRootEvidence`); the window needs a "Add evidence from the offline root" control on the Migration Planner page. | GUI session (window layout). |
+| M3-2 | **Built (NIGHT-5, D84), awaiting CHECK-4.** On a standalone root, a run by a local Administrator reads that CA's settings, read-only and on that computer only; otherwise `Could not check` names the right and the host (`docs/MIG-3.md`, last section). Proven by tests only. | CHECK-4. |
+| M3-4 | Medium, Migration Planner. The import (D82) does not use the settings a run on the root now records (`Inventory.CaSettings`): in the plan for that root the periods, publication addresses, database and CAPolicy.inf are still checklist items. | Small follow-up; then M3-3 proves both in the lab. |
+| M3-3 | Lab. The import is proven with synthetic files only: the lab's offline roots may not be touched in NIGHT-4. | Owner, in an approved batch: run the product on an offline root and import the file. |
 
 ## GUI-8 follow-ups (2026-12-11; record: `docs/GUI-8.md`)
 | # | Item | State |
@@ -787,6 +795,14 @@ An independent check of this branch before any merge into main:
   usually says "could not check" where main says "not met". Is that the wanted default?
 - P2-1 (a small per-CA table of issued counts) stays open.
 
+## Left for CHECK-4 (2026-12-13, session NIGHT-5; branch `feature/migration-planner`, not merged)
+An independent check of this branch before any merge into main:
+- D84 on a real standalone root. The lab's offline roots stayed off, so the registry of such a host was faked in the tests; only the empty
+  answer ("no CA on this computer") was read for real.
+- The plain-words rule now accepts the runbook's own step numbers in the planner's files. The runbook also shows its rule numbers
+  ("MR-01") to the user: are those wanted words, or labels to remove?
+- M3-1 (import control in the window, D85) and M3-4 stay open.
+
 ## Left for CHECK-4 (2026-12-14; from sessions NIGHT-5 and REL-2D)
 An independent check of both feature branches before either is merged into main. Each branch's own ROADMAP has the details.
 - `feature/migration-planner`: the plain-words rule was narrowed there. It now accepts the runbook's own step numbers in the planner's files;
@@ -813,14 +829,16 @@ F3B-9, F3B-10, F3C-1, R2D-1) and the plan for C3C-09: sections 6 and 7.
 | C4-02 | Before a merge, `feature/quantum-readiness-2` | Stage 4 "not met" after a cut-short or cancelled read of issued certificates | **Fixed in FIX-4 of 2026-12-14** (`tests/Fix4b.IssuedCutShort.Tests.ps1`); CHECK-4B confirms |
 | C4-03 | Before a merge, `feature/quantum-readiness-2` (curve table also on `main`) | A CA certificate on a curve under 256 bits passes the weak-today check | **Fixed in FIX-4 of 2026-12-14** (16 real certificates, `tests/Fix4b.SmallCurves.Tests.ps1`); CHECK-4B confirms. `main` gets the curve table with the merge of this branch |
 | C4-04 | Before a merge, `feature/quantum-readiness-2` | Texts and user documents behind the code | **Fixed in FIX-4 of 2026-12-14** (`tests/Fix4b.IssuedTexts.Tests.ps1` ties the texts to the reader's own column list); CHECK-4B confirms |
-| C4-05 | **Merge blocker**, `feature/migration-planner` | Runbook step D-02 removes the CA role from the old server after the move | **Fixed in FIX-4 of 2026-12-14** on `feature/migration-planner`; CHECK-4B confirms |
-| C4-06, C4-07, C4-12 | Before a merge, `feature/migration-planner` | Runbook: the template list, the directory entry at rollback, steps that the plan does not have | **Fixed in FIX-4 of 2026-12-14** on `feature/migration-planner`; CHECK-4B confirms |
-| C4-08 | **Merge blocker**, `feature/migration-planner` | The offline-root import refuses every genuine file | **Fixed in FIX-4 of 2026-12-14** on `feature/migration-planner`; CHECK-4B confirms |
-| C4-09, C4-10, C4-11 | Before a merge, `feature/migration-planner` | Import and comparison: damaged, oversized, missing and wrongly dated files | **Fixed in FIX-4 of 2026-12-14** on `feature/migration-planner`; CHECK-4B confirms |
-| C4-13 | Before a merge, `feature/migration-planner` | "design section nn" in texts for users; a placeholder in PROGRESS | **Fixed in FIX-4 of 2026-12-14** on `feature/migration-planner`; CHECK-4B confirms |
+| C4-05 | **Merge blocker**, `feature/migration-planner` | Runbook step D-02 removes the CA role from the old server after the move | **Fixed in FIX-4 of 2026-12-14** (D105; `tests/Fix4b.RunbookOrder.Tests.ps1`): the old server is retired with its role, never started on the network again; CHECK-4B confirms |
+| C4-06, C4-07, C4-12 | Before a merge, `feature/migration-planner` | Runbook: the template list, the directory entry at rollback, steps that the plan does not have | **Fixed in FIX-4 of 2026-12-14** (`tests/Fix4b.RunbookTexts.Tests.ps1`, nine kinds of plan): steps P-11, X-18, R-06 and R-21; CHECK-4B confirms. The rollback of the directory entry is from Microsoft's text, not tried live |
+| C4-08 | **Merge blocker**, `feature/migration-planner` | The offline-root import refuses every genuine file | **Fixed in FIX-4 of 2026-12-14** (`tests/Fix4b.RootEvidence.Tests.ps1`, and both offline roots' real published certificates, the roots off); CHECK-4B confirms |
+| C4-09, C4-10, C4-11 | Before a merge, `feature/migration-planner` | Import and comparison: damaged, oversized, missing and wrongly dated files | **Fixed in FIX-4 of 2026-12-14** (`tests/Fix4b.MigrationFiles.Tests.ps1`); CHECK-4B confirms |
+| C4-13 | Before a merge, `feature/migration-planner` | "design section nn" in texts for users; a placeholder in PROGRESS | **Fixed in FIX-4 of 2026-12-14**; CHECK-4B confirms |
 | C4-14, C4-15, C4-16 | Later | The HTML plan; tests with hand-made objects; the planner in the user guide | Open |
 | C3C-09 | Owner | The text-only rule covers the comment lines of all 28 entries, but not one message of RP-20 (`Exit-Result`) | **Done in FIX-4 of 2026-12-14** (D98: the rule is not widened; D99: plain words; RP-20 proven again) |
 | F4B-1 | Later, window speed | Once a drop-down has been opened in the window, the actions on the template matrix of a large estate take 55 to 59 ms of the window's thread, not 29 (measured 2026-12-14; the limit is 50 ms and its test measures a fresh window only). REL-2D made the Timeline and the map faster in a used window; the matrix was not looked at then | Open |
+| F4B-2 | Later, `feature/migration-planner` | In the plan of a server without a CA the alias and the old name move (X-10, X-16) before the roles are installed on the target (X-20 to X-27), so there is a gap in service. Order the steps the other way round for such a server | Open |
+| F4B-3 | For MIG-LAB, `feature/migration-planner` | The plan keeps the role on the source, so the directory still holds the CA's entry when the CA is installed on the target. Step X-06 says `-OverwriteExistingCAinDS` is not needed; that is read from its reference page and not proven. Prove it, and R-06, in the real move | Open |
 
 ## CHECK-4B follow-ups (2026-12-14; record: `docs/CHECK-4B.md`)
 Neither feature branch was merged. CHECK-4B confirmed C4-01 to C4-03, C4-05 to C4-07, C4-09 to C4-13, C3C-09, F3B-3, F3B-4, F3B-8, F3B-9 and R2D-1. C4-04 and C4-08 are not closed

@@ -1614,6 +1614,17 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
   computer only). Full suite 4,344 run, 4,340 passed, 0 failed, 4 skipped, 29 min; leftover check clean.
 - Next: MIG-1 on branch `feature/migration-planner` (not merged into main).
 
+## 2026-12-09: NIGHT-2 Part 1, MIG-1 Migration Planner engine (branch `feature/migration-planner`; record: `docs/MIG-1.md`)
+- D66 reads in the CA-side reader (periods, publication addresses with tokens, exit modules, database and log size, CAPolicy.inf presence);
+  same WinRM channel, file metadata only, never a finding or the exit code. Lab: read on every CA host the admin may read.
+- Engine: facts with evidence states, address classification, offline roots as subjects, MR-01/02/06/07/13/14/16/17/18 (+19, 20), verdict
+  and complexity, seven-phase CA runbook with rights per step (D65), Migration view data model (D67), exports, before/after; `-MigrationPlan`.
+- Lab proof read-only: legacy root and modern sub CA Blocked (directory CDP path names the host container), pilot sub CA Ready with
+  prerequisites, offline roots "Not enough evidence" (read on the root). D64 check: no read needs Domain or Enterprise Admins; wording gaps N2-1.
+- MIG-2 not built (usage). Next: MIG-2, MIG-GUI, N2-1 to N2-3.
+- Finish: final runs of both accounts on main and the branch exit 3 with the same findings (only the OCSP cache note differs from FIX-15,
+  D42). Branch suite 4416/4403/9 failed (release-zip: builder refuses the runbook data file until N2-3)/4 skipped; clean.
+
 ## 2026-12-10: DAY-3 Part 0 on main, rights wording, return codes, commit guard (ledger private)
 - N2-1 (D69): every "needs rights" text of the engine, reports and diagnosis data names the exact right and the host or CA
   (`Get-MspkiRightPhrase`: "local Administrators on <host>", "the Read permission on the CA <CA>"); window texts left for a GUI session.
@@ -1621,6 +1632,25 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
 - D70: `tools\dev\Test-MspkiCommitMessage.ps1` (local commit-msg hook) refuses invisible characters in a subject; the three pushed subjects
   with a byte-order mark stay (no rewrite). Tests: Day3.Rights, Day3.ReturnCodes, Day3.CommitGuard (red then green).
 - Full suite on main: 4,373 run, 4,369 passed, 0 failed, 4 skipped, 27 min 36 s; leftover check clean. Next: Parts 1 and 2 on the branch.
+
+## 2026-12-10: DAY-3 Part 1 on the branch, MR-01 and "Blocked", runbook data rule, rights (record: `docs/MIG-1.md` 4b, design 17 and 18)
+- D71: an old address inside issued certificates is a prerequisite with a dated standard remedy (directory: publication-only entry for the
+  old container; name: alias; IP: address takeover), shown as a coexistence item; publication-only and alias addresses are not MR-01.
+- D72: "Blocked" only for MR-06 (unknown custom module) and MR-16 (planned target cannot use the key); an expired root CRL is a prerequisite.
+- D73: runbook data rule in CLAUDE.md rule 6, release-builder exception by full path; X-05 and the "verify" rights checked on Microsoft Learn.
+- Lab (read-only): legacy root and modern sub CA "Ready with prerequisites". Next: Part 2 (MIG-2, the other roles on a server).
+## 2026-12-10: DAY-3 Part 2 on the branch, MIG-2: the other roles on a server (record: `docs/MIG-2.md`, design section 19)
+- Role index (Web Enrolment, OCSP, CEP, CES, NDES, web publishing; alias to canonical; same-address names kept apart), role servers as
+  candidates with role-only plans, rules MR-03 to 05, 08 to 12 and 15, verdict drivers without double counting, role runbook steps
+  (Scope, `Role:` conditions, rights with Learn sources), role nodes in the Migration view. 24 tests, red then green.
+- Reads only with `-MigrationPlan` (D66): IIS first, then OCSP configurations, IIS_IUSRS (group references: remote sessions cannot follow
+  them), share permissions; read methods only, never admin$ or C$. Lab proof read-only on the CEP/CES, NDES, legacy root and web servers.
+- Untested in the lab: HSM, key archival, cross-forest CEP/CES, Intune connector, NTFS permissions, remote shares, refused reads. Next: FINISH.
+## 2026-12-10: DAY-3 FINISH
+- Branch full suite (harness, desktop 3840 x 1080, release-zip tests included): 4,511 run, 4,507 passed, 0 failed, 4 skipped, 30 min 30 s;
+  leftover check clean. The first full run (overlapped by a second launch for about 70 s) found MigrationRoles.ps1 naming paths below the
+  Web Enrollment root (rule 4): fixed in `35b8c77` (classifier in NdesProbe.ps1); its other failure was 3 test keys left by the stopped launch.
+- Final runs, both accounts, main and branch: exit 3; the only difference from NIGHT-2 is the information-only OCSP response-cache note (D42).
 
 ## 2026-12-10: DOCS-2, public documents made true for test release 2 (documents only; record: `docs/DOCS-2.md`)
 - CHANGELOG "Unreleased" covers everything since DOCS-1; README and user guide gained Quantum Readiness and the rights principle (worded
@@ -1651,6 +1681,13 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
 - Part B (branches, not merged): PQC-2 on feature/quantum-readiness-2 (PQ1-2, Stage 4 from issued counts, D81 weak-today health check);
   MIG-3 on feature/migration-planner (main merged in; D82 offline-root evidence import). The history hygiene scan reads every branch:
   `cabforum.org` (a PQC-2 source) added to its allow-list here too. Records: `docs/NIGHT-4.md`, and PQC-2.md / MIG-3.md on the branches.
+
+## 2026-12-10: MIG-3 on feature/migration-planner (NIGHT-4 Part B item 5; record `docs/MIG-3.md`; not merged)
+- The new main (NIGHT-4) merged into the branch; four add/add conflicts kept both sides; release 15/15 on the merged branch.
+- D82: `-MigrationOfflineRootEvidence` imports a results file made on the offline root: accepted only when its machine store holds the
+  root's certificate; labelled with computer and date; stale past 30 days (facts Inferred); for that root only; read-only, nothing from the
+  file becomes a finding, fix or command. Foreign and edited files refused with one plain line. Red 18, then green 18.
+- The history hygiene scan reads every branch: `cabforum.org` (PQC-2 source) added to its allow-list. Next: M3-1 (window), M3-2 (owner).
 
 ## 2026-12-11: GUI-8, group 1 of 3: window defects (main)
 - V2-03: the Administrator badge has its own palette keys and takes system colours in high contrast. G7-6: the window's minimum height
@@ -1748,6 +1785,14 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
   one per account: exit code 3 as before, seven CAs sound, no new real finding.
 - Doubt recorded: Quantum Readiness Stage 4 now usually reads "could not check" (ROADMAP, "Left for CHECK-4"). Next: CHECK-4.
 
+## 2026-12-13: NIGHT-5 B3 on `feature/migration-planner` (not merged)
+- Test release 2 was not published: the full suite on the build commit (main `0c17536`) failed two window time budgets. The after-release
+  items for main were skipped, as the session's plan says.
+- Main merged in (both sides of two documents kept). Main's plain-words rule caught internal labels in the planner's texts: reworded.
+- D84 built: a run on a standalone root by a local Administrator reads that CA's settings there, read-only; otherwise "Could not check"
+  names the right and the host (`docs/MIG-3.md`). Tests only: the offline roots stayed off.
+- Next: CHECK-4 (ROADMAP, "Left for CHECK-4"), M3-4 (use those settings in the import).
+
 ## 2026-12-13: NIGHT-5, test release 2 not published; both feature branches brought up to main (recorded here by REL-2D)
 - Main: reports, result files, exports and the run log name the full version (D96); tester documents for round 2; D94 to D96. The full
   suite on the build commit `0c17536`: 5138 run, 5132 passed, 2 failed, 4 skipped. Both failures were page-switch times (map 163 ms,
@@ -1790,6 +1835,11 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
 - Lab proof repeated on the merged code, read-only, one run per account: exit 3 for both, 276 and 283 findings, scores 88 and 85, stage 3;
   no difference from NIGHT-5's runs and no new real finding.
 - Full suite on the merge (run in REL-2D): 5268 run, 5264 passed, 0 failed; leftover check clean. Next: CHECK-4.
+
+## 2026-12-14: REL-2D part 4 on `feature/migration-planner` (not merged into main)
+- Main merged in (`9c0fcd9`: v0.1.0-test2 and its after-release items). Only PROGRESS and ROADMAP conflicted; both sides kept. The runbook's own
+  step numbers still pass main's stricter plain-words scan.
+- Full suite on the merge: 5397 run, 5393 passed, 0 failed; leftover check clean. No branch feature was changed. Next: CHECK-4.
 
 ## 2026-12-14: REL-2D finished (main; both feature branches brought up to main, neither merged into it)
 - Main, full suite on `3aa3b10`: 5210 run, 5206 passed, 0 failed, 4 skipped, 36 min 40 s, leftover check clean. (The first try does not
@@ -1842,6 +1892,23 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
 - CHECK-4B, on this branch: C4-02 (cap, cancel, coverage); C4-03 (small curves, also an unnamed one); C4-04 (texts); D100 (no jump, the fact kept,
   the stage that holds); D101 (the four lines at the minimum size, in the report, read by a screen reader).
 - Full suite on `c7906c7`: 5343 run, 5339 passed, 0 failed, 4 skipped, 39 min 22 s; no timing failure; leftover check clean.
+
+## 2026-12-14: FIX-4 (second session of that name), part 3 on `feature/migration-planner` (not merged into main)
+- Main merged in (`4718aa0`), both sides kept; then every item red first, with plans and files made by the product's own functions.
+- C4-05 `a794229`: the old server is retired with its CA role, off the network, and wiped; nothing after the installation on the target removes the role.
+  X-05 says what Microsoft recommends and how to take that way instead. Every step that installs, removes or retires a role cites its page.
+- C4-08 `d0e1a11`: a genuine file from an offline root is accepted (both offline roots' real published certificates, the roots off). Still refused: foreign,
+  edited, cut, oversized, and a thumbprint written over another certificate's line. A consistently forged file cannot be detected (D28).
+- C4-09, C4-10, C4-11 `725a996`, `891e27c`: plain refusals, a 100 MB limit checked before reading, the plan is written whatever the "before" file is, a date
+  in the future is stale. C4-06, C4-07, C4-12, C4-13 `ba4183f`: template list, directory entry at a rollback, own steps only, no internal paper named.
+- Lab proof, read-only, one run per account on the code of `ba4183f`: exit 3 for both, 274 findings (normal user) and 281 (administrator), no difference
+  from main's final runs. From these runs all ten plans per account were built and compared with main's runs: no unknown step, no role removal.
+  (`891e27c` after it changes only two texts and a state word in the plan of a server without a CA.)
+- Not proven live, recorded (ROADMAP F4B-2, F4B-3): the rollback of the enrolment entry, and the installation while the directory still holds the CA's entry.
+- CHECK-4B, on this branch: C4-05 (order, citations); C4-06 (P-11, X-18); C4-07 (R-06); C4-08 (genuine and refused files); C4-09 (reasons, size);
+  C4-10 (bad "before" file); C4-11 (future date); C4-12 (step names in every kind of plan); C4-13 (texts).
+- Full suite: first on `ad9af75`, 5470 run, 2 failed, both this session's own new test (a bare time limit, which the rules for tests forbid; removed); then on
+  `3d6df9c`, 5470 run, 5466 passed, 0 failed, 4 skipped, 40 min 47 s; no timing failure; leftover check clean.
 
 ## 2026-12-14: FIX-4 (second session of that name) finished (neither branch merged into `main`)
 - `feature/quantum-readiness-2`: C4-02 to C4-04, D100 and D101 done. Suite on `c7906c7`: 5343 run, 5339 passed, 0 failed, 39 min 22 s. Runs: 276 and

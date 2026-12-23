@@ -14,6 +14,8 @@ $script:MspkiInternalLabelPatterns = [ordered]@{
     'finding number'     = '(?<!A-)\b[A-Z]{1,2}\d{1,2}[A-Z]?-\d{1,2}\b|\b(?!S-1\b)[A-Z]-\d{1,2}\b(?!-)|\b[Rr]uling\b'
 }
 
+$script:MspkiRunbookStepIds = $null
+
 function Get-MspkiInternalLabel {
     # The internal labels in one text: @{ Kind; Label }. Nothing when the text is clean.
     param([AllowEmptyString()][string]$Text)
@@ -66,12 +68,24 @@ function Get-MspkiDataText {
     }
 }
 
+function Get-MspkiRunbookStepId {
+    # The step numbers that src\Knowledge\MigrationRunbook.psd1 defines (read once); nothing when the file is not there.
+    if ($null -eq $script:MspkiRunbookStepIds) {
+        $f = Join-Path $PSScriptRoot '..\src\Knowledge\MigrationRunbook.psd1'
+        $script:MspkiRunbookStepIds = @(if (Test-Path -LiteralPath $f) { [regex]::Matches([System.IO.File]::ReadAllText($f), "\bId\s*=\s*'([A-Z]-\d{2})'") | ForEach-Object { $_.Groups[1].Value } })
+    }
+    return $script:MspkiRunbookStepIds
+}
+
 function Get-MspkiUserWordHit {
     # Every internal label in a list of texts, as "file:line [where] kind: label in <words around it>".
     param([string]$File, [object[]]$Texts)
     foreach ($t in @($Texts)) {
         if ($null -eq $t) { continue }
         foreach ($h in @(Get-MspkiInternalLabel -Text $t.Text)) {
+            # The Migration Planner numbers the steps of its runbook (P-01, X-05) and shows those numbers in the plan: in its own files a step
+            # that the runbook defines is a user's word. Any other number there is still a hit.
+            if ($File -like 'Migration*' -and (Get-MspkiRunbookStepId) -ccontains $h.Label) { continue }
             $at = $t.Text.IndexOf($h.Label, [System.StringComparison]::Ordinal)
             $from = [Math]::Max(0, $at - 50)
             $around = ($t.Text.Substring($from, [Math]::Min(120, $t.Text.Length - $from)) -replace '\s+', ' ')

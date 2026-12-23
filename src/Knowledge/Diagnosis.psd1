@@ -126,6 +126,8 @@
         @{ Category = 'Hierarchy'; StatusCode = @('NOT_DISCOVERED', 'NOT_APPLICABLE'); Match = 'signing hash of the CA '; Topic = 'CA_SIGNING_HASH_NOT_READ' }
         @{ StatusCode = 'CONTENT_WRONG_TYPE'; Match = 'is served with Content-Type|is Base64 text, not DER'; Topic = 'HTTP_CONTENT_LABEL' }
         @{ Category = 'CA'; StatusCode = 'PERMISSION_DENIED'; Match = '^Needs rights: the CA-side settings'; Topic = 'CA_SETTINGS_NEEDS_RIGHTS' }
+        # NIGHT-5 (D84): the CA on this computer, a standalone root.
+        @{ Category = 'CA'; StatusCode = @('PERMISSION_DENIED', 'NOT_TESTED'); Match = '^Could not check the (settings of the standalone root CA|Certification Authority on this computer)'; Topic = 'LOCAL_ROOT_SETTINGS_NOT_READ' }
         @{ Category = 'CA'; StatusCode = 'NOT_TESTED'; Match = 'CA-side settings of .* could not be read'; Topic = 'CA_SETTINGS_NOT_READ' }
         @{ Category = 'CA'; StatusCode = 'NOT_TESTED'; Match = 'CA auditing on .* was not judged'; Topic = 'CA_AUDIT_NOT_READ' }
         @{ Category = 'CA'; StatusCode = 'NOT_TESTED'; Match = '^Partly checked: CA auditing on '; Topic = 'CA_AUDIT_PARTLY_CHECKED' }

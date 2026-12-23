@@ -623,6 +623,11 @@ function Get-MspkiSelfRequesterPattern {
     return @([string]$c.User, ('*\{0}$' -f [string]$c.Name))
 }
 
+function Get-MspkiLocalCaIdentity {
+    # The simulated computer is a workstation: no Certification Authority is set up on it.
+    return [pscustomobject]@{ State = 'None'; Name = ''; TypeId = $null; Detail = '' }
+}
+
 function Read-MspkiLocalStore {
     param([string]$Location, [Parameter(Mandatory = $true)][string]$Name)
     Step-MspkiSimClock (Get-MspkiSimLatency 'Local')

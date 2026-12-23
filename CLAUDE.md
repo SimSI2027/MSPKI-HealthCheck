@@ -206,6 +206,18 @@ An optional Fix mode (remediation, off by default, a separate module) is being d
 - **D70. Commit guard.** A commit message whose subject holds a byte-order mark, a zero-width or another invisible character is rejected.
   History that is already pushed is not rewritten.
 
+### Owner decisions of 2026-12-10, Migration Planner (standing; given for session DAY-3; design in `docs/MIGRATION-DESIGN.md` section 17)
+- **D71. Old addresses in issued certificates (MR-01).** An old address inside issued certificates is a prerequisite, not a blocker, when a
+  standard remedy exists: LDAP = the new CA also publishes to the old directory location (publication only, never in new certificates);
+  host name = the old name keeps resolving to the new server (alias or CNAME); each until the latest expiry of the certificates that carry
+  it. The remedy is in the runbook with dates and the address is a coexistence item in the Migration view. An address that is only
+  published to is not MR-01.
+- **D72. "Blocked".** Only when the move cannot start and no known in-place remedy exists: MR-06 (custom module of unknown source) and MR-16
+  (planned target Windows cannot use the CA's key algorithm). The list is in the design and in `src/Knowledge/Migration.psd1`.
+- **D73. Runbook data (N2-3).** `src/Knowledge/MigrationRunbook.psd1` is documentation data like the fix catalog: never executed, never
+  assembled into a script file by the product (copied one step at a time), same content-safety scans; its commands never contain a
+  password (they prompt, for example `certutil -p *`). Rule 6 has the clarification; the release builder has an exception for that one path.
+
 ### Owner decisions of 2026-12-10, night (standing; given for session NIGHT-3 on feature/catalog-hardening, on main since the NIGHT-4 merge, D79; record in `docs/NIGHT-3.md`)
 (Numbered from D74: feature/migration-planner already holds D71 to D73.)
 - **D74. Exit codes everywhere (F11-2).** Every catalog entry follows the exit-code convention: 0 = fixed or nothing to do; 1 = not fixed,
@@ -353,6 +365,12 @@ An optional Fix mode (remediation, off by default, a separate module) is being d
    holds). Only there (by full path, `src\Knowledge\FixScripts.<Area>.psd1`; FIX-4 A2) may text name changes (services, registry, AD,
    certutil, backups) and load a certificate with the `X509Certificate2` constructor; every AV/EDR pattern of this rule stays banned.
    `tests/Fix3.FixScripts.Tests.ps1` proves that no product code runs a script text; `tests/Hygiene.Tests.ps1` holds the narrow exemption.
+   *Clarification (DAY-3, D73):* `src/Knowledge/MigrationRunbook.psd1` is DATA like the fix catalog: the Migration Planner's runbook steps,
+   read only with `Import-PowerShellDataFile`, shown and copied one step at a time, never run, loaded, dot-sourced or assembled into a script
+   file by the product (rule 1 holds). Only there (by full path) may the step text name `certutil`, service changes and file copies; every
+   other pattern of this rule stays banned, it passes the catalog's content-safety scans, and its commands never hold a password (they prompt:
+   `Read-Host -AsSecureString`, `certutil -p *`). The release builder has the same exception for that one path only.
+   `tests/Day3.RunbookData.Tests.ps1` and `tests/Release.Tests.ps1` enforce it.
 7. **No secrets.** Never read, log or export private keys, passwords, tokens, challenge passwords or
    protected configuration values.
 8. **Honest results.** Every finding carries its sources, evidence and confidence. Never present an Inferred

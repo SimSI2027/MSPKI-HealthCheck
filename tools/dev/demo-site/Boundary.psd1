@@ -20,7 +20,8 @@
         'Read-MspkiLocalStore', 'Get-MspkiEnterpriseStoreThumbprint', 'Get-MspkiLifecycleEvent', 'Get-MspkiEnrollmentEvent',
         'Get-MspkiEnrollmentPolicyState', 'Read-MspkiPolicyServerKey', 'Get-MspkiLocalServiceInfo', 'Get-MspkiLocalProductInfo',
         'Get-MspkiLocalCertificateMetadata', 'Get-MspkiLocalIssuedCertificate', 'Test-MspkiTrustedRoot',
-        'Get-MspkiSelfRequesterPattern'
+        'Get-MspkiSelfRequesterPattern',
+        'Get-MspkiLocalCaIdentity'
     )
     Exempt = @{
         'Wait-MspkiAsyncResult'          = 'Waits on a real asynchronous call; only the replaced DNS and TCP probes call it.'
