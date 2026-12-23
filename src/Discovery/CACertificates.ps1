@@ -108,7 +108,9 @@ function Merge-MspkiCACertificate {
         $e = $index[$tp]
         if ($e.CAName) { continue }
         if ($subjects.ContainsKey($e.Certificate.Subject)) { $e['LookalikeOf'] = [string]$subjects[$e.Certificate.Subject]; $e['LookalikeBy'] = 'Subject' }
-        elseif ($namedFor.ContainsKey($tp)) { $e['LookalikeOf'] = [string]$namedFor[$tp]; $e['LookalikeBy'] = 'Object' }
+        # LAB-7: only when a certificate of that CA is known. A CA whose entry holds none (and that was not read) has no keys to compare with,
+        # so the certificate in the object named after it may well be its own.
+        elseif ($namedFor.ContainsKey($tp) -and @($subjects.Values) -contains [string]$namedFor[$tp]) { $e['LookalikeOf'] = [string]$namedFor[$tp]; $e['LookalikeBy'] = 'Object' }
     }
 
     $caByName = @{}

@@ -259,29 +259,35 @@
         # FIX-4C (CHECK-4B C4B-08): a certificate in NTAuth that no Enterprise CA of the forest has; and the same check when the Enterprise
         # CAs were not all read.
         'NTAUTH_CA_GONE' = @{
-            Title = 'NTAuth trusts the certificate of a CA that this forest no longer has'
+            Title = 'NTAuth trusts a CA certificate that no Enterprise CA of this forest has'
             Verdict = 'Ask the PKI owner'
             VerdictWhy = 'Only the PKI owner knows whether the CA is retired or was added to NTAuth on purpose, and whether anybody still signs in with certificates it issued.'
-            What = 'NTAuthCertificates lists the CAs whose certificates domain controllers accept for sign-in (smart cards, Windows Hello for Business with certificates, some Wi-Fi and device sign-ins). This certificate is there, but no Enterprise CA of the forest has it. Uninstalling a CA removes its Enrollment Services entry and leaves its certificate in NTAuth, so the forest still accepts sign-in certificates signed with the retired CA''s key, which may still exist in a backup.'
+            What = 'NTAuthCertificates lists the CAs whose certificates domain controllers accept for sign-in (smart cards, Windows Hello for Business with certificates, some Wi-Fi and device sign-ins). This certificate is there, but no Enterprise CA of the forest has it. That is right when somebody added a CA from outside on purpose: a cloud CA, a third-party CA or a CA of another forest. It is a risk when the CA was uninstalled: that removes its Enrollment Services entry and leaves its certificate in NTAuth, so the forest still accepts sign-in certificates signed with the retired CA''s key, which may still exist in a backup.'
             Sources = @('S55', 'S41', 'S24')
             Causes = @(
                 @{ Id = 'ca-uninstalled-ntauth-kept'; Cause = 'The CA was uninstalled (or its server removed and its entry deleted) and its certificate was left in NTAuth: uninstalling a CA does not remove it there.'
                    Confirm = @('Ask the PKI owner whether a CA of this name was retired, and when.', 'certutil -viewstore -enterprise NTAuth lists what NTAuth trusts (read-only); the Enterprise PKI console (pkiview.msc), Manage AD Containers, shows the same, view only.', 'The evidence lines say whether the AIA and CDP containers still hold entries of this CA, as an uninstall leaves them.')
                    Fix = @('Move every user and device that signs in with a certificate from this CA to the CA that stays, then remove only this certificate from NTAuth, after exporting it (PKI owner, Enterprise Admins: the Enterprise PKI console, Manage AD Containers > NTAuthCertificates). Clean up its AIA, CDP and Certification Authorities entries as Microsoft''s decommissioning guide describes.')
-                   Signals = @(@{ When = 'The CDP container still has an entry named'; Weight = 15; Because = 'the CDP container still holds an entry of this CA, as an uninstall leaves it' }) }
-                @{ Id = 'ntauth-added-on-purpose'; Cause = 'The certificate was added to NTAuth on purpose: a CA of another forest, or a third-party smart-card CA, whose sign-in certificates this forest is meant to accept.'
-                   Confirm = @('Ask the PKI owner or the identity team whether sign-in with certificates from this CA is intended (another forest, a partner, a smart-card vendor).', 'The issuer and subject in the evidence lines show where the CA belongs.')
-                   Fix = @('Nothing to change if it is intended: record why it is there and who owns it, so the next review knows.') }
+                   Signals = @(@{ When = 'Trace of a CA of this name in the directory: an? (AIA|CDP)'; Weight = 15; Because = 'the directory still holds an entry of this CA, as an uninstall leaves it' }) }
+                @{ Id = 'ntauth-added-on-purpose'; Cause = 'The certificate was added to NTAuth on purpose: a cloud CA (for example one that issues certificates for Wi-Fi or VPN sign-in), a third-party smart-card CA or a CA of another forest, whose sign-in certificates this forest is meant to accept.'
+                   Confirm = @('Ask the PKI owner or the identity team whether sign-in with certificates from this CA is intended (a cloud PKI, another forest, a partner, a smart-card vendor).', 'The issuer and subject in the evidence lines show where the CA belongs.')
+                   Fix = @('Nothing to change if it is intended: record why it is there and who owns it, so the next review knows.')
+                   Signals = @(@{ When = 'Trace of a CA of this name in the directory: none'; Weight = 15; Because = 'the directory holds no other entry of this CA, so nothing shows that it was ever installed in this forest' }) }
             ) }
 
         'NTAUTH_OWNER_NOT_CHECKED' = @{
-            Title = 'Whether NTAuth still trusts a CA that is gone could not be checked'
+            Title = 'Whose CA a certificate in NTAuth belongs to could not be checked'
             What = 'To say that a certificate in NTAuth belongs to no Enterprise CA of the forest, every Enterprise CA object and its certificate must be read from the Enrollment Services container. Some were not read in this run, so the check was not made.'
             Sources = @('S55', 'S41')
             Causes = @(
                 @{ Id = 'enrollment-services-not-read'; Cause = 'The Enrollment Services container, or an Enterprise CA object in it, could not be read or decoded by this account from the domain controller this run used.'
                    Confirm = @('The evidence lines name what was not read; the finding names the right and the domain controller.', 'Run the check again from another computer or account of the domain, or when the domain controller answers.')
-                   Fix = @('Nothing to repair in NTAuth: run the check again with an account that can read the Enrollment Services container (every domain user can by default).') }
+                   Fix = @('Nothing to repair in NTAuth: run the check again with an account that can read the Enrollment Services container (every domain user can by default).')
+                   Signals = @(@{ When = 'Not read: '; Weight = 15; Because = 'the run could not read it' }) }
+                @{ Id = 'ca-entry-damaged'; Cause = 'The Enrollment Services entry of an Enterprise CA is damaged or holds no certificate, so this run cannot know which certificate is that CA''s.'
+                   Confirm = @('The evidence line "Damaged or incomplete" names the entry.', 'certutil -config <CAHost>\<CAName> -ping shows whether the CA itself answers (read-only).')
+                   Fix = @('If the CA works, the PKI owner puts its current certificate, copied from the CA itself, back on the entry (attribute cACertificate). If there is no such CA any more, the PKI owner follows Microsoft''s decommissioning guide.')
+                   Signals = @(@{ When = 'Damaged or incomplete: '; Weight = 20; Because = 'the entry was found but its certificate could not be read' }) }
             ) }
 
         'NTAUTH_AIA_MISMATCH' = @{
