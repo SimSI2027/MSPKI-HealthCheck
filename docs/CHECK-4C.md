@@ -56,3 +56,48 @@ Exit code 4 instead of 3 is right: there are Fail and Critical findings now. Swi
 | The report and the exports never carried the text | Confirmed twice: no reporter holds such a sentence, before or after the change, and none of the real report, results, CSV, log and plan files of the last sessions contains it |
 
 No new finding. **Verdict: the branch may be merged.**
+## 4. `feature/migration-planner`: C4B-05 and C4B-06
+
+### 4a. C4B-06: the import, repeated with the real root certificates
+
+**Closed, and with C4B-05 also C4-08.** Both offline roots stayed off. Their files were written by the branch's own engine standing on each root's real published certificate (one RSA root, one
+ML-DSA root). They have the shape of real exported results: the same ten top-level parts, the same fields, and an empty CA name on the root's certificate, as real results have. The branch's own test
+files have that shape too.
+
+| File | Result |
+|---|---|
+| Genuine file of the RSA root, of the ML-DSA root | **Accepted**, both |
+| Foreign: this computer's own run; a computer that only trusts the root; a root of the same name with another key | Refused, 3 of 3 |
+| **Edited: one root's thumbprint written over the other root's line**, both ways, and everywhere in the file | **Refused**, 3 of 3: "shows the thumbprint of (root) on a line that names another certificate (...), so the file has been changed" |
+| Edited: the thumbprint over a line of a workstation's file, one digit, the store, the schema, the computer name emptied | Refused, 5 of 5 |
+| Edited, own choice: the name on the line emptied; one letter added to it; the certificate list removed | Refused, 3 of 3 |
+| Cut at 25, 50 and 90 %, and by one character; empty; a certificate file; a folder; missing | Refused, 8 of 8 |
+| Oversized (the genuine file padded to 101 MB) | Refused in 3 ms, before it is read |
+| Forged with care, the same in every place (2 files) | Accepted, as the product now says itself (4c) |
+
+27 files, 27 as wanted, each refusal with a plain reason. The same 27 were tried against three real runs (2026-12-14, and today's run of each account): no difference. The new tests
+pass on the branch (58 of 58 in the four files) and fail on the code before the change (5 for C4B-06, 10 for C4B-05). Two real runs with an import, one genuine and one edited file, showed the same on the console,
+in the log and in the plan.
+
+### 4b. Can a genuine file be refused because the run cannot name the root?
+
+**Not by the new refusal.** A run knows an offline root only from its certificate in the directory, and that certificate always carries its name. The new refusal was reached only by blanking the name by hand.
+A run with few rights is no problem either: the standard account names both roots.
+
+**But a genuine file is refused in one normal environment, for an older reason, and the user is not told what to do (C4C-05).** When the root's certificate is not published in the directory (many forests hand it out by Group Policy
+only), the run lists that root as "issuer not found", not as an offline root:
+
+| Case | What the user reads |
+|---|---|
+| No root is published | "This run found no offline root, so the results file from (computer) cannot be evidence for one: it was not used." |
+| Another root is published | "The results file from (computer) does not show any certificate of the offline root (the other root) ...: it was not made on that root and was not used." |
+| A plan for that root | Cannot be made: "No PKI server of this run matches ..." |
+
+The reasons are true, and refusing is safe. The missing sentence is the next step: publish the root's certificate in the directory (or say that the planner needs this) and run again.
+
+### 4c. C4B-05: the sentence about forged files
+
+**Closed.** Seen in a real run with a genuine file: on the console, in the run log, in `migration-plan.html`, `.md` and `.json` beside the evidence label, in `results.json`, in both facts taken from the file, and in the help of the parameter
+in both entry scripts. `report.html` shows no import, so nothing is missing there. A refused file shows its reason instead.
+
+**Verdict: both repairs are closed; the two new findings (C4C-05, C4C-06) are Later. The branch may be merged.**
