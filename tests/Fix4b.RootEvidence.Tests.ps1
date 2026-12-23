@@ -107,6 +107,39 @@ Describe 'C4-08: the refusals still hold, on files the product really writes' {
         $e.State | Should -Be 'Foreign'
         $e.Reason | Should -Match 'does not hold that certificate''s name'
     }
+    It 'LAB-7: with two offline roots, a refusal names only the root whose certificate the file shows' {
+        $e = & $script:Imp (& $script:Edit (& $script:FileOf) { param($t) $t.Replace('Cert:\\LocalMachine\\My', 'Cert:\\LocalMachine\\Root') })
+        $e.State | Should -Be 'Foreign'
+        $e.Reason | Should -Match 'shows the certificate of Example Root CA only in a trusted root store'
+        $e.Reason | Should -Not -Match 'Example Second Root CA'
+        $none = & $script:Imp (& $script:FileOf -My @($script:cSelf.Public) -Trusted @() -Computer 'WS01')
+        $none.Reason | Should -Match 'does not show any certificate of an offline root of this run \(Example Root CA, Example Second Root CA\).*it was not made on one of them'
+    }
+    It 'LAB-7: a line whose certificate name was emptied is called that, not "made on another computer"' {
+        $subject = $script:cRoot.Public.Subject
+        $e = & $script:Imp (& $script:Edit (& $script:FileOf) { param($t) $t.Replace(('"Subject": "{0}"' -f $subject), '"Subject": ""').Replace(('"Subject":  "{0}"' -f $subject), '"Subject":  ""') })
+        $e.State | Should -Be 'Foreign'
+        $e.Reason | Should -Match 'shows the thumbprint of Example Root CA on a line without a certificate name, so the file has been changed'
+    }
+    It 'LAB-7: a genuine file is refused with the next step when the root''s certificate is not in the directory: <Name>' -TestCases @(
+        @{ Name = 'no root is published'; Published = 0; Says = '^This run found no offline root' }
+        @{ Name = 'only another root is published'; Published = 1; Says = 'does not show any certificate of the offline root of this run \(Example Second Root CA\)' }
+    ) {
+        $r = & $script:RealRunOf -Roots @(if ($Published) { $script:cRoot2.Public })
+        $e = & $script:Imp (& $script:FileOf) $r
+        $e.State | Should -Be 'Foreign'
+        $e.Reason | Should -Match $Says
+        $e.Reason | Should -Match 'known only by its certificate in Active Directory'
+        $e.Reason | Should -Match 'publish that certificate there \(container Certification Authorities\), run the health check again and import the file again'
+    }
+    It 'LAB-7: a plan for a root that is not in the directory says the same next step' {
+        $r = & $script:RealRunOf -Roots @($script:cRoot2.Public)
+        $m = ''; try { [void](InModuleScope MspkiHealthCheck -Parameters @{ R = $r; N = $script:Now } { param($R, $N) New-MspkiMigrationPlan -Results $R -Server 'Example Root CA' -Now $N }) } catch { $m = $_.Exception.Message }
+        $m | Should -Match '^No PKI server of this run matches "Example Root CA"'
+        $m | Should -Match 'known only by its certificate in Active Directory'
+        # A server that simply has another name does not get a wrong hint about a CA it is not.
+        $m | Should -Match 'If you mean an offline root'
+    }
     It 'edited (C4B-06): the same, the other way round' {
         $p = & $script:FileOf -Computer 'ROOTCA01'
         $e = & $script:Imp (& $script:Edit $p { param($t) $t.Replace($script:cRoot.Public.Thumbprint, $script:cRoot2.Public.Thumbprint) })

@@ -140,7 +140,7 @@ function Resolve-MspkiMigrationSubject {
     if ($hit.Count -eq 0) { $hit = @($c | Where-Object { @($_.AlsoKnownAs | Where-Object { $_ -ieq $n -or (Get-MspkiMigrationShortName $_) -ieq $n }).Count -gt 0 }) }
     if ($hit.Count -eq 1) { return $hit[0] }
     $list = (@($c | ForEach-Object { $_.Label }) -join '; ')
-    if ($hit.Count -eq 0) { throw ('No PKI server of this run matches "{0}". Servers a plan can be made for: {1}.' -f $Name, $(if ($list) { $list } else { 'none' })) }
+    if ($hit.Count -eq 0) { throw ('No PKI server of this run matches "{0}". Servers a plan can be made for: {1}. If you mean an offline root: {2}' -f $Name, $(if ($list) { $list } else { 'none' }), $script:MspkiOfflineRootNextStep.Replace(', run the health check again and import the file again', ' and run the health check again')) }
     throw ('"{0}" matches more than one server: {1}. Give the full host name.' -f $Name, ((@($hit | ForEach-Object { $_.Label })) -join '; '))
 }
 

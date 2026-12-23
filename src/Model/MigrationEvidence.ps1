@@ -9,6 +9,10 @@ $script:MspkiOfflineEvidenceStaleDays = 30
 # product and fits this run; a file changed consistently in every place passes those checks, and nothing on the domain side can tell.
 $script:MspkiOfflineEvidenceLimit = 'A file forged with care, consistently in every place, cannot be told from a genuine one: the import only checks that the file is complete, was written by this product and fits this run. So what the plan takes from it is only as trustworthy as the file: use a file you made on the root yourself, or one from a person you trust, kept where no one else could change it.'
 
+# LAB-7 (C4C-05): the next step when a root is not known to the run. Many forests hand a root out by Group Policy only; the run then sees no
+# certificate of it in the directory and does not list it as an offline root.
+$script:MspkiOfflineRootNextStep = 'an offline root is known only by its certificate in Active Directory. The PKI owner can publish that certificate there (container Certification Authorities), run the health check again and import the file again. Every computer of the forest then trusts that root, which is right only for a root of this PKI.'
+
 # FIX-4 of 2026-12-14 (C4-09): the largest file the planner reads. A real results file is a few megabytes.
 $script:MspkiMigrationFileMaxBytes = 100MB
 
@@ -132,10 +136,10 @@ function Import-MspkiOfflineRootEvidence {
         }
     }
     $rootNames = (@($roots | ForEach-Object { $_.Name }) -join ', ')
-    if ($roots.Count -eq 0) { $out.State = 'Foreign'; $out.Reason = ('This run found no offline root, so the results file from {0} cannot be evidence for one: it was not used.' -f $computer); return $out }
+    if ($roots.Count -eq 0) { $out.State = 'Foreign'; $out.Reason = ('This run found no offline root, so the results file from {0} cannot be evidence for one: it was not used. If that computer is an offline root of this PKI: {1}' -f $computer, $script:MspkiOfflineRootNextStep); return $out }
     $lc = Get-MspkiMigrationProp (Get-MspkiMigrationProp $doc 'Inventory') 'LocalCertificates'
     if ($null -eq $lc) { $out.State = 'Foreign'; $out.Reason = ('The results file from {0} holds no list of its computer''s certificates, so it cannot show that it was made on the offline root {1}: it was not used.' -f $computer, $rootNames); return $out }
-    $inRootStoreOnly = $false; $otherName = ''; $otherRoot = ''; $unnamed = ''
+    $inRootStoreOnly = ''; $otherName = ''; $otherRoot = ''; $unnamed = ''; $noName = ''
     foreach ($row in @(Get-MspkiMigrationProp $lc 'Rows' | Where-Object { $null -ne $_ })) {
         $tp = ([string](Get-MspkiMigrationProp $row 'Thumbprint')).ToUpperInvariant()
         $stores = (@(Get-MspkiMigrationProp $row 'Stores') | ForEach-Object { [string]$_ }) -join ', '
@@ -145,20 +149,22 @@ function Import-MspkiOfflineRootEvidence {
             # C4B-06: when this run holds no name for that certificate the line cannot be checked, so the file is refused, never let through.
             $want = [string]$r.Subjects[$tp]; $has = [string](Get-MspkiMigrationProp $row 'Subject')
             if (-not $want) { $unnamed = ('{0} ({1})' -f $r.Name, $tp); continue }
+            if (-not $has.Trim()) { $noName = $r.Name; continue }
             if ((ConvertTo-MspkiLocalCommonName $want) -ine (ConvertTo-MspkiLocalCommonName $has)) { $otherName = Get-MspkiMigrationShortText $has; $otherRoot = $r.Name; continue }
             if ($stores -match '(?i)LocalMachine\\My\b') {
                 $out.State = 'Accepted'; $out.Root = $r.Name; $out.Thumbprint = $tp
                 $out.Reason = ('The machine store of {0} holds the certificate {1} of the offline root {2}, where a CA keeps its own certificate.' -f $computer, $tp, $r.Name)
                 return $out
             }
-            $inRootStoreOnly = $true
+            $inRootStoreOnly = $r.Name
         }
     }
     $out.State = 'Foreign'
     $out.Reason = $(if ($otherName) { ('The results file from {0} shows the thumbprint of {1} on a line that names another certificate ({2}), so the file has been changed: it was not used.' -f $computer, $otherRoot, $otherName) }
+        elseif ($noName) { ('The results file from {0} shows the thumbprint of {1} on a line without a certificate name, so the file has been changed: it was not used.' -f $computer, $noName) }
         elseif ($unnamed) { ('The results file from {0} shows the certificate of the offline root {1}, but this run does not hold that certificate''s name, so the file cannot be checked against it: it was not used.' -f $computer, $unnamed) }
-        elseif ($inRootStoreOnly) { ('The results file from {0} shows the certificate of {1} only in a trusted root store, which every computer has; it does not show the root''s own machine store, so it was not used.' -f $computer, $rootNames) }
-        else { ('The results file from {0} does not show any certificate of the offline root {1} in its machine store: it was not made on that root and was not used.' -f $computer, $rootNames) })
+        elseif ($inRootStoreOnly) { ('The results file from {0} shows the certificate of {1} only in a trusted root store, which every computer has; it does not show the root''s own machine store, so it was not used.' -f $computer, $inRootStoreOnly) }
+        else { ('The results file from {0} does not show any certificate of {1} of this run ({2}) in its machine store: it was not made on {3} and was not used. If that computer is another offline root of this PKI: {4}' -f $computer, $(if ($roots.Count -eq 1) { 'the offline root' } else { 'an offline root' }), $rootNames, $(if ($roots.Count -eq 1) { 'that root' } else { 'one of them' }), $script:MspkiOfflineRootNextStep) })
     return $out
 }
 
