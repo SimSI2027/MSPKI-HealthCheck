@@ -1,7 +1,8 @@
 # LAB-7: three fix scripts whose words or reach were wrong.
 # C4B-02: RP-16 in a window that is not elevated said that Web Enrollment "is not installed here", although it could not read IIS. It asks for
 #         elevation first, with its own sentence; so does RP-34.
-# C4B-03: RP-34's undo line for an IPv6 binding was wrong ("-IPAddress '[' -Port  -HostHeader ']'"). It gives every binding back as it was.
+# C4B-03: RP-34's undo line for an IPv6 binding was wrong ("-IPAddress '[' -Port  -HostHeader ']'"). It gives every binding back as it was. The
+#         live cycle then found that the script could not even remove one: Remove-WebBinding reads [ ] and * as patterns.
 # C4B-07: RP-41 named as the reason the one case it cannot repair; said "stopped partway" when the certificate is the only one on the list;
 #         refused the earlier certificates of a renewed CA. RP-37 now sees those too, because it removes the proof they need.
 # The whole script text runs in a child process with stand-ins for the directory; nothing of this computer or of a directory is read or
@@ -18,6 +19,7 @@ BeforeAll {
     $script:Text = { param([string]$Id) ([string](& $script:Entry $Id).Script).Replace("`r`n", "`n") }
     $script:RunFile = {
         param([string]$Dir, [string]$Code, [string[]]$More = @())
+        Assert-TestStandIn -Text $Code -Folder $Dir
         $file = Join-Path $Dir ('run-{0}.ps1' -f [guid]::NewGuid().ToString('N')); [System.IO.File]::WriteAllText($file, $Code, (New-Object System.Text.UTF8Encoding($true)))
         $out = @(& powershell.exe -NoProfile -File $file @More)
         [pscustomobject]@{ Exit = $LASTEXITCODE; Text = ($out -join "`n"); Result = @($out | Where-Object { $_ -like 'Result: *' }); Undo = [string]@($out | Where-Object { $_ -like 'Undo: *' })[0] }
@@ -32,7 +34,9 @@ Describe 'C4B-02: a script that needs an elevated window says so first' {
         $s.IndexOf('if (-not (Test-Elevated))') | Should -BeGreaterThan 0
         $s.IndexOf('if (-not (Test-Elevated))') | Should -BeLessThan $s.IndexOf('appcmd.exe''')
         # As the script finds a window that is not elevated: only the answer of that one question is replaced.
-        $t = $s -replace '(?m)^function Test-Elevated .*$', 'function Test-Elevated { $false }'
+        # The text ends right after it: nothing that could reach IIS is in the run.
+        $end = $s.IndexOf("`n", $s.IndexOf('if (-not (Test-Elevated))')); $end | Should -BeGreaterThan 0
+        $t = ($s.Substring(0, $end) -replace '(?m)^function Test-Elevated .*$', 'function Test-Elevated { $false }') + "`nWrite-Output 'WENT ON'`nexit 99`n"
         $d = & $script:Fresh
         $r = & $script:RunFile $d $t @('-BackupPath', (Join-Path $d 'backup'))
         $r.Exit | Should -Be 1 -Because $r.Text
@@ -44,6 +48,21 @@ Describe 'C4B-02: a script that needs an elevated window says so first' {
     }
 }
 
+Describe 'no script text of a test reaches the computer the tests run on' {
+    # LAB-7: a red run once ran an undo line that named a real IIS command, and added a binding to the web site of the computer it ran on.
+    It 'refuses <What>' -ForEach @(
+        @{ What = 'an IIS command without a stand-in'; Text = "Import-Module WebAdministration; New-ItemProperty -LiteralPath 'IIS:\Sites\x' -Name bindings -Value 1" }
+        @{ What = 'a program by its path'; Text = "& 'C:\Windows\System32\inetsrv\appcmd.exe' list site" }
+        @{ What = 'a program in a variable'; Text = "`$ac = Join-Path `$env:windir 'System32\inetsrv\appcmd.exe'; & `$ac list site" }
+        @{ What = 'a service command'; Text = 'Restart-Service CertSvc' }
+        @{ What = 'a program by its name'; Text = 'certutil -crl' }
+        @{ What = 'the directory'; Text = "`$o = [ADSI]'LDAP://RootDSE'; `$o.SetInfo()" }
+        @{ What = 'text made into code at run time'; Text = ". ([scriptblock]::Create('Get-Date'))" }
+    ) { { Assert-TestStandIn -Text $Text -Folder $TestDrive } | Should -Throw 'not run: *' }
+    It 'lets a text through whose commands are its own functions, or only read and write files' {
+        { Assert-TestStandIn -Text "function Restart-Service { }; `$ac = 'Restart-Service'; & `$ac x; Get-ChildItem . | ForEach-Object { `$_.Name } | Out-Null" -Folder $TestDrive } | Should -Not -Throw
+    }
+}
 Describe 'C4B-03: RP-34 gives every HTTP binding back as it was' {
     BeforeAll {
         # The lines of the script that remove the bindings and write the undo line, run against stand-ins; then the undo line itself.
@@ -61,26 +80,32 @@ Describe 'C4B-03: RP-34 gives every HTTP binding back as it was' {
 `$undoSteps = New-Object System.Collections.Generic.List[string]
 `$script:site = New-Object System.Collections.ArrayList; foreach (`$b in @($list)) { [void]`$script:site.Add(`$b) }
 $literal
-function Import-Module { }
 function Get-WebBinding { param(`$Name, `$Protocol) foreach (`$b in @(`$script:site)) { [pscustomobject]@{ bindingInformation = `$b } } }
-function Remove-WebBinding { param(`$Name, `$Protocol, `$BindingInformation) `$script:site.Remove(`$BindingInformation) }
-function New-WebBinding { param(`$Name, `$Protocol, `$IPAddress, `$Port, `$HostHeader) [void]`$script:site.Add(('{0}:{1}:{2}' -f `$IPAddress, `$Port, `$HostHeader)) }
-function New-ItemProperty { param(`$LiteralPath, `$Path, `$Name, `$Value) if ([string]`$LiteralPath + [string]`$Path -ne ('IIS:\Sites\' + `$SiteName) -or `$Name -ne 'bindings' -or `$Value.protocol -ne 'http') { throw 'not the binding of this site' }; [void]`$script:site.Add([string]`$Value.bindingInformation) }
+# (As IIS answered in the lab: its PowerShell command reads [ ] and * as patterns.)
+function Remove-WebBinding { param(`$Name, `$Protocol, `$BindingInformation) if (`$BindingInformation -match '\[') { throw ('Cannot find binding ''{0}''.' -f `$BindingInformation) }; foreach (`$x in @(`$script:site | Where-Object { `$_ -like `$BindingInformation })) { `$script:site.Remove(`$x) } }
+`$appcmd = 'Invoke-StandIn'
+function Invoke-StandIn {
+    `$global:LASTEXITCODE = 0
+    if (`$args.Count -ne 4 -or `$args[0] -ne 'set' -or `$args[1] -ne 'site' -or `$args[2] -ne ('/site.name:' + `$SiteName) -or `$args[3] -notmatch '^/([+-])bindings\.\[protocol=''http'',bindingInformation=''(.*)''\]`$') { throw ('not what IIS takes: ' + (`$args -join ' ')) }
+    if (`$Matches[1] -eq '+') { [void]`$script:site.Add(`$Matches[2]) } elseif (`$script:site.Contains(`$Matches[2])) { `$script:site.Remove(`$Matches[2]) } else { `$global:LASTEXITCODE = 4312 }
+}
 function Get-NetFirewallRule { param(`$Name, `$ErrorAction) }
+function Disable-NetFirewallRule { }
+function Exit-Result([int]`$Code, [string]`$Line) { Write-Output `$Line; exit `$Code }
 `$http = @(Get-WebBinding -Name `$SiteName -Protocol http)
-$($s.Substring($a, $e - $a))
-Write-Output ('LEFT ' + `$script:site.Count)
-Write-Output `$undo
-. ([scriptblock]::Create((`$undo -replace '^Undo: ', '')))
-Write-Output ('BACK ' + (`$script:site -join ' | '))
-"@
-            & $script:RunFile $d $code.Replace("`r`n", "`n")
+"@.Replace("`r`n", "`n")
+            $r = & $script:RunFile $d ($code + "`n" + $s.Substring($a, $e - $a) + "`nWrite-Output ('LEFT ' + `$script:site.Count)`nWrite-Output `$undo`n")
+            if ($r.Text -notmatch '(?m)^LEFT 0$' -or -not $r.Undo) { return $r }
+            # The undo line, run on the emptied site.
+            $back = & $script:RunFile $d (($code -replace '(?m)^\$script:site = .*$', '$script:site = New-Object System.Collections.ArrayList') + "`n" + ($r.Undo -replace '^Undo: ', '') + "`nWrite-Output ('BACK ' + (`$script:site -join ' | '))`n")
+            $back.Text = $r.Text + "`n" + $back.Text; $back
         }
     }
     It 'gives back <What>' -ForEach @(
         @{ What = 'the usual binding'; Bindings = @('*:80:') }
         @{ What = 'a binding with a host name'; Bindings = @('10.0.0.5:8080:enroll.corp.example.test') }
         @{ What = 'an IPv6 binding'; Bindings = @('[fd00::15]:80:') }
+        @{ What = 'two bindings on one port, each by its own name'; Bindings = @('*:80:', '10.0.0.5:80:') }
         @{ What = 'an IPv6 binding with a host name, beside two others'; Bindings = @('*:80:', '[fd00::15]:8080:enroll.corp.example.test', '10.0.0.5:81:') }
     ) {
         $r = & $script:Bind $Bindings

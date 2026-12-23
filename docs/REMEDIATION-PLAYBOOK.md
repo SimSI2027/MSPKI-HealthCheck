@@ -4373,11 +4373,13 @@ foreach ($s in @($state | Where-Object { $_.Wrong })) {
     Write-Output ('{0}: Require SSL, Extended Protection Required, web.config Always' -f $s.Path)
 }
 if ($RemoveHttpBinding) {
-    # Each binding goes into the undo line as IIS itself writes it (address:port:host name; an IPv6 address holds colons of its own).
-    $undoSteps.Add('Import-Module WebAdministration')
+    # Each binding by its exact name, as IIS itself writes it (address:port:host name). Remove-WebBinding reads "*" and "[ ]" as patterns: it
+    # cannot find an IPv6 binding, and "*:80:" could mean more than one.
     foreach ($info in @($http | ForEach-Object { [string]$_.bindingInformation })) {
-        Remove-WebBinding -Name $SiteName -Protocol http -BindingInformation $info
-        $undoSteps.Add(('New-ItemProperty -LiteralPath {0} -Name bindings -Value @{{ protocol = ''http''; bindingInformation = {1} }} | Out-Null' -f (Get-Literal ('IIS:\Sites\' + $SiteName)), (Get-Literal $info)))
+        $element = "bindings.[protocol='http',bindingInformation='{0}']" -f $info
+        & $appcmd set site ('/site.name:' + $SiteName) ('/-' + $element) | Out-Null
+        if ($LASTEXITCODE -ne 0) { Exit-Result 2 ('Result: stopped partway - IIS did not remove the HTTP binding {0}: put the old state back with the undo line below; its copy is in {1}.' -f $info, $BackupPath) }
+        $undoSteps.Add(('& {0} set site {1} {2}' -f (Get-Literal $appcmd), (Get-Literal ('/site.name:' + $SiteName)), (Get-Literal ('/+' + $element))))
         $undo = 'Undo: ' + ($undoSteps -join '; ')
         Write-Output ('Removed HTTP binding {0}' -f $info)
     }

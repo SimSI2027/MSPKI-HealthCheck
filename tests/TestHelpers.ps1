@@ -646,3 +646,40 @@ function Test-TestFullSuitePath {
     $b = [System.IO.Path]::GetFullPath($TestsFolder).TrimEnd('\')
     return [string]::Equals($a, $b, [System.StringComparison]::OrdinalIgnoreCase)
 }
+
+function Assert-TestStandIn {
+    # Tests run parts of the repair scripts against stand-ins. This is the gate before every such run: a text goes through only when each
+    # command in it is a function of that same text, a program inside the test's own folder, or a command that only reads, writes output or
+    # works on files. Anything else (IIS, firewall, services, certutil, the directory ...) would reach the computer the tests run on.
+    param([Parameter(Mandatory)][string]$Text, [Parameter(Mandatory)][string]$Folder)
+    $errs = $null; $tokens = $null
+    $ast = [System.Management.Automation.Language.Parser]::ParseInput($Text, [ref]$tokens, [ref]$errs)
+    if (@($errs).Count -gt 0) { throw ('not run: the text has a syntax error: ' + $errs[0].Message) }
+    # Types by the code, not by the texts in it: an undo line the script only prints is text here, and goes through this gate when it is run.
+    $types = @($ast.FindAll({ param($a) $a -is [System.Management.Automation.Language.TypeExpressionAst] -or $a -is [System.Management.Automation.Language.TypeConstraintAst] }, $true) | ForEach-Object { $_.TypeName.FullName })
+    $types += @($ast.FindAll({ param($a) $a -is [System.Management.Automation.Language.CommandAst] -and $a.GetCommandName() -eq 'New-Object' }, $true) | ForEach-Object { $_.Extent.Text -replace '^New-Object\s+(-TypeName\s+)?', '' })
+    foreach ($x in $types) { if ($x -match '(?i)^''?(adsi|adsisearcher|wmi\w*|scriptblock)\b|DirectoryServices\.(Directory(Entry|Searcher)|ActiveDirectory\.)|ServiceController|Win32\.Registry|^''?-ComObject|Diagnostics\.Process') { throw ('not run: no stand-in for [' + $x + ']') } }
+    $own = @($ast.FindAll({ param($a) $a -is [System.Management.Automation.Language.FunctionDefinitionAst] }, $true) | ForEach-Object { $_.Name })
+    $fine = '^(?i)((Write|Format|ConvertTo|ConvertFrom|Measure|Compare)-\w+|(Where|ForEach|Select|Sort|Group|New|Tee)-Object|Out-(Null|String)|(Join|Split|Resolve|Test)-Path|Get-(ChildItem|Content|Date|FileHash|Acl|Command|Member|Culture|Random)|(Copy|Remove|Move)-Item|(Set|Add)-(Content|Member|StrictMode|Variable|Acl)|Start-Sleep|New-TimeSpan|Out-File|whoami(\.exe)?)$'
+    foreach ($c in @($ast.FindAll({ param($a) $a -is [System.Management.Automation.Language.CommandAst] }, $true))) {
+        $first = $c.CommandElements[0]; $name = $c.GetCommandName()
+        if (-not $name -and $first -is [System.Management.Automation.Language.VariableExpressionAst]) {
+            # "& $tool": every value the text gives that variable is a script block, a function of the text or a program in the test's folder.
+            $v = $first.VariablePath.UserPath
+            $values = @($ast.FindAll({ param($a) $a -is [System.Management.Automation.Language.AssignmentStatementAst] -and $a.Left.Extent.Text -eq ('$' + $v) }, $true) | ForEach-Object { $_.Right.Extent.Text.Trim() })
+            if ($values.Count -eq 0) { throw ('not run: nothing says what "& ${0}" is' -f $v) }
+            foreach ($x in $values) {
+                if ($x.StartsWith('{')) { continue }
+                $p = $x.Trim("'", '"'); if ($own -contains $p) { continue }
+                if ($p.StartsWith($Folder, [System.StringComparison]::OrdinalIgnoreCase)) { continue }
+                throw ('not run: no stand-in for "& ${0}" ({1})' -f $v, $x)
+            }
+            continue
+        }
+        if (-not $name -and $first -is [System.Management.Automation.Language.ScriptBlockExpressionAst]) { continue }
+        if (-not $name) { throw ('not run: cannot tell what this runs: ' + $c.Extent.Text) }
+        if ($own -contains $name -or $name -match $fine) { continue }
+        if ($name.StartsWith($Folder, [System.StringComparison]::OrdinalIgnoreCase)) { continue }
+        throw ('not run: no stand-in for ' + $name)
+    }
+}

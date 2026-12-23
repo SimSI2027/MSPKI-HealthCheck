@@ -242,8 +242,8 @@ Describe 'RP-34 (HTTPS and Extended Protection on CES/CEP): AUDIT-6B A6B-08' {
         $s | Should -Not -Match 'KeepHttpBinding'
         # (LAB-7: the undo line of each binding is written beside its removal.)
         $i = $s.IndexOf("`nif (`$RemoveHttpBinding) {"); $i | Should -BeGreaterThan 0
-        @([regex]::Matches($s, 'Remove-WebBinding -Name \$SiteName') | Where-Object { $_.Index -lt $i }).Count | Should -Be 0
-        $s.Substring($i) | Should -Match 'Remove-WebBinding -Name \$SiteName -Protocol http'
+        $s.Substring(0, $i) | Should -Not -Match 'Remove-WebBinding|/-bindings|''/-'''
+        $s.Substring($i) | Should -Match 'set site \(''/site\.name:'' \+ \$SiteName\) \(''/-'' \+ \$element\)'
         @((& $script:Entry 'RP-34').Parameters | ForEach-Object { $_.Name }) | Should -Contain 'RemoveHttpBinding'
     }
     It 'refuses -RemoveHttpBinding when the site serves other applications, virtual directories or files' {
