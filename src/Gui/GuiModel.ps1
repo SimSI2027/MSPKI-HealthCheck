@@ -826,22 +826,23 @@ function Get-MspkiGuiRightPhrase {
     GUI-8 (owner decisions D64 and D69): the exact right that unlocks a read, with the host or CA it applies to, in the engine's own
     words (Get-MspkiRightPhrase, src/Model/RightsText.ps1), so that a line of the window reads as the finding and the report do:
     "local Administrators on <host>", "the Read permission on the CA <CA>", "CA Administrator on <CA>". Where the module is not loaded
-    (a pure test, the map worker) the same three patterns are used; tests\Gui8.Defects.Tests.ps1 holds the two together. Pure.
+    (a pure test, the map worker) the same patterns are used; tests\Gui8.Defects.Tests.ps1 holds the two together. Pure.
     #>
     [CmdletBinding()]
     [OutputType([string])]
-    param([Parameter(Mandatory = $true)][ValidateSet('LocalAdmin', 'CaRead', 'CaAdmin')][string]$Kind, [AllowEmptyString()][string]$Name = '', [string]$Role = 'the host')
+    param([Parameter(Mandatory = $true)][ValidateSet('LocalAdmin', 'CaRead', 'CaAdmin', 'AdRead')][string]$Kind, [AllowEmptyString()][string]$Name = '', [string]$Role = 'the host')
     if ($null -ne (Get-Command -Name 'Get-MspkiRightPhrase' -CommandType Function -ErrorAction SilentlyContinue)) { return [string](Get-MspkiRightPhrase -Kind $Kind -Name $Name -Role $Role) }
     switch ($Kind) {
         'LocalAdmin' { return ('local Administrators on {0}' -f $(if ($Name) { $Name } else { $Role })) }
         'CaRead' { if ($Name) { return ('the Read permission on the CA {0}' -f $Name) } else { return 'the Read permission on this CA' } }
         'CaAdmin' { return ('CA Administrator on {0}' -f $(if ($Name) { $Name } else { 'this CA' })) }
+        'AdRead' { return ('the Read permission on {0} in Active Directory, through the domain controller {1}' -f $(if ($Name) { $Name } else { 'the object' }), $(if ($Role -and $Role -ne 'the host') { $Role } else { 'this run used' })) }
     }
 }
 
-# The three shapes of an exact right (D69), as the engine writes them into a finding.
+# The four shapes of an exact right (D69; the fourth, a directory object, LAB-7), as the engine writes them into a finding.
 # A host is a DNS name (its last dot, the end of the sentence, is not part of it); a CA name runs to the next full stop or bracket.
-$script:MspkiGuiRightPattern = '(?<right>local Administrators on (?:(?:the|each) (?:CA host|NDES host|web server|host)|[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*)|the Read permission on (?:this CA|the CA [^.;,()]+?(?=\s*(?:[.;,()]|$)))|CA Administrator on [^.;,()]+?(?=\s*(?:[.;,()]|$)))'
+$script:MspkiGuiRightPattern = '(?<right>local Administrators on (?:(?:the|each) (?:CA host|NDES host|web server|host)|[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*)|the Read permission on (?:this CA|the CA [^.;,()]+?(?=\s*(?:[.;,()]|$))|[^.;()]+? in Active Directory, through the domain controller (?:this run used|[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*))|CA Administrator on [^.;,()]+?(?=\s*(?:[.;,()]|$)))'
 
 function Get-MspkiGuiRightFromFinding {
     <#

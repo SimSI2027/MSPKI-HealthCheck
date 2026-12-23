@@ -239,16 +239,28 @@ Describe 'D69 in the window: a line that says an account needs rights names the 
         $script:Exact = '(local Administrators on [A-Za-z0-9][\w.-]+|the Read permission on the CA \S|CA Administrator on \S)'
     }
     It 'uses the engine''s own words for every kind of right, with and without a name' {
-        foreach ($k in 'LocalAdmin', 'CaRead', 'CaAdmin') {
-            Get-MspkiGuiRightPhrase -Kind $k -Name 'Example-Sub-CA2' | Should -Be (Get-MspkiRightPhrase -Kind $k -Name 'Example-Sub-CA2')
-            Get-MspkiGuiRightPhrase -Kind $k | Should -Be (Get-MspkiRightPhrase -Kind $k)
+        # LAB-7: the kinds come from the engine's own list, so a kind added there is asked for here. The window's copy is also run where the
+        # module is not loaded (a pure test, the map worker), and the reader of rights must find each phrase in a sentence.
+        $kinds = @((Get-Command Get-MspkiRightPhrase).Parameters['Kind'].Attributes | Where-Object { $_ -is [System.Management.Automation.ValidateSetAttribute] } | ForEach-Object { $_.ValidValues })
+        $kinds.Count | Should -BeGreaterThan 3
+        $ps = [powershell]::Create(); [void]$ps.AddScript([System.IO.File]::ReadAllText((Join-Path $script:RepoRoot 'src\Gui\GuiModel.ps1')), $false); [void]$ps.Invoke(); $ps.Commands.Clear()
+        $bare = { param([hashtable]$P) [void]$ps.AddCommand('Get-MspkiGuiRightPhrase').AddParameters($P); $r = @($ps.Invoke()); $ps.Commands.Clear(); [string]$r[0] }
+        try {
+            foreach ($k in $kinds) {
+                foreach ($p in @{ Kind = $k; Name = 'Example-Sub-CA2' }, @{ Kind = $k }, @{ Kind = $k; Name = 'CN=Enrollment Services,CN=Public Key Services,DC=corp,DC=example,DC=test'; Role = 'dc01.corp.example.test' }) {
+                    $want = Get-MspkiRightPhrase @p
+                    Get-MspkiGuiRightPhrase @p | Should -Be $want
+                    & $bare $p | Should -Be $want -Because ('without the module: ' + $k)
+                }
+                $said = Get-MspkiRightPhrase -Kind $k -Name 'Example-Sub-CA2' -Role 'dc01.corp.example.test'
+                Get-MspkiGuiRightFromFinding -Finding ([pscustomobject]@{ Message = ('Could not check it. It needs {0}.' -f $said); Notes = ''; Evidence = @() }) | Should -Be $said -Because $k
+            }
         }
+        finally { $ps.Dispose() }
         Get-MspkiGuiRightPhrase -Kind LocalAdmin -Role 'the CA host' | Should -Be (Get-MspkiRightPhrase -Kind LocalAdmin -Role 'the CA host')
-        # The same words where the module is not loaded (a pure test, the map worker): the patterns are held together here.
-        $fn = (Get-Command Get-MspkiGuiRightPhrase).ScriptBlock.ToString()
-        $fn | Should -Match ([regex]::Escape("'local Administrators on {0}'"))
-        $fn | Should -Match ([regex]::Escape("'the Read permission on the CA {0}'"))
-        $fn | Should -Match ([regex]::Escape("'CA Administrator on {0}'"))
+        # The directory kind names an object with commas in it; the summary of what is missing then names it too.
+        $dn = 'the Read permission on CN=Enrollment Services,CN=Public Key Services,CN=Services,CN=Configuration,DC=corp,DC=example,DC=test in Active Directory, through the domain controller dc01.corp.example.test'
+        Get-MspkiGuiGapNeedText -Findings @([pscustomobject]@{ StatusCode = 'NOT_TESTED'; Message = ('Could not check whose it is: the Enterprise CAs were not all read. It needs {0}.' -f $dn); Notes = ''; Evidence = @() }) | Should -Be ('needed: ' + $dn)
     }
     It 'reads the exact right out of a finding''s own words (message, notes, evidence)' {
         Get-MspkiGuiRightFromFinding -Finding $script:NeedsFinding | Should -Be ('local Administrators on ' + $script:HostName)
