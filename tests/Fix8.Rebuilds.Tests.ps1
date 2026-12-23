@@ -70,8 +70,8 @@ Describe 'RP-37 rebuilt for VERIFY-1 V1-02: the Enrollment Services object goes 
         [string]$script:e.Safety | Should -Match 'CDP'
         [string]$script:e.Safety | Should -Match 'NTAuth'
     }
-    It 'is not offerable: under revision since FIX-12 (D44)' {
-        [string]$script:e.State | Should -Be 'UnderRevision'
+    It 'is offered since its directory cycle in LAB-7 (D107); its history stays' {
+        [string]$script:e.State | Should -Be 'Offerable'
         [string]$script:e.Proof.History | Should -Match 'V1-02'
     }
 }

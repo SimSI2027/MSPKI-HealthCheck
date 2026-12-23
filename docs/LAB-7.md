@@ -77,7 +77,13 @@ The dev VM's IIS must not be changed. While RP-34's new test was made, a red run
 the computer does not have) to its web site. Found within a minute, removed, and the IIS configuration is hash-equal to its last history copy. `Assert-TestStandIn` in
 `tests/TestHelpers.ps1` now reads every script text before a test runs it, and refuses one that names a command, a program or a directory object without a stand-in.
 
-## 7. Doubts and open points
+## 7. The full suite
+
+After `5d15c76`: 5724 run, 5713 passed, 6 failed, 5 skipped, 35 minutes (tests without windows in three parts side by side, window and timing tests alone, all through
+`tests/Invoke-MspkiTestSuite.ps1`), leftover check clean. One failure was a test that still expected RP-37's old state (corrected). Five were timing values of one file (the first
+Overview of a new window, 294 ms instead of 150); repeated once, alone, all nine passed.
+
+## 8. Doubts and open points
 
 - The file name that Windows gives a CA's backup when its name has special characters is not checked; the plan says to look at the folder.
 - One CA that is gone gives about eight findings, each true. Whether they should be one group is a design question.
