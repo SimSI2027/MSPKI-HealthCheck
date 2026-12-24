@@ -822,6 +822,8 @@ certificate, reached through a test DNS name that a test certificate carries, so
 | R-03 | a server restarts during a run | `ndes01` |
 | R-04 | a name server answers only after 7 seconds | test zone |
 | R-05 | the run is cancelled and started again at once; two runs at the same time; no network checks; time limits of 2 and of 30 seconds | `web01` |
+| R-06 | the root signs a base CRL for seven months and no delta CRL, then goes off; the CA below starts | `root-ca01`, `sub-ca01` |
+| R-07 | a run is killed and started again at once | `web01` |
 
 ## 4. Batch 2: CA service, CRL and AIA publication, NTAuth and containers (Low to Medium)
 
