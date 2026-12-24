@@ -12,7 +12,7 @@ the reader can go back and forth freely (it is a path, not a wizard that locks).
 
 | Step | The reader asks | What the page answers with |
 |---|---|---|
-| **1. Choose a server** | "Which server can I plan for, and should I?" | Every PKI server of the run as a card: its name, what it is (CA server, offline root, server without a CA), its CAs, its roles in plain words, its Windows version when the directory names it, and **a reason to move it only when the run read one** (an older Windows release, a preview build, several jobs on one server). Under it, two optional boxes for the new server's name and Windows version, with the sentence that they are only words for the plan: nothing contacts the new server. One primary button: **Plan the move**. Below: six learning cards, so the first visit teaches before it asks. |
+| **1. Choose a server** | "Which server can I plan for, and should I?" | Every PKI server of the run as a card: its name, what it is (CA server, offline root, server without a CA), its CAs, its roles in plain words, its Windows version when the directory names it, and **a reason to move it only when the run read one** (an older Windows release, a preview build, several jobs on one server). Under it, two optional boxes for the new server's name and Windows version, with the sentence that they are only words for the plan: nothing contacts the new server. One primary button: **Make the plan**. Below: six learning cards, so the first visit teaches before it asks. |
 | **2. The answer** | "Can I do this, how hard is it, and what do I need?" | The verdict in words with its counts ("Ready with prerequisites: 3 prerequisites, 1 risk"), never a number. The complexity with the drivers that applied, by name. **"Before you start, you'll need:"** every right (where, the least-privilege alternative, its source) and every machine. **What was not read**, naming the exact right and host, in the quiet "needs rights" look: partial evidence is said in the heading, in a pill and in this box, and never looks like a fault. Then what must be done first (blockers, prerequisites, risks, what is not known), each with its evidence and the idea behind it, and the two checklists a tool cannot fill (consumers outside the PKI, other client networks). |
 | **3. What depends on it** | "What moves, what stays, what must keep answering?" | The same facts as a picture and as a list. The picture is the **Migration view of the Discovery map** (section 2); this step leads to it with one button and holds the list form for keyboard and screen-reader users: every object with its state now, during the cutover and after, and the addresses that must keep answering, each with its remedy and its end date. |
 | **4. The runbook** | "What exactly do I do, where, as whom, and how do I get back?" | The seven phases as a row of stages with their step counts and the reader's own ticks. One phase on show: its steps on the left, one step opened on the right with **machine, account and context, rights, why, command, expected result, how to check, and its way back**. "Copy command" and "Copy step" copy that one step. A value the run could not confirm stands out as a marked placeholder, in the list and in the command. |
@@ -40,25 +40,48 @@ in all three states (columns: servers; CA, key, database and roles; addresses; a
   let go of the old server and are drawn to the new one: that is the moment the plan "clicks". With Windows animations off, nothing
   moves: the new state is simply shown.
 - **Marked by shape and words, then colour:** the cutover order is a numbered circle; a blocker is an octagon with the word "Blocker";
-  an address that must keep answering has a double outline, a clock and "Keeps answering until <date>"; the server that is not built
-  yet, or switched off, has a dashed outline and says so. Evidence is a word with its icon on every object ("Confirmed", "Inferred",
+  an address that must keep answering has a double outline and the words "Must keep answering" (its end date is in its details); the
+  server that is not built yet, or switched off, has a dashed outline and says so. Evidence is a word with its icon on every object ("Confirmed", "Inferred",
   "Not known", "Needs rights", "Does not apply"); a link's line style follows its evidence and its tooltip says what the link means.
 - **Beside the map:** with nothing selected, the step sequence by phase; selecting a step lights the objects it touches. With an object
   selected: what it is, its three states, its evidence lines, its remedy if it must coexist, the rules that concern it, and the runbook
   steps that touch it, each a button that opens that step on the planner's page.
-- **Keys:** one Tab stop; the arrow keys move between objects; Enter opens one; Ctrl+0 fits the view, plus and minus zoom.
+- **Keys:** one Tab stop; the arrow keys move between objects; Enter opens one; Ctrl+0 fits the view, Ctrl+plus and Ctrl+minus zoom;
+  Esc closes the object that is open.
 
 ## 3. Place, keys and words
 
 - The eleventh working page, before Learn. **Ctrl+Shift+M** opens it and **Ctrl+Shift+Q** opens Quantum Readiness: the two planning
   pages, which stand apart from the health check, have a letter; Ctrl+1 to Ctrl+9 stay the first nine places; F1 stays Learn; Ctrl+0
-  stays "fit" on the map. The keys are in the tooltips, the Learn page's key list, the command palette and the README table.
+  stays "fit" on the map. The keys are in the tooltips, the command palette, the README table and the user guide (the window has no
+  key list of its own).
 - The command palette also reaches: choose a server, the answer, the Migration view, the runbook, before and after, export.
 - Ticks are the reader's own marks ("3 of 8 marked done"), kept with the run like the marks of the guided checks. The page never says
   that the product did, checked or finished a step.
 - A rule or a step keeps the id the exported plan gives it, as a quiet tag, so the window and the written plan can be read side by side.
 
-## 4. Decided against
+## 4. As built (what the session added to the design)
+
+- **The servers are read when the results are shown**, in the background worker, with the rows of the Timeline and of "CAs and
+  templates": the page opens with them (measured: 6 to 12 ms from the key to the servers on show, median of five; the limit is 120 ms).
+  Nothing of the planner runs on the window's thread except putting the answer on the page.
+- **The planner's answers carry their own request numbers.** Showing results starts a new generation of background work, which drops
+  what was asked before; the planner asks in the last step of the show and judges its answers by its own numbers.
+- **Twelve pages at the minimum height:** in a short window each line of the page list is 2 px lower, so the last page is not cut.
+- **The card of an object on the map** has a border as its ground and a rectangle as its outline (only a shape can be dashed; only a
+  border is seen by the contrast audits). The order badge of a selected object is outlined instead of filled.
+- **Developer frames:** `tools\dev\Render-MspkiMigrationFrames.ps1` hands a results file over as a run of the window, because a plan
+  from a file opened from disk is for reading only.
+
+- **Fit on the map:** a real plan is tall (a column of templates), so shown whole it would sit at 60 % with text too small to read.
+  "Fit" shows the whole plan only when that keeps it at 80 % or more; otherwise the plan fits the width and scrolls down.
+- **Defects the tests found before a reader could** (each red first, then repaired): a run shown while the page was open left the page
+  empty; a request made too early in the show was dropped; the page list was 12 px too tall at the minimum height; a selected object
+  of the map failed the contrast audit; the icon of "Make the plan" had the colour of its button; the legend's order badge had no
+  ground the audit could see; the step lists kept their rows' old width after the window was made smaller (7 px of the tick cut);
+  marks missing from spoken names; rules that do not apply were not shown; a step without a way back showed nothing.
+
+## 5. Decided against
 
 | Not built | Why |
 |---|---|

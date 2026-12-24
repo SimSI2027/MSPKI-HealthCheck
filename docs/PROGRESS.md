@@ -1990,3 +1990,17 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
 - The lab is back as before (state and directory container equal); the final runs equal the first ones apart from CRL numbers and the new root check.
 - Full suite on the last code: 5906 run, 5902 passed, 0 failed, 4 skipped; leftover check clean.
 - Next: MIG-GUI (the planner's page) and the next window session; open points: ROADMAP, "LAB-7 second half follow-ups".
+
+## 2026-12-24: MIG-GUI, the "Plan a migration" page and the Migration view of the map (design and record: `docs/MIG-GUI.md`)
+- New page, the eleventh working page (Ctrl+Shift+M; Quantum Readiness got Ctrl+Shift+Q): five steps on one rail: choose a server, the answer (verdict in words,
+  complexity with its drivers, "Before you start, you'll need", what was not read with the exact right and host), what depends on it, the runbook (seven phases, one
+  step at a time, the reader's own ticks, marked placeholders), before and after. Offline-root file import, exports, empty states, command palette, learning cards.
+- The Discovery map has a third view, Migration: the engine's own objects in fixed places, three states (Now, During cutover, After), order badges, blockers and
+  coexistence marked by shape and words, evidence on every object, the steps beside it. Nothing moves when Windows animations are off.
+- A results file opened from disk gives a plan for reading only (no copy, no export), the same boundary as fix scripts. The page plans and never acts; score and exit code
+  are untouched. Engine rules, verdict logic, runbook content, catalog and score were not changed.
+- Decisions recorded: the servers are read in the background when results are shown (the page opens in 6 to 12 ms, limit 120); the planner's answers carry their own
+  request numbers; "fit" shows a tall plan at the width and scrolls down (whole only at 80 % or more); a selected object's order badge is outlined.
+- Tests: `tests/MigGui.View.Tests.ps1` (49), `tests/MigGui.Window.Tests.ps1` (65), the planner's places in the rubric, cut-text, selection and speed audits, the frame tool
+  in `tests/Fix3.ReviewSet.Tests.ps1`, the documents in `tests/Docs.Tests.ps1`. Defects the tests found first are listed in `docs/MIG-GUI.md` section 4.
+- Next: an independent check of the page; open points: ROADMAP, "MIG-GUI follow-ups" (MG-1 to MG-6).
