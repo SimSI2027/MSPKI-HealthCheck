@@ -202,6 +202,14 @@ function Add-MspkiFindingCorrelation {
             }
         }
         elseif ($cat -eq 'CRL' -and $code -in @('PUBLICATION_OVERDUE', 'OBJECT_EXPIRED')) {
+            # LAB-7: this run compared the same address with the CA itself, and the CA holds a newer CRL: the CA did publish, only this copy is old.
+            foreach ($p in $all) {
+                if ([string]$p.Category -ne 'CRL' -or [string]$p.Endpoint -ne [string]$f.Endpoint -or [string]$p.StatusCode -notin @('PUBLICATION_FAIL', 'STALE_DATA')) { continue }
+                $pair = [regex]::Match([string]$p.Message, 'serves (base|delta) CRL number \S+ but the CA holds number (\w+)')
+                if (-not $pair.Success -or [string]$f.Message -notmatch ('^' + $pair.Groups[1].Value + ' CRL of ')) { continue }
+                if (Add-MspkiFindingEvidenceLine -Finding $f -Line ('Linked: the CA itself holds the newer {0} CRL number {1} in this run (finding {2}): it made a new one, and only the copy at this address is old.' -f $pair.Groups[1].Value, $pair.Groups[2].Value, [string]$p.Id)) { $added++ }
+                Set-MspkiFindingFollowsFrom -Finding $p -CauseId ([string]$f.Id)
+            }
             foreach ($n in (& $issuerOf $f)) {
                 if (-not $caRead.ContainsKey($n)) { continue }
                 $c = $caRead[$n]

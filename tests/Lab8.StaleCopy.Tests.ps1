@@ -69,3 +69,36 @@ Describe 'A web server that serves an older CRL than the CA holds' {
         @($d[0].ConfirmedCauses | ForEach-Object Cause) | Should -Contain 'ad-crl-older-than-ca'
     }
 }
+
+Describe 'A web server that serves an expired CRL while the CA holds a new one' {
+    BeforeAll {
+        $script:link = { param($Findings) InModuleScope MspkiHealthCheck -Parameters @{ F = @($Findings) } { param($F) $i = 0; foreach ($x in $F) { $i++; $x.Id = 'F{0:d4}' -f $i }; [void](Add-MspkiFindingCorrelation -Findings $F); [void](Add-MspkiFindingDiagnosis -Findings $F) } }
+    }
+    It 'the first cause is the copy, not a CA that could not publish; the comparison follows from the expired copy' {
+        $own = & $script:crl 12 6
+        $r = & $script:run $own (& $script:crl 11 300 240) $own; & $script:link $r.All
+        $x = @($r.All | Where-Object { $_.StatusCode -eq 'OBJECT_EXPIRED' -and $_.Endpoint -eq $script:web })[0]
+        $x.Diagnosis.Causes[0].Id | Should -Be 'copy-not-refreshed'
+        ($x.Evidence -join "`n") | Should -Match 'Linked: the CA itself holds the newer base CRL number 0?C'
+        @($r.All | Where-Object StatusCode -eq 'PUBLICATION_FAIL')[0].FollowsFrom | Should -Be $x.Id
+    }
+    It 'when the CA holds the same expired CRL, the first cause stays the publication' {
+        $old = & $script:crl 11 300 240
+        $r = & $script:run $old $old $old; & $script:link $r.All
+        $x = @($r.All | Where-Object { $_.StatusCode -eq 'OBJECT_EXPIRED' -and $_.Endpoint -eq $script:web })[0]
+        $x.Diagnosis.Causes[0].Id | Should -Be 'publication-stopped'
+    }
+}
+
+Describe 'What to do next: equal points' {
+    It 'the more severe action comes first' {
+        . (Join-Path $script:RepoRoot 'src\Gui\GuiModel.ps1'); . (Join-Path $script:RepoRoot 'src\Gui\GuiView.ps1'); . (Join-Path $script:RepoRoot 'src\Gui\GuiState.ps1'); . (Join-Path $script:RepoRoot 'src\Gui\GuiMission.ps1')
+        $f = InModuleScope MspkiHealthCheck {
+            $n = 0; $mk = { param($cat, $code, $sev, $msg) $x = New-MspkiFinding -Category $cat -Role 'Unknown' -Stage 'Probe' -Target 'web01.corp.example.test' -Status 'Fail' -StatusCode $code -Severity $sev -Confidence 'Confirmed' -Sources @('Test') -Message $msg; $x }
+            $l = @((& $mk 'CES' 'OBJECT_EXPIRED' 'Medium' 'its web certificate expired'), (& $mk 'CES' 'OBJECT_EXPIRED' 'Medium' 'its web certificate expired'), (& $mk 'CES' 'OBJECT_EXPIRED' 'Medium' 'its web certificate expired'), (& $mk 'CA' 'SERVICE_STOPPED' 'High' 'Certificate Services on the CA host sub-ca01 is not running'))
+            foreach ($x in $l) { $n++; $x.Id = 'F{0:d4}' -f $n }; $l }
+        $a = @((Get-MspkiGuiNextAction -Findings $f).Items)
+        $a[0].Priority | Should -Be $a[1].Priority -Because 'this is the case of equal points'
+        $a[0].Tag | Should -Be 'F0004'
+    }
+}

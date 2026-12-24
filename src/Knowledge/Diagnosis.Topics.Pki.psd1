@@ -17,7 +17,8 @@
                 @{ Id = 'copy-not-refreshed'; Cause = 'The CA made a new CRL, but the copy at the HTTP location was not refreshed (a manual copy step), so clients still see the old file.'
                    Confirm = @('Compare the CRL number at the URL with the CRL number the CA reports (CA properties, or the CA''s own CRL in the findings).')
                    Fix = @('Copy the new CRL to the web folder, and automate the copy.')
-                   Signals = @(@{ When = 'newer number|another location'; Weight = 40; Because = 'another location already serves a newer CRL' }) }
+                   Signals = @(@{ When = 'newer number|another location'; Weight = 40; Because = 'another location already serves a newer CRL' }
+                       @{ When = '(?s)(?=.*\bEndpoint: https?:)(?=.*Linked: the CA itself holds the newer)'; Weight = 40; Because = 'the CA itself holds a newer CRL in this run, so only the copy on the web server is old' }) }
             ) }
 
         'CRL_PUBLICATION_OVERDUE' = @{

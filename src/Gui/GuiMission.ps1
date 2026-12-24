@@ -517,7 +517,7 @@ function Get-MspkiGuiNextAction {
         $pill = Get-MspkiGuiFindingPill -Finding $worst
         $vd = Get-MspkiGuiActionVerdict -Finding $worst -Diagnosis $d
         [pscustomobject][ordered]@{
-            Priority = $prio; Title = $title; Cause = $cause; HasCause = [bool]$cause; Observed = $observed
+            Priority = $prio; SeverityRank = $sevRank; Title = $title; Cause = $cause; HasCause = [bool]$cause; Observed = $observed
             Verdict = $vd.Verdict; VerdictWhy = $vd.Why; VerdictPill = $vd.Pill; AccessibleName = ('{0}. {1}: {2}' -f $title, $vd.Verdict, $vd.Why)
             # The row shows the title and the verdict; the probable cause is in its tooltip (and in full in the walkthrough), so the hero
             # and the top of the map still share the first screen.
@@ -538,7 +538,8 @@ function Get-MspkiGuiNextAction {
         $a | Add-Member -NotePropertyName Explains -NotePropertyValue $mine.Count -Force
         if ($mine.Count -gt 0) { $a.Priority = [math]::Max([int]$a.Priority, 1 + [int](@($mine | ForEach-Object { [int]$_.Priority }) | Measure-Object -Maximum).Maximum) }
     }
-    $sorted = @($list | Sort-Object -Property @{ Expression = 'Priority'; Descending = $true }, @{ Expression = 'Title' })
+    # LAB-7: with equal points the more severe one comes first (a stopped CA before three findings about one web certificate).
+    $sorted = @($list | Sort-Object -Property @{ Expression = 'Priority'; Descending = $true }, @{ Expression = 'SeverityRank'; Descending = $true }, @{ Expression = 'Title' })
     $i = 0
     foreach ($a in $sorted) { $i++; $a | Add-Member -NotePropertyName Rank -NotePropertyValue $i -Force; $a | Add-Member -NotePropertyName RankText -NotePropertyValue ([string]$i) -Force }
     foreach ($a in $sorted) {
