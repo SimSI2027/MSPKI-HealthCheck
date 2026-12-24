@@ -162,7 +162,7 @@ Write-Host ('MSPKI Health Check finished: {0} finding(s) [{1}]' -f @($result.Fin
 foreach ($f in @($result.Findings | Where-Object { $_.Status -notin @('Pass', 'Information') -or $_.StatusCode -ne 'OK' })) {
     Write-Host ('  {0,-11} {1,-18} {2}' -f $f.Status, $f.StatusCode, $f.Message)
 }
-Write-Host ('Results: {0}' -f $result.ResultsPath)
+Write-Host ('Results: {0}' -f $(if ($result.ResultsPath) { $result.ResultsPath } else { 'the file results.json could not be written (see above); nothing of this run is saved in it' }))
 if ($result.CsvPath) { Write-Host ('CSV:     {0}' -f $result.CsvPath) }
 if ($null -ne $result.Inventory -and $null -ne $result.Inventory.PSObject.Properties['MigrationPlan']) {
     $mp = $result.Inventory.MigrationPlan

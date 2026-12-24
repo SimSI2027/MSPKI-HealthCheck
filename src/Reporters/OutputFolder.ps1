@@ -14,17 +14,42 @@ function New-MspkiOutputFolder {
         [Parameter(Mandatory = $true)][string]$Root,
         [DateTime]$Now = (Get-MspkiUtcNow).ToLocalTime()
     )
-    $rootFull = [System.IO.Path]::GetFullPath($Root)
-    $name = $Now.ToString('yyyyMMdd-HHmmss')
-    $path = Join-Path $rootFull $name
-    $i = 1
-    while (Test-Path -LiteralPath $path) {
-        $i++
-        $path = Join-Path $rootFull ('{0}-{1}' -f $name, $i)
+    try {
+        $rootFull = [System.IO.Path]::GetFullPath($Root)
+        $name = $Now.ToString('yyyyMMdd-HHmmss')
+        $path = [System.IO.Path]::Combine($rootFull, $name)
+        $i = 1
+        while ([System.IO.Directory]::Exists($path) -or [System.IO.File]::Exists($path)) {
+            $i++
+            $path = [System.IO.Path]::Combine($rootFull, ('{0}-{1}' -f $name, $i))
+        }
+        [void][System.IO.Directory]::CreateDirectory($path)
     }
-    [void][System.IO.Directory]::CreateDirectory($path)
+    catch { throw (Get-MspkiOutputFolderProblem -Root $Root -Exception $_.Exception) }
     $script:MspkiOutputFolder = $path
     return $path
+}
+
+function Get-MspkiOutputFolderProblem {
+    <#
+    .SYNOPSIS
+    One plain sentence about an output folder that cannot be used: what is wrong with it, that nothing was checked, and what to do.
+    #>
+    [CmdletBinding()]
+    param([AllowEmptyString()][string]$Root, [Parameter(Mandatory = $true)][System.Exception]$Exception)
+    $e = $Exception
+    while ($null -ne $e.InnerException -and $e -is [System.Management.Automation.RuntimeException]) { $e = $e.InnerException }
+    $full = $Root; $drive = ''
+    try { $full = [System.IO.Path]::GetFullPath($Root); $drive = [System.IO.Path]::GetPathRoot($full) } catch { $drive = '' }
+    $why = $(
+        # A folder path of 248 characters or more: .NET says "too long" or, as here, "could not find a part of the path".
+        if ($e -is [System.IO.PathTooLongException] -or ($e -is [System.IO.DirectoryNotFoundException] -and $full.Length -ge 230)) { 'its path is too long for Windows ({0} characters)' -f $full.Length }
+        elseif ([System.IO.File]::Exists($full)) { 'it is a file, not a folder' }
+        elseif ($drive -and -not [System.IO.Directory]::Exists($drive)) { 'the drive or share {0} cannot be reached' -f $drive }
+        elseif ($e -is [System.UnauthorizedAccessException]) { 'this account may not create anything there' }
+        else { ([string]$e.Message).TrimEnd('.') }
+    )
+    return ('The output folder {0} cannot be used: {1}. Nothing was checked and nothing was written. Choose another output folder and start again.' -f $full, $why)
 }
 
 function Use-MspkiOutputFolder {
@@ -73,6 +98,20 @@ function Assert-MspkiOutputPath {
         throw ('Refusing to write outside the run output folder: {0}' -f $full)
     }
     return $full
+}
+
+function Get-MspkiCertificateFileName {
+    <#
+    .SYNOPSIS
+    The name of the .cer file of one CA certificate. In a deep folder the CA's name is cut so that the whole path stays within the 259
+    characters that Windows allows by default; the first eight characters of the thumbprint keep the files apart.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)][string]$Folder, [Parameter(Mandatory = $true)][string]$Name, [Parameter(Mandatory = $true)][string]$Thumbprint)
+    $tail = '-{0}.cer' -f $Thumbprint.Substring(0, [Math]::Min(8, $Thumbprint.Length))
+    $room = 259 - [System.IO.Path]::Combine($Folder, 'ca-certificate-' + $tail).Length
+    if ($room -lt 1) { throw ('the path of the output folder is too long ({0} characters)' -f $Folder.Length) }
+    return ('ca-certificate-' + $Name.Substring(0, [Math]::Min($Name.Length, $room)) + $tail)
 }
 
 function Write-MspkiOutputCertificate {

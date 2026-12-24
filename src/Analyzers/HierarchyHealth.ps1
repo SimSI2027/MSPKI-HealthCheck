@@ -37,7 +37,9 @@ function Test-MspkiPublicationProtocol {
         [string[]]$EntityIds = @(),
         # FIX-7 V1-19: the outcome per URL in this run (Get-MspkiRetrievalOutcome). When given, "clients outside the domain can fetch it"
         # is said only when an HTTP address returned the object in this run; otherwise the design is stated and the fetch is "not shown".
-        [AllowNull()][hashtable]$UrlOutcome = $null
+        [AllowNull()][hashtable]$UrlOutcome = $null,
+        # The user asked for a run without network requests: nothing fetched is then a choice, not a check that could not be completed.
+        [switch]$SkipNetwork
     )
     $ldap = @($Urls | Where-Object { $_ -match '^(?i)ldaps?://' })
     $http = @($Urls | Where-Object { $_ -match '^(?i)https?://' })
@@ -56,7 +58,7 @@ function Test-MspkiPublicationProtocol {
             $p.Confidence = 'Referenced'
             $p.Evidence = [string[]](@($ev) + @(for ($i = 0; $i -lt $http.Count; $i++) { 'In this run: {0} -> {1}' -f $http[$i], $states[$i] }))
             # Asked and failed is not "not tested": the run is complete, and the address has its own finding.
-            $p += @{ Status = 'Information'; StatusCode = $(if ($failedN -gt 0) { 'RETRIEVAL_FAIL' } else { 'NOT_TESTED' })
+            $p += @{ Status = 'Information'; StatusCode = $(if ($failedN -gt 0) { 'RETRIEVAL_FAIL' } elseif ($SkipNetwork) { 'NOT_APPLICABLE' } else { 'NOT_TESTED' })
                 Message = ('{0} publishes its {1} over HTTP ({2} of {3} URLs), but {4}, so this run does not show that clients outside the domain can fetch it.' -f $IssuerName, $what, $http.Count, ($ldap.Count + $http.Count), $why)
                 Notes = 'The design is read from the addresses; whether the file is really there is shown only by fetching it. When the CA itself is down, its published HTTP CRL is what clients depend on until the CRL''s next update passes.' }
             return (New-MspkiHierarchyFinding -P $p -EntityIds $EntityIds)
@@ -971,7 +973,7 @@ function Invoke-MspkiHierarchyAnalysis {
         $caId = Get-MspkiCAIdByName -Name $iname
         foreach ($k in @('AIA', 'CDP')) {
             $ids = @(@($caId) + @($i[$k] | ForEach-Object { Get-MspkiEndpointEntityId -Url $_ }) | Where-Object { $_ })
-            $f = Test-MspkiPublicationProtocol -IssuerName $iname -Kind $k -Urls @($i[$k]) -Sources @('Analysis:Hierarchy', $i.From) -EntityIds $ids -UrlOutcome $urlOutcome
+            $f = Test-MspkiPublicationProtocol -IssuerName $iname -Kind $k -Urls @($i[$k]) -Sources @('Analysis:Hierarchy', $i.From) -EntityIds $ids -UrlOutcome $urlOutcome -SkipNetwork:$SkipNetwork
             if ($null -ne $f) { $f.Evidence = [string[]](@($f.Evidence) + ('From: {0}' -f $i.From)); [void]$out.Add($f) }
             $f = Test-MspkiRetrievalOrder -IssuerName $iname -Kind $k -Urls @($i[$k]) -UrlOutcome $urlOutcome -From $i.From -EntityIds $ids
             if ($null -ne $f) { [void]$out.Add($f) }

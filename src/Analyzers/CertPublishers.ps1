@@ -100,7 +100,8 @@ function Test-MspkiCertPublishersMembership {
             [void]$out.Add($cpFinding)
         }
         foreach ($u in $unread) {
-            [void]$out.Add((New-MspkiFinding @common -Status 'Skipped' -StatusCode 'NOT_TESTED' -Confidence 'Unknown' -Rule 'cert-publishers-not-checked' `
+            # Not read because of -SkipNetwork is the user's own choice, not a check that could not be completed (ExitCode.ps1).
+            [void]$out.Add((New-MspkiFinding @common -Status 'Skipped' -StatusCode $(if ($u -like '*-SkipNetwork*') { 'NOT_APPLICABLE' } else { 'NOT_TESTED' }) -Confidence 'Unknown' -Rule 'cert-publishers-not-checked' `
                 -Message ('Whether {0} is a member of the Cert Publishers group of {1} was not checked: {2}' -f $ca.Name, ($u -split ':', 2)[0], ($u -split ':', 2)[1].Trim()) `
                 -Evidence @(('CA computer account: {0}' -f $ca.ComputerDN))))
         }

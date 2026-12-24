@@ -539,7 +539,7 @@ function Start-MspkiHealthCheck {
                         if (-not $d.Certificates.ContainsKey($tp) -or $null -eq $d.Certificates[$tp]) { continue }
                         $cn = ''; try { $cn = $d.Certificates[$tp].GetNameInfo([System.Security.Cryptography.X509Certificates.X509NameType]::SimpleName, $false) } catch { $cn = '' }
                         $nm = $(if ($c.CAName) { [string]$c.CAName } elseif ($cn) { $cn } else { 'ca' }) -replace '[^A-Za-z0-9._-]', '-'
-                        $file = 'ca-certificate-{0}-{1}.cer' -f $nm, $tp.Substring(0, [Math]::Min(8, $tp.Length))
+                        $file = Get-MspkiCertificateFileName -Folder $folder -Name $nm -Thumbprint $tp
                         Write-MspkiOutputCertificate -Path (Join-Path $folder $file) -Certificate $d.Certificates[$tp]
                         [void]$cf.Add([pscustomobject][ordered]@{ Thumbprint = $tp; CAName = [string]$c.CAName; File = $file })
                     }
@@ -555,9 +555,18 @@ function Start-MspkiHealthCheck {
                     -Findings @($findings) -ExitCode $exitCode -Graph $graph)
                 Write-MspkiLog -Message ('Wrote {0} ({1} findings), exit code {2}.' -f $resultsPath, $findings.Count, $exitCode)
             }
-            catch { Write-MspkiLog -Level Error -Message ('Could not write results.json: {0}' -f $_.Exception.Message) }
+            catch {
+                Write-MspkiLog -Level Error -Message ('Could not write results.json: {0}' -f $_.Exception.Message)
+                return (New-MspkiErrorFinding -ErrorInfo (Get-MspkiErrorInfo $_) -Category 'Run' -Role 'Run' -Target 'results.json' -Sources 'Run' -Action 'writing results.json' -Stage 'Report')
+            }
         }
-        & $writeJson
+        $notWritten = & $writeJson
+        if ($null -ne $notWritten) {
+            # A full disk, for example. The result is still returned and shown; its file is not there, so no path to it is given.
+            [void]$findings.Add($notWritten)
+            [void](Add-MspkiFindingDiagnosis -Findings @($findings))
+            $exitCode = Get-MspkiExitCode -Findings @($findings) -Incomplete:(-not $completed)
+        }
         # Reports are written after results.json so the data is safe even if a reporter fails; a reporter failure
         # becomes a finding, which can change the exit code, so results.json is then written again.
         $rep = $null
@@ -570,10 +579,11 @@ function Start-MspkiHealthCheck {
                 [void](Add-MspkiFindingDiagnosis -Findings @($findings))
                 try { [void](Set-MspkiFindingKey -Findings @($findings)) } catch { Write-MspkiLog -Level Warning -Message ('Finding keys not set: {0}' -f $_.Exception.Message) }
                 $exitCode = Get-MspkiExitCode -Findings @($findings) -Incomplete:(-not $completed)
-                & $writeJson
+                $notWritten = & $writeJson
             }
         }
     }
+    if ($null -ne $notWritten) { $resultsPath = '' }
     Set-MspkiRunControl -Control $null
     Restore-MspkiCulture -Before $userCulture
     return [pscustomobject][ordered]@{

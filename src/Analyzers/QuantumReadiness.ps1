@@ -695,7 +695,7 @@ function Invoke-MspkiQuantumReadinessAnalysis {
     $capable = @($platforms | Where-Object { $_.State -eq 'Capable' })
     $unread = @($platforms | Where-Object { $_.State -eq 'CouldNotCheck' })
     # FIX-3C (C3C-03): a card says why something was not read, in the stage line's words. "Needs rights" is the code only when a host refused.
-    $unreadCode = { param($list) $(if (@($list | Where-Object { $_.Outcome -eq 'Denied' }).Count -gt 0) { 'PERMISSION_DENIED' } else { 'NOT_TESTED' }) }
+    $unreadCode = { param($list) $(if (@($list | Where-Object { $_.Outcome -eq 'Denied' }).Count -gt 0) { 'PERMISSION_DENIED' } elseif ($SkipNetwork) { 'NOT_APPLICABLE' } else { 'NOT_TESTED' }) }
     $p6items = @($platforms | ForEach-Object { '{0} on {1}: {2}' -f $_.CA, $_.Host, $_.Text })
     if ($capable.Count -gt 0) {
         [void]$out.Add((New-MspkiQuantumFinding -Id 'PQ-06' -Target 'CA platforms' -Code 'OK' -Severity 'Information' -Sources @('CAHost:WMI:StdRegProv', 'AD:EnrollmentServices') `
