@@ -404,6 +404,26 @@ function Test-MspkiGuiObjectFilter {
     return $true
 }
 
+function Get-MspkiGuiObjectHit {
+    <#
+    .SYNOPSIS
+    LAB-7: the ids of the Objects rows that pass the filters, worked out in one loop (the rules of Test-MspkiGuiObjectFilter; see Get-MspkiGuiRowHit). Pure.
+    #>
+    [CmdletBinding()]
+    param([AllowEmptyCollection()][AllowNull()]$Rows, [AllowEmptyString()][string]$Text = '', [AllowEmptyString()][string]$Type = '', [switch]$AttentionOnly)
+    $hit = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::Ordinal); $ord = [System.StringComparison]::Ordinal
+    $words = [string[]]@($Text.ToLowerInvariant() -split '\s+' | Where-Object { $_ }); $ty = $(if ($Type -eq 'All') { '' } else { $Type }); $att = [bool]$AttentionOnly
+    foreach ($r in $Rows) {
+        if ($null -eq $r) { continue }
+        if ($ty -and [string]$r.TypeText -ne $ty) { continue }
+        if ($att -and -not $r.NeedsAttention) { continue }
+        $ok = $true
+        if ($words.Length) { $t = [string]$r.SearchText; foreach ($w in $words) { if ($t.IndexOf($w, $ord) -lt 0) { $ok = $false; break } } }
+        if ($ok) { [void]$hit.Add([string]$r.Id) }
+    }
+    return , $hit
+}
+
 function Get-MspkiGuiObjectTypeChoice {
     <#
     .SYNOPSIS

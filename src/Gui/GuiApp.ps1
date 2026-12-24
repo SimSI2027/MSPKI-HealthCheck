@@ -493,7 +493,7 @@ function Update-MspkiGuiFilter {
     # predicate (or taking it away) refreshes it once; with the predicate already there the rows are filtered again.
     $f = $g.Filter
     $active = Test-MspkiGuiRowFilterActive -Text ([string]$f.Text) -Status $f.Status -Category ([string]$f.Category) -Confidence ([string]$f.Confidence) -Severity ([string]$f.Severity) -FixOnly ([bool]$f.FixOnly) -Area ($null -ne $f.Area)
-    if ($active) { if ($null -eq $g.View.Filter) { $g.View.Filter = $g.FindingsPredicate } else { $g.View.Refresh() } }
+    if ($active) { $g.RowHit = Get-MspkiGuiRowHit -Rows $g.Rows -Filter $f; if ($null -eq $g.View.Filter) { $g.View.Filter = $g.FindingsPredicate } else { $g.View.Refresh() } }
     elseif ($null -ne $g.View.Filter) { $g.View.Filter = $null }
     $shown = [int]$ui.FindingsGrid.Items.Count
     $ui.TxtShowing.Text = Get-MspkiGuiShowingText -Shown $shown -Total $g.Rows.Count -Singular 'finding'
@@ -900,7 +900,7 @@ function Update-MspkiGuiObjectFilter {
     $g.ObjFilter.Attention = [bool]$ui.ChkObjAttention.IsChecked
     $of = $g.ObjFilter
     $active = ([bool]$of.Attention -or [bool](([string]$of.Text).Trim()) -or ([string]$of.Type -and [string]$of.Type -ne 'All'))
-    if ($active) { if ($null -eq $g.ObjView.Filter) { $g.ObjView.Filter = $g.ObjPredicate } else { $g.ObjView.Refresh() } }
+    if ($active) { $g.ObjHit = Get-MspkiGuiObjectHit -Rows $g.ObjRows -Text ([string]$of.Text) -Type ([string]$of.Type) -AttentionOnly:([bool]$of.Attention); if ($null -eq $g.ObjView.Filter) { $g.ObjView.Filter = $g.ObjPredicate } else { $g.ObjView.Refresh() } }
     elseif ($null -ne $g.ObjView.Filter) { $g.ObjView.Filter = $null }
     $shown = $ui.ObjList.Items.Count
     $total = @($g.ObjRows).Count
@@ -1350,10 +1350,9 @@ function Set-MspkiGuiFindingsRows {
     # FINISH-1 B4 (AUDIT-6A A6A-34): the predicate is kept and given to the view by Update-MspkiGuiFilter only while a filter is on;
     # the sort order is set in one refresh, not one per line (three passes of a PowerShell predicate held the thread 157 ms).
     $g.FindingsPredicate = [System.Predicate[object]]{
+        # LAB-7: the matching rows are worked out once per change of a filter (Update-MspkiGuiFilter); the view asks only whether a row is among them.
         param($row)
-        $f = $script:MspkiGui.Filter
-        if ($null -ne $f.Area -and -not (Test-MspkiGuiAreaMember -Area $f.Area -Category ([string]$row.Category) -StatusCode ([string]$row.StatusCode))) { return $false }
-        return (Test-MspkiGuiRowFilter -Row $row -Text $f.Text -Status $f.Status -Category $f.Category -Confidence $f.Confidence -Severity $f.Severity -FixOnly ([bool]$f.FixOnly))
+        return $script:MspkiGui.RowHit.Contains([string]$row.Id)
     }
     $hold = $g.View.DeferRefresh()
     try {
@@ -1435,8 +1434,7 @@ function Set-MspkiGuiObjectsData {
     # (Update-MspkiGuiObjectFilter), and the grouping is set in one refresh.
     $g.ObjPredicate = [System.Predicate[object]]{
         param($row)
-        $f = $script:MspkiGui.ObjFilter
-        return (Test-MspkiGuiObjectFilter -Row $row -Text $f.Text -Type $f.Type -AttentionOnly:([bool]$f.Attention))
+        return $script:MspkiGui.ObjHit.Contains([string]$row.Id)
     }
     if ($null -ne $g.ObjView) {
         $hold = $g.ObjView.DeferRefresh()
@@ -2770,7 +2768,7 @@ function Initialize-MspkiGuiApplication {
         Window = $w.Window; Ui = $w.Ui; ModulePath = $ModulePath; OutputRoot = $OutputPath; SnapshotMode = [bool]$SnapshotMode
         Run = $null; Timer = $null; Data = $null; Summary = $null; Rows = (New-Object 'System.Collections.Generic.List[object]'); View = $null; RowById = @{}
         Chips = @(); MapPane = $null; LastExport = ''
-        Index = $null; PaletteItems = @(); PaletteFixed = @(); PaletteReturn = $null; PaletteTimer = $null; PaletteSilent = $false; PaletteOpenMs = 0; LastToast = ''; ThemeMode = $Theme; ThemeEffective = ''; ThemeTimer = $null; ForceReducedMotion = $false; ObjRows = @(); ObjView = $null; ObjFilter = @{ Text = ''; Type = ''; Attention = $false }; Nav = @{}
+        Index = $null; RowHit = $null; ObjHit = $null; PaletteItems = @(); PaletteFixed = @(); PaletteReturn = $null; PaletteTimer = $null; PaletteSilent = $false; PaletteOpenMs = 0; LastToast = ''; ThemeMode = $Theme; ThemeEffective = ''; ThemeTimer = $null; ForceReducedMotion = $false; ObjRows = @(); ObjView = $null; ObjFilter = @{ Text = ''; Type = ''; Attention = $false }; Nav = @{}
         Filter = @{ Text = ''; Status = @(); Category = ''; Confidence = ''; Severity = ''; Area = $null; FixOnly = $false }
         Score = $null; Actions = $null; MapModel = $null; MapDrawn = $null; MapDrawnWidth = 0; MapAnimatePending = $false; MapTotalMs = 0
         Storyboard = $null; AreaFills = $null; ForceMotion = $false

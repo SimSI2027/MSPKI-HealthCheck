@@ -583,6 +583,45 @@ function Test-MspkiGuiRowFilter {
     return $true
 }
 
+function Get-MspkiGuiRowHit {
+    <#
+    .SYNOPSIS
+    LAB-7: the ids of the grid rows that pass the filters, worked out in one loop. The rules are those of Test-MspkiGuiRowFilter (and of the area filter); the
+    difference is the cost: the grid asks its question three times per row for every key typed, and a PowerShell function call for each of 16,000 rows
+    held the window for four seconds. Pure. Returns a HashSet of ids.
+    #>
+    [CmdletBinding()]
+    param([AllowEmptyCollection()][AllowNull()]$Rows, [Parameter(Mandatory = $true)]$Filter)
+    $hit = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::Ordinal)
+    $all = $script:MspkiGuiAllChoice; $ord = [System.StringComparison]::Ordinal
+    $words = [string[]]@(([string]$Filter.Text).ToLowerInvariant() -split '\s+' | Where-Object { $_ })
+    $want = @($Filter.Status | Where-Object { $_ -and $_ -ne $all })
+    $cat = [string]$Filter.Category; if ($cat -eq $all) { $cat = '' }
+    $con = [string]$Filter.Confidence; if ($con -eq $all) { $con = '' }
+    $sev = [string]$Filter.Severity; if ($sev -eq $all) { $sev = '' }
+    $fix = [bool]$Filter.FixOnly; $area = $Filter.Area; $inArea = @{}
+    foreach ($r in $Rows) {
+        if ($null -eq $r) { continue }
+        if ($null -ne $area) {
+            $k = '{0}|{1}' -f $r.Category, $r.StatusCode
+            if (-not $inArea.ContainsKey($k)) { $inArea[$k] = [bool](Test-MspkiGuiAreaMember -Area $area -Category ([string]$r.Category) -StatusCode ([string]$r.StatusCode)) }
+            if (-not $inArea[$k]) { continue }
+        }
+        if ($fix -and -not ($null -ne $r.PSObject.Properties['HasFix'] -and [bool]$r.HasFix)) { continue }
+        if ($want.Count -gt 0) {
+            $rs = [string]$r.Status; if ($null -ne $r.PSObject.Properties['StatusKey']) { $rs = [string]$r.StatusKey }
+            if ($want -notcontains $rs) { continue }
+        }
+        if ($cat -and $r.Category -ne $cat) { continue }
+        if ($con -and $r.Confidence -ne $con) { continue }
+        if ($sev -and $r.Severity -ne $sev) { continue }
+        $ok = $true
+        if ($words.Length) { $t = [string]$r.SearchText; foreach ($w in $words) { if ($t.IndexOf($w, $ord) -lt 0) { $ok = $false; break } } }
+        if ($ok) { [void]$hit.Add([string]$r.Id) }
+    }
+    return , $hit
+}
+
 function Get-MspkiGuiShowingText {
     <#
     .SYNOPSIS
