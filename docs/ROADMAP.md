@@ -881,3 +881,16 @@ or names one of the two branches, read `main`. `main` now holds the Migration Pl
 | C4C-06 | Later, text | Two refusals of the import are less exact than they could be | **Fixed in LAB-7** (`dd6a118`) |
 | C4C-07 | Later, window | The window's own copy of the rights text lacks the directory kind | **Fixed in LAB-7** (`4ac083c`) |
 | C4C-08 | Later, test | The history test fails after a `git fetch` while a branch of the dependency robot is open on origin | **Fixed in LAB-7** (`c22fcdd`): branches of the dependency robot are left out |
+
+## LAB-7 second half follow-ups (2026-12-24; record: `docs/LAB-8.md`)
+
+| # | Class | Item | State |
+|---|---|---|---|
+| L8-27 | Later, engine | A CA whose group "Certificate Service DCOM Access" lost Authenticated Users: a standard account is refused, and the first cause named is the machine-wide limit, not the group; an administrator's run sees nothing, because it is let in | open |
+| L8-28 | Later, window speed | Results of 20 to 80 MB: the filter of Objects takes 1.0 to 4.4 s, the first look at History 5.6 to 15 s | open |
+| L8-29 | Later, planner | The role of the policy web service (CEP) is known only when its web server could be read | open |
+| L8-30 | Later, engine | While a CA is stopped, the addresses it writes into new certificates are tested only when a certificate at hand names them | open |
+| L8-48 | Later, window | About 40 handles more per run in one window (1,340 after the first run, 2,300 after 25). Speed and memory did not change | open |
+| L8-49 | Later, engine | Two pairs of causes look the same from outside: a missing delta CRL file (never copied, or deleted), and CA auditing that was never turned on or was turned off. The repair is the same | open |
+| L8-50 | Later, wording | A retired or unreachable CA still gives about eight findings, although the first action names it | open |
+| L8-51 | Next design session | The "New here?" card at the smallest window size; pages that wait for results while a run is going on; very wide windows; the theme button and the Tab key | open |

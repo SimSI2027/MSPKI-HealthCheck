@@ -144,6 +144,8 @@ function Test-MspkiTcpPort {
     $r = New-MspkiProbeResult -Probe 'TCP' -Target ('{0}:{1}' -f $h, $Port)
     # FIX-6 (web-site-stopped): a refusal (the computer answered: nothing listens on the port) is kept apart from other failures.
     $r | Add-Member -NotePropertyName Refused -NotePropertyValue $false
+    # Windows ended the attempt itself (after about 21 seconds without an answer), so waiting longer would bring nothing.
+    $r | Add-Member -NotePropertyName GaveUp -NotePropertyValue $false
     $sw = (New-MspkiStopwatch)
     $client = New-Object System.Net.Sockets.TcpClient
     try {
@@ -155,6 +157,11 @@ function Test-MspkiTcpPort {
                 $se = $_.Exception
                 while ($null -ne $se -and -not ($se -is [System.Net.Sockets.SocketException])) { $se = $se.InnerException }
                 if ($null -ne $se -and $se.SocketErrorCode -eq [System.Net.Sockets.SocketError]::ConnectionRefused) { $r.Refused = $true }
+                # No answer at all is a time-out, whoever ended the wait: this run's limit, or Windows before a long limit was over.
+                if ($null -ne $se -and $se.SocketErrorCode -eq [System.Net.Sockets.SocketError]::TimedOut) {
+                    $r.Status = 'Timeout'; $r.StatusCode = 'TIMEOUT'; $r.GaveUp = $true
+                    $r.Error = ('No TCP connection: Windows gave up after {0} ms without an answer.' -f [int64]$sw.ElapsedMilliseconds)
+                }
             }
         }
         else {
