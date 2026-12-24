@@ -138,6 +138,21 @@
                    Fix = @('Set the base CRL period for the root to months (Microsoft examples use 6 to 12 months) and disable delta CRLs on the root, then sign a new CRL.') }
             ) }
 
+        'ROOT_CRL_DEPENDENCE' = @{
+            Title = 'The CAs under this root stop working soon after the root is off'
+            What = 'A CA checks the revocation of its own certificate every time its service starts, and clients check the certificate of the CA behind every certificate they look at. Both need a CRL of the root that is still valid; the root itself does not have to be on. This root signs CRLs that last only days. When it is off for longer than that, everything under it stops: Certificate Services on the CA below does not start any more (error 0x80092013, revocation server offline) and stays stopped, nothing is issued, a responder of that CA has nothing to answer with, and clients reject certificates that are fine. It looks as if the whole PKI is broken, and the reason is one file that ran out. A root is made to be off most of the time, so its CRL has to last for months.'
+            Verdict = 'Plan a fix'
+            VerdictWhy = 'Nothing is broken while the root runs. The day it is off for longer than its CRL lasts, every CA under it is.'
+            Sources = @('S62', 'S14', 'S63', 'S03')
+            Causes = @(
+                @{ Id = 'root-with-default-periods'; Cause = 'The root still has the settings Windows gives every new CA: a base CRL every week and a delta CRL every day. They are meant for a CA that issues every day and is always on.'
+                   Confirm = @('On the root (read only): certutil -getreg CA\CRLPeriodUnits, CA\CRLPeriod, CA\CRLOverlapUnits, CA\CRLOverlapPeriod and CA\CRLDeltaPeriodUnits.', 'On a CA that did not start (owner): Application log, source CertificationAuthority, events 48 and 100 with error 0x80092013.')
+                   Fix = @('If the root is off now and a CA under it does not start: switch the root on, run certutil -crl on it, look whether the new CRL has arrived at every address in the certificate of the CA below, then start Certificate Services on the CA below. Restart a responder (OCSP) that started in the meantime.', 'So that it does not come back, on the root: a base CRL that lasts 6 to 12 months, an overlap of some weeks and no delta CRL, for example certutil -setreg CA\CRLPeriodUnits 6, CA\CRLPeriod Months, CA\CRLOverlapUnits 4, CA\CRLOverlapPeriod Weeks and CA\CRLDeltaPeriodUnits 0. Then restart Certificate Services on the root, run certutil -crl, and put the date of the next CRL in a calendar that more than one person reads.', 'Publish the CRL of the root on a web address too, not only in the directory, so that the CA below does not need a domain controller that is already up when it starts.', 'Only in an emergency, when the root cannot be switched on: certutil -setreg CA\CRLFlags +CRLF_REVCHECK_IGNORE_OFFLINE on the CA below lets it start without the check. Take it back (the same command with a minus sign) as soon as the root has published: with it, a revoked CA would start as well.') }
+                @{ Id = 'root-issues-every-day'; Cause = 'The root is always on, because it also issues certificates to users and computers itself.'
+                   Confirm = @('CAs and templates page: does the root publish templates and issue certificates?')
+                   Fix = @('It works as long as the root runs. Watch its CRL like that of every CA, and plan a root that only signs CAs and is off, with a CRL that lasts for months.') }
+            ) }
+
         'OFFLINE_ROOT_CRL_UNKNOWN' = @{
             Title = 'No CRL of an offline root could be read'
             What = 'The tool found no CRL of this root in any location, so it cannot judge its lifetime. Clients may not be able to check the issuing CAs for revocation.'

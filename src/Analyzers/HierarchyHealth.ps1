@@ -703,6 +703,51 @@ function Test-MspkiOfflineRootCrl {
     return (New-MspkiHierarchyFinding -P $p -EntityIds $ids)
 }
 
+function Test-MspkiOnlineRootCrl {
+    <#
+    .SYNOPSIS
+    For a root CA that is an online Enterprise CA with other CAs under it: how long those CAs can start and be trusted when the root is off
+    or cannot publish. That is how long the root's CRL lasts, because a CA checks its own certificate each time its service starts. A root
+    that is not an online Enterprise CA has its own check (Test-MspkiOfflineRootCrl). Returns nothing when no CA is under the root or when
+    its CRL was not read (the findings of its addresses say so).
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)][string]$RootName,
+        [string]$Thumbprint = '',
+        $ThisUpdate = $null,
+        $NextUpdate = $null,
+        $DeltaThisUpdate = $null,
+        $DeltaNextUpdate = $null,
+        [AllowEmptyCollection()][string[]]$CasUnder = @(),
+        [string]$CrlId = '',
+        [datetime]$Now = (Get-MspkiUtcNow),
+        # Microsoft's Best Practices Analyzer asks for at least 30 days on a stand-alone root.
+        [int]$MinimumLifetimeDays = 30
+    )
+    if (@($CasUnder | Where-Object { $_ }).Count -eq 0 -or -not $ThisUpdate -or -not $NextUpdate) { return $null }
+    $next = ([datetime]$NextUpdate).ToUniversalTime()
+    $life = ($next - ([datetime]$ThisUpdate).ToUniversalTime()).TotalDays
+    $under = @($CasUnder | Where-Object { $_ } | Sort-Object -Unique) -join ', '
+    $span = { param([double]$d) if ($d -lt 2) { '{0:N0} hours' -f ($d * 24) } else { '{0:N1} days' -f $d } }
+    $lasts = & $span $life
+    $ev = @(('Base CRL: lasts {0}. Next update: {1:yyyy-MM-ddTHH:mm:ssZ} ({2})' -f $lasts, $next, $(if ($next -gt $Now) { (& $span ($next - $Now).TotalDays) + ' left' } else { 'expired' })))
+    if ($DeltaThisUpdate -and $DeltaNextUpdate) {
+        $dn = ([datetime]$DeltaNextUpdate).ToUniversalTime()
+        $ev += ('Delta CRL: lasts {0}. Next update: {1:yyyy-MM-ddTHH:mm:ssZ}' -f (& $span ($dn - ([datetime]$DeltaThisUpdate).ToUniversalTime()).TotalDays), $dn)
+    }
+    $ev += ('CA(s) under this root: {0}' -f $under)
+    $p = @{ Category = 'CRL'; Role = 'EnterpriseRoot'; Target = $RootName; RelatedCA = $RootName; Sources = @('Analysis:RootOutage'); Confidence = 'Confirmed'; Evidence = $ev
+        Notes = 'A CA checks the revocation of its own certificate each time its service starts. For that it needs a CRL of the CA above it that is still valid; the CA above it does not have to be on.' }
+    if ($life -lt $MinimumLifetimeDays) {
+        $p += @{ Status = 'Warning'; StatusCode = 'CONFIG_RISK'; Severity = 'Low'
+            Message = ('The root CA {0} signs CRLs that last only {1}. If the root is off, or cannot publish, for longer than that, the CAs under it ({2}) do not start again after a restart, and clients that check revocation reject their certificates.' -f $RootName, $lasts, $under)
+            Remediation = 'On the root: a base CRL period of 6 to 12 months and no delta CRL, then publish a new CRL.' }
+    }
+    else { $p += @{ Status = 'Pass'; StatusCode = 'OK'; Message = ('The CRL of the root CA {0} lasts {1:N0} days: the CAs under it ({2}) can start and be checked for that long while the root is off.' -f $RootName, $life, $under) } }
+    return (New-MspkiHierarchyFinding -P $p -EntityIds @(@((Get-MspkiEntityId -Type 'CACertificate' -Key $Thumbprint), $CrlId) | Where-Object { $_ -and $_ -ne 'cacert:' }))
+}
+
 function Test-MspkiOcspResponderUse {
     <#
     .SYNOPSIS
@@ -1018,15 +1063,23 @@ function Invoke-MspkiHierarchyAnalysis {
         }
     }
 
-    # Offline roots: a root that is not an Enterprise CA of this forest.
+    # Offline roots: a root that is not an Enterprise CA of this forest. A root that is one, with CAs under it, has the check of an online root.
     $enterpriseNames = @($inv.EnterpriseCAs | ForEach-Object { $_.Name; $_.CommonName })
     foreach ($g in @($gens | Where-Object { $_.SelfIssued -and $_.NotAfter -gt $now })) {
         $name = $(if ($g.CAName) { $g.CAName } else { Get-MspkiShortName $g.Subject })
-        if ($enterpriseNames -contains $name) { continue }
         $crlId = Get-MspkiCrlEntityId -AuthorityKeyId $g.Ski -IsDelta $false
         $crl = Get-MspkiEntity -Id $crlId
         $tu = $null; $nu = $null
         if ($null -ne $crl) { $tu = $crl.Properties['ThisUpdate']; $nu = $crl.Properties['NextUpdate'] }
+        if ($enterpriseNames -contains $name) {
+            # An online root: how long the CAs under this key can do without it. Only CA certificates that this very key signed count.
+            $kids = @($gens | Where-Object { -not $_.SelfIssued -and $_.NotAfter -gt $now -and $g.Ski -and $_.Aki -eq $g.Ski } | ForEach-Object { if ($_.CAName) { $_.CAName } else { Get-MspkiShortName $_.Subject } })
+            $delta = Get-MspkiEntity -Id (Get-MspkiCrlEntityId -AuthorityKeyId $g.Ski -IsDelta $true)
+            $f = Test-MspkiOnlineRootCrl -RootName $name -Thumbprint $g.Thumbprint -ThisUpdate $tu -NextUpdate $nu -CasUnder $kids -CrlId $crlId -Now $now `
+                -DeltaThisUpdate $(if ($null -ne $delta) { $delta.Properties['ThisUpdate'] }) -DeltaNextUpdate $(if ($null -ne $delta) { $delta.Properties['NextUpdate'] })
+            if ($null -ne $f) { [void]$out.Add($f) }
+            continue
+        }
         $under = @($gens | Where-Object { -not $_.SelfIssued -and ($_.Issuer -eq $g.Subject -or ($g.Ski -and $_.Aki -eq $g.Ski)) }).Count
         [void]$out.Add((Test-MspkiOfflineRootCrl -RootName $name -Thumbprint $g.Thumbprint -ThisUpdate $tu -NextUpdate $nu -CrlId $(if ($null -ne $crl) { $crlId } else { '' }) -Now $now -HasCaUnder ($under -gt 0)))
     }

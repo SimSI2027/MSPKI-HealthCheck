@@ -80,6 +80,8 @@
         'S59' = @{ Title = 'Baseline Requirements for the Issuance and Management of Publicly-Trusted TLS Server Certificates (section 6.1.5 key sizes; 7.1.3 algorithms, SHA-1 sunset)'; Publisher = 'CA/Browser Forum'; Url = 'https://cabforum.org/working-groups/server/baseline-requirements/requirements/' }
         'S60' = @{ Title = 'NIST SP 800-131A Rev. 2: Transitioning the Use of Cryptographic Algorithms and Key Lengths'; Publisher = 'NIST'; Url = 'https://csrc.nist.gov/pubs/sp/800/131/a/r2/final' }
         'S61' = @{ Title = 'FIPS 186-5: Digital Signature Standard (DSA is no longer approved for making signatures)'; Publisher = 'NIST'; Url = 'https://csrc.nist.gov/pubs/fips/186-5/final' }
+        'S62' = @{ Title = 'AD CS: The CRL publication interval for a stand-alone root CA should be at least 30 days'; Publisher = 'Microsoft Learn (Best Practices Analyzer)'; Url = 'https://learn.microsoft.com/en-us/previous-versions/windows/it-pro/windows-server-2008-R2-and-2008/dd379541(v=ws.10)' }
+        'S63' = @{ Title = 'How EffectiveDate (thisupdate), NextUpdate and NextCRLPublish are calculated'; Publisher = 'Microsoft Learn (Windows PKI blog archive)'; Url = 'https://learn.microsoft.com/en-us/archive/blogs/pki/how-effectivedate-thisupdate-nextupdate-and-nextcrlpublish-are-calculated' }
     }
 
     Codes = @{
@@ -235,6 +237,7 @@
         @{ Category = 'OCSP'; StatusCode = @('HTTP_401_403', 'HTTP_404', 'HTTP_500', 'HTTP_OTHER', 'TCP_FAIL', 'TIMEOUT', 'DNS_FAIL', 'TLS_HANDSHAKE_FAIL'); Topic = 'OCSP_ENDPOINT_FAIL' }
         @{ StatusCode = 'CONFIG_RISK'; Match = 'only over LDAP'; Topic = 'CDP_LDAP_ONLY' }
         @{ StatusCode = 'CONFIG_RISK'; Match = 'issues CRLs that last only'; Topic = 'OFFLINE_ROOT_CRL_SHORT' }
+        @{ StatusCode = 'CONFIG_RISK'; Match = 'signs CRLs that last only'; Topic = 'ROOT_CRL_DEPENDENCE' }
         @{ StatusCode = 'CONFIG_RISK'; Match = 'CA certificate generation'; Topic = 'CA_CERT_WEAK' }
         @{ StatusCode = 'PUBLICATION_FAIL'; Match = 'No CRL of the offline root'; Topic = 'OFFLINE_ROOT_CRL_UNKNOWN' }
         @{ StatusCode = 'OBJECT_EXPIRED'; Match = 'offline root'; Topic = 'OFFLINE_ROOT_CRL_EXPIRED' }

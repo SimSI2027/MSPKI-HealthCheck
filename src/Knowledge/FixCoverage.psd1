@@ -139,6 +139,7 @@
         OFFLINE_ROOT_CRL_EXPIRING = @{ Coverage = 'Guided'; Why = 'Needs the offline root and a manual ceremony.' }
         OFFLINE_ROOT_CRL_SHORT = @{ Coverage = 'Guided'; Why = 'A CRL period decision on the offline root.' }
         OFFLINE_ROOT_CRL_UNKNOWN = @{ Coverage = 'Guided'; Why = 'The offline root''s CRL must be found and published by a person.' }
+        ROOT_CRL_DEPENDENCE = @{ Coverage = 'Guided'; Why = 'The CRL period of a root CA is a decision of the PKI owner, made on the root.' }
         OID_LINK_BROKEN = @{ Coverage = 'Guided'; Why = 'Issuance-policy links to groups are an identity decision.' }
         OK = @{ Coverage = 'NothingToRepair'; Why = 'Healthy.' }
         PERMISSION_DENIED = @{ Coverage = 'NothingToRepair'; Why = 'A right of the running account; the finding says what to ask for.' }
