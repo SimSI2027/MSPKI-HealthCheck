@@ -458,6 +458,16 @@ function Test-MspkiNdesTemplatePublication {
             $uses = (@($byName[$tpl]) -join ', ')
             $caText = (@($published.Keys | Sort-Object) -join ', ')
             $ev = ('NDES on {0} is configured to use the template {1} ({2}, read from its registry in this run), and {3}, the CA it issues from, does not publish it (its published list, read from AD in this run, holds {4} templates).' -f $hostName, $tpl, $uses, $caText, (@($published.Values | ForEach-Object { @($_) }) | Measure-Object).Count)
+            # LAB-7: a name that no template in AD has (a typing error, a deleted or renamed template) cannot be published: another cause, and the
+            # script that publishes a template does not apply. Said only when this run read the template list.
+            $listed = $(if ($null -ne $Inventory.PSObject.Properties['TemplatesRead'] -and $Inventory.TemplatesRead -eq $true) { @($Inventory.Templates | Where-Object { $null -ne $_ } | ForEach-Object { [string]$_.Name }) } else { @() })
+            if ($listed.Count -gt 0 -and $listed -inotcontains $tpl) {
+                [void]$out.Add((New-MspkiFinding @common -Status 'Fail' -StatusCode 'NOT_CONFIGURED' -Confidence 'Confirmed' -Severity 'High' -Rule 'ndes-template-missing' -Layers @{ DiscoveryStatus = 'Pass'; ContentStatus = 'Fail' } `
+                    -Message ('NDES on {0} is configured to use the template {1}, which does not exist in Active Directory: every device request that NDES passes on for it is refused.' -f $hostName, $tpl) `
+                    -Evidence @($readEv, ('The name {0} ({1}, read from the registry of the NDES host in this run) is not among the {2} certificate templates read from AD in this run. {3} publishes: {4}.' -f $tpl, $uses, $listed.Count, $caText, (@($published.Values | ForEach-Object { @($_) } | Sort-Object -Unique) -join ', '))) `
+                    -Notes 'NDES names one template per purpose (encryption, signature, both) by its template name, not by its display name. A template with that name has to exist and be published on the CA that NDES issues from.'))
+                continue
+            }
             $f = New-MspkiFinding @common -Status 'Fail' -StatusCode 'NOT_CONFIGURED' -Confidence 'Confirmed' -Severity 'High' -Rule 'ndes-template-unpublished' -Layers @{ DiscoveryStatus = 'Pass'; ContentStatus = 'Fail' } `
                 -Message ('NDES on {0} is configured to use the template {1}, which its CA {2} does not publish: every device request that NDES passes on for it is refused.' -f $hostName, $tpl, $caText) `
                 -Evidence @($readEv, $ev) -Notes 'NDES names one template per purpose (encryption, signature, both). The CA refuses a request for a template it does not publish. Publish the template on that CA again, or point NDES at a template the CA publishes.'

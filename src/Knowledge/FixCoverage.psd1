@@ -115,6 +115,7 @@
         NDES_RA_TEMPLATE_MISSING = @{ Coverage = 'Guided'; Why = 'Creating templates is a design decision.' }
         NDES_RA_TEMPLATE_UNPUBLISHED = @{ Coverage = 'Guided'; NotConfirmedHere = @('RP-17'); Why = 'A proven script fits, but this finding cannot confirm the cause it repairs: it does not read which NDES server still needs these templates or which CA it uses; use the guided steps. On the NDES server''s own finding (a template it uses that its CA does not publish) the script is offered.' }
         NDES_TEMPLATE_UNPUBLISHED = @{ Coverage = 'Offerable'; When = '' }
+        NDES_TEMPLATE_MISSING = @{ Coverage = 'Guided'; Why = 'Which template the devices need is a choice that only a person can make; the guided steps say how to set it.' }
         NDES_SERVER_ERROR = @{ Coverage = 'Guided'; Why = 'A proven script for this problem is being revised; use the guided steps until it is offered again.' }
         NDES_UNREACHABLE = @{ Coverage = 'Guided'; Why = 'A proven script for this problem is being revised; use the guided steps until it is offered again.' }
         NETWORK_PATH_FAIL = @{ Coverage = 'Guided'; Why = 'A network path outside the PKI.' }

@@ -107,6 +107,7 @@
         'ca-audit-partly-checked'     = 'CA_AUDIT_PARTLY_CHECKED'
         'ndes-templates-not-read'     = 'NDES_TEMPLATES_NOT_READ'
         'ndes-template-unpublished'   = 'NDES_TEMPLATE_UNPUBLISHED'
+        'ndes-template-missing'       = 'NDES_TEMPLATE_MISSING'
         # LAB-7: a CA host that answers on no port (src/Analyzers/Correlation.ps1).
         'pki-host-silent'             = 'PKI_HOST_SILENT'
         # LAB-5: the watch-list (src/Analyzers/WatchList.ps1).
@@ -197,6 +198,7 @@
         @{ Category = 'NDES'; Match = 'no NDES / SCEP server'; Topic = 'NDES_NOT_DISCOVERED' }
         @{ Category = 'NDES'; Match = 'No certificate template in AD has the NDES RA purpose'; Topic = 'NDES_RA_TEMPLATE_MISSING' }
         @{ Category = 'NDES'; Match = 'no Enterprise CA publishes them'; Topic = 'NDES_RA_TEMPLATE_UNPUBLISHED' }
+        @{ Category = 'NDES'; StatusCode = 'NOT_CONFIGURED'; Match = 'is configured to use the template .* does not exist in Active Directory'; Topic = 'NDES_TEMPLATE_MISSING' }
         @{ Category = 'NDES'; StatusCode = 'NOT_CONFIGURED'; Match = 'is configured to use the template'; Topic = 'NDES_TEMPLATE_UNPUBLISHED' }
         @{ Category = 'NDES'; Match = 'UnconfirmedCandidate'; Topic = 'NDES_CANDIDATE_UNCONFIRMED' }
         @{ Category = 'IntuneConnector'; StatusCode = 'UNSUPPORTED'; Topic = 'INTUNE_REMOTE_NOT_CHECKED' }

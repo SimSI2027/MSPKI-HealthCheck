@@ -259,6 +259,18 @@
                    Fix = @('Nothing to repair if NDES is no longer used here; otherwise reconfigure NDES.')
                    Signals = @(@{ When = 'holds no NDES template names'; Weight = 40; Because = 'the host answered and holds no NDES template names' }) }
             ) }
+        'NDES_TEMPLATE_MISSING' = @{
+            Title = 'NDES asks its CA for a template that does not exist'
+            What = 'An NDES server names, in its registry, the template it requests device certificates with. No certificate template in Active Directory has that name, so the CA refuses every request and devices that enrol through NDES get no certificate. The product read the names on the NDES server and the template list of the directory in this run.'
+            Sources = @('S04', 'S05')
+            Causes = @(
+                @{ Id = 'wrong-name'; Cause = 'The name in the NDES registry is not the template name: a typing error, or the display name (with spaces) instead of the template name.'
+                   Confirm = @('On the NDES server (owner): reg query HKLM\SOFTWARE\Microsoft\Cryptography\MSCEP shows the three names.', 'Certificate Templates console > the template > General: compare with "Template name", not "Template display name".')
+                   Fix = @('Write the exact template name into the NDES registry values, then restart IIS on the NDES server (iisreset) in a change window.') }
+                @{ Id = 'template-deleted'; Cause = 'The template was deleted or replaced by one with another name (a clean-up, a migration to a new template version), and NDES was not told.'
+                   Confirm = @('Ask who manages the templates which one replaced it; the list of published templates of the CA is in the evidence.')
+                   Fix = @('Point NDES at a template that exists and that its CA publishes, then restart IIS on the NDES server; or create the template again with the same name, publish it, and give the NDES service account Read and Enroll.') }
+            ) }
         'NDES_TEMPLATE_UNPUBLISHED' = @{
             Title = 'NDES asks its CA for a template the CA does not publish'
             What = 'An NDES server names, in its registry, the template it requests device certificates with (one per purpose: encryption, signature, both). Its CA refuses every request for a template it does not publish, so devices that enrol through NDES get no certificate. The product read the names on the NDES server and the CA''s published list in this run.'
