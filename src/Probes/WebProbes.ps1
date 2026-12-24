@@ -88,19 +88,35 @@ function Get-MspkiWebException {
 }
 
 function Read-MspkiResponseBody {
+    <#
+    .SYNOPSIS
+    Reads the body of an answer, with a size cap and a limit on the WHOLE time. The time-out of .NET counts for each read alone, so a server
+    that sends one byte at a time held a run for a quarter of an hour (measured); a cancelled run now stops here too.
+
+    .OUTPUTS
+    { Bytes; TooLarge; Late ('' or what arrived in time, in words) }
+    #>
     [CmdletBinding()]
-    param([Parameter(Mandatory = $true)]$Response, [int]$MaxBytes)
+    param([Parameter(Mandatory = $true)]$Response, [int]$MaxBytes, [ValidateRange(1, 6000000)][int]$TimeLimitMs = 15000)
     $stream = $Response.GetResponseStream()
     $ms = New-Object System.IO.MemoryStream
+    $sw = New-MspkiStopwatch
     try {
         $buf = New-Object byte[] 65536
         while ($true) {
             $n = $stream.Read($buf, 0, $buf.Length)
             if ($n -le 0) { break }
             $ms.Write($buf, 0, $n)
-            if ($ms.Length -gt $MaxBytes) { return [pscustomobject]@{ Bytes = $null; TooLarge = $true } }
+            if ($ms.Length -gt $MaxBytes) { return [pscustomobject]@{ Bytes = $null; TooLarge = $true; Late = '' } }
+            Assert-MspkiNotCancelled
+            if ($sw.ElapsedMilliseconds -gt $TimeLimitMs) {
+                $all = [int64]$Response.ContentLength
+                if ($all -eq $ms.Length) { break }
+                return [pscustomobject]@{ Bytes = $null; TooLarge = $false
+                    Late = ('the answer did not finish within {0} s: {1}{2} bytes arrived' -f [int][Math]::Round($TimeLimitMs / 1000), $ms.Length, $(if ($all -gt 0) { ' of {0}' -f $all } else { '' })) }
+            }
         }
-        return [pscustomobject]@{ Bytes = $ms.ToArray(); TooLarge = $false }
+        return [pscustomobject]@{ Bytes = $ms.ToArray(); TooLarge = $false; Late = '' }
     }
     finally { $ms.Dispose(); $stream.Dispose() }
 }
@@ -154,7 +170,7 @@ function Invoke-MspkiHttpRequest {
     .OUTPUTS
     { Answered (a status came back); StatusCode; Location; Server; AuthSchemes (names only); ContentType; Bytes (200 and -ReadBody only);
       IisSubStatus (a 404 from IIS: the substatus its error page names, such as 404.11; the page itself is never kept);
-      TooLarge; FailStatus (the WebExceptionStatus name when nothing came back, '' otherwise); Error }
+      TooLarge; Late (the body did not arrive in time: what arrived, in words); FailStatus (the WebExceptionStatus name when nothing came back, '' otherwise); Error }
     #>
     [CmdletBinding()]
     param(
@@ -165,7 +181,7 @@ function Invoke-MspkiHttpRequest {
         [switch]$UseSystemProxy,
         $SystemProxy = $null
     )
-    $out = [pscustomobject][ordered]@{ Answered = $false; StatusCode = 0; Location = ''; Server = ''; AuthSchemes = @(); ContentType = ''; Bytes = $null; TooLarge = $false; FailStatus = ''; Error = ''; IisSubStatus = '' }
+    $out = [pscustomobject][ordered]@{ Answered = $false; StatusCode = 0; Location = ''; Server = ''; AuthSchemes = @(); ContentType = ''; Bytes = $null; TooLarge = $false; Late = ''; FailStatus = ''; Error = ''; IisSubStatus = '' }
     $req = [System.Net.WebRequest]::Create($Url) -as [System.Net.HttpWebRequest]
     if ($null -eq $req) { $out.Error = 'The URL did not give an HTTP request; no request was sent.'; return $out }
     $req.Method = 'GET'
@@ -198,13 +214,14 @@ function Invoke-MspkiHttpRequest {
         if ($null -ne $wa) { $out.AuthSchemes = @($wa | ForEach-Object { ([string]$_ -split '\s+')[0] } | Where-Object { $_ } | Select-Object -Unique) }
         $out.ContentType = [string]$resp.ContentType
         if ($out.StatusCode -eq 200 -and $ReadBody) {
-            $body = Read-MspkiResponseBody -Response $resp -MaxBytes $MaxBytes
-            if ($body.TooLarge) { $out.TooLarge = $true } else { $out.Bytes = $body.Bytes }
+            # The whole answer gets three times the request's time-out, and at least the 15 seconds after which Windows itself gives up on a CRL.
+            $body = Read-MspkiResponseBody -Response $resp -MaxBytes $MaxBytes -TimeLimitMs ([Math]::Max(15000, 3 * $TimeoutMs))
+            if ($body.TooLarge) { $out.TooLarge = $true } elseif ($body.Late) { $out.Late = $body.Late } else { $out.Bytes = $body.Bytes }
         }
         elseif ($out.StatusCode -eq 404 -and $out.Server -match '^Microsoft-IIS/' -and $out.ContentType -match '^text/html') {
             # FIX-6 (D23): the error page of an IIS "not found" is read (at most 64 KB) only for the substatus it names; the page is not kept.
             $page = Read-MspkiResponseBody -Response $resp -MaxBytes 65536
-            if (-not $page.TooLarge) { $out.IisSubStatus = Get-MspkiIisSubStatus -Server $out.Server -ContentType $out.ContentType -Bytes $page.Bytes }
+            if (-not $page.TooLarge -and -not $page.Late) { $out.IisSubStatus = Get-MspkiIisSubStatus -Server $out.Server -ContentType $out.ContentType -Bytes $page.Bytes }
         }
         return $out
     }
@@ -350,6 +367,7 @@ function Invoke-MspkiHttpGet {
             $r.ContentType = [string]$resp.ContentType
             if ($sc -eq 200) {
                 if ($DiscardBody) { $r.Code = 'OK' }   # the body is never read (used for pages that must not be read)
+                elseif ($resp.Late) { $r.Code = 'TIMEOUT'; $r.Error = [string]$resp.Late }
                 elseif ($resp.TooLarge) { $r.Code = 'SIZE_LIMIT'; $r.Error = ('Response larger than {0} bytes; not read.' -f $MaxBytes) }
                 else { $r.Bytes = $resp.Bytes; $r.Code = 'OK' }
             }

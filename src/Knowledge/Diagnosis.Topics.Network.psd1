@@ -98,6 +98,10 @@
                    Confirm = @('Invoke the URL in a browser with developer tools or run certutil -URL <Url> and look at the first response.')
                    Fix = @('Exclude the CRL/AIA virtual directory from the HTTPS redirect (keep it on port 80).')
                    Signals = @(@{ When = 'https://'; Weight = 15; Because = 'the redirect target is an HTTPS address' }) }
+                @{ Id = 'redirect-loop'; Cause = 'The redirect leads back to an address that redirects again, so no client ever reaches the file: a redirect rule on the site also catches its own target.'
+                   Confirm = @('On the web server (owner): read the HTTP Redirect setting and the URL rewrite rules of the site and of the CRL folder.')
+                   Fix = @('Remove the redirect from the CRL/AIA virtual directory, or exclude the target address from the rule.')
+                   Signals = @(@{ When = 'More than \d+ redirect'; Weight = 60; Because = 'the web server sent one redirect after another and never the file' }) }
                 @{ Id = 'moved-content'; Cause = 'The files were moved to another web server or path and the old server redirects.'
                    Confirm = @('Follow the redirect target and check that it returns the CRL or certificate.')
                    Fix = @('Update the CDP/AIA extension to the final address for new certificates; keep the old redirect only while old certificates exist.') }
@@ -182,6 +186,10 @@
                    Confirm = @('On the web server (owner): open the address in a browser on the server itself; the detailed error page names the file and the line.', 'Look for a web.config in the CRL folder and in the folders above it: was it changed lately?')
                    Fix = @('Restore or correct the web.config. A folder that only serves CRLs and CA certificates needs none, or only the setting that allows the plus sign of delta CRL names.')
                    Signals = @(@{ When = 'Category=(CRL|AIA|CDP)'; Weight = 45; Because = 'the address serves a plain file: no service account or program is involved' }) }
+                @{ Id = 'service-unavailable'; Cause = 'HTTP 503: the application pool of the web site is stopped, or the server refuses new requests because it is overloaded.'
+                   Confirm = @('On the web server (owner): Get-WebAppPoolState; the System event log names a pool that Windows stopped after repeated failures.')
+                   Fix = @('Start the application pool, and first repair what stopped it (its account, a broken web.config, a crash).')
+                   Signals = @(@{ When = 'HTTP 503'; Weight = 90; Because = 'the web server answered 503 (service unavailable): the request never reached the files or the program' }) }
             ) }
 
         'HTTP_OTHER' = @{

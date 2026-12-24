@@ -19,6 +19,9 @@ BeforeAll {
     $script:routes['/401.crl'] = @{ Status = 401; Body = @() }
     $script:routes['/403.crl'] = @{ Status = 403; Body = @() }
     $script:routes['/500.crl'] = @{ Status = 500; Body = @() }
+    $script:routes['/503.crl'] = @{ Status = 503; Body = @() }
+    $script:routes['/loop.crl'] = @{ Status = 302; Body = @(); Headers = @{ Location = '/loop.crl' } }
+    $script:routes['/drip.crl'] = @{ Status = 200; Body = $crl; Headers = $type; DripMs = 60 }
     $script:routes['/moved.crl'] = @{ Status = 302; Body = @(); Headers = @{ Location = $b.Replace('http://', 'https://') + '/moved.crl' } }
     $script:routes['/cut.crt'] = @{ Status = 200; Body = [byte[]]$script:sub.Public.RawData[0..300] }
     $script:routes['/other.crt'] = @{ Status = 200; Body = $script:root.Public.RawData }
@@ -50,6 +53,8 @@ Describe 'The first cause of a CRL address that does not serve the CRL' {
         @{ Name = 'HTTP 401'; Path = '/401.crl'; Code = 'HTTP_401_403'; Cause = 'anonymous-blocked'; Says = 'HTTP 401' }
         @{ Name = 'HTTP 403'; Path = '/403.crl'; Code = 'HTTP_401_403'; Cause = 'ssl-required'; Says = 'HTTP 403' }
         @{ Name = 'HTTP 500'; Path = '/500.crl'; Code = 'HTTP_500'; Cause = 'folder-configuration'; Says = 'HTTP 500' }
+        @{ Name = 'HTTP 503'; Path = '/503.crl'; Code = 'HTTP_500'; Cause = 'service-unavailable'; Says = 'HTTP 503' }
+        @{ Name = 'a redirect that leads back to itself'; Path = '/loop.crl'; Code = 'HTTP_REDIRECT'; Cause = 'redirect-loop'; Says = 'More than 5 redirect' }
         @{ Name = 'a redirect to HTTPS that fails there'; Path = '/moved.crl'; Code = 'HTTP_REDIRECT'; Cause = 'http-to-https'; Says = 'redirects to https://.*, and the download failed there' }
     ) {
         $f = @(& $script:bad (& $script:check $Path))
@@ -102,5 +107,32 @@ Describe 'A cause this run confirmed comes before every guess' {
             }
             $n | Should -BeGreaterThan 1
         }
+    }
+}
+
+Describe 'A server that sends its answer one byte at a time' {
+    # The time-out of .NET counts for each read alone: in the lab such a server held a run for a quarter of an hour for one small CRL.
+    It 'the whole answer has a time limit; what arrived is said, and the code is a time-out' {
+        $x = InModuleScope MspkiHealthCheck -Parameters @{ U = $script:server.Base + '/drip.crl' } {
+            param($U)
+            [void](Initialize-MspkiRun)
+            $req = [System.Net.WebRequest]::Create($U); $req.Proxy = $null; $req.KeepAlive = $false; $req.ReadWriteTimeout = 5000
+            $resp = $req.GetResponse()
+            try { $b = Read-MspkiResponseBody -Response $resp -MaxBytes 1048576 -TimeLimitMs 1000 } finally { $req.Abort(); $resp.Close() }
+            [pscustomobject]@{ Body = $b }
+        }
+        $x.Body.Bytes | Should -BeNullOrEmpty
+        $x.Body.Late | Should -Match '^the answer did not finish within 1 s: \d+ of \d+ bytes arrived$'
+        # It stopped long before the end: the reading did not wait for the whole file.
+        $n = [regex]::Match($x.Body.Late, '(\d+) of (\d+) bytes'); ([int]$n.Groups[1].Value * 4) | Should -BeLessThan ([int]$n.Groups[2].Value)
+    }
+    It 'a late answer is a time-out of that address, with the status the server gave, and is graded like any failed download' {
+        Mock -ModuleName MspkiHealthCheck Read-MspkiResponseBody { [pscustomobject]@{ Bytes = $null; TooLarge = $false; Late = 'the answer did not finish within 15 s: 21 of 1211 bytes arrived' } }
+        $f = @(& $script:bad (& $script:check '/good.crl'))
+        $f.Count | Should -Be 1
+        $f[0].Status | Should -Be 'Fail'
+        $f[0].StatusCode | Should -Be 'TIMEOUT'
+        $f[0].Message | Should -Match 'HTTP 200 the answer did not finish within 15 s: 21 of 1211 bytes arrived'
+        $f[0].Diagnosis.Causes[0].Id | Should -Be 'slow-server'
     }
 }

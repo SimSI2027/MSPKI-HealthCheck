@@ -299,7 +299,8 @@ function New-TestCrl {
 function Start-TestHttpServer {
     <#
     Minimal HTTP/1.1 server on 127.0.0.1 (random port) in a background runspace, for probe tests only.
-    Routes: path -> @{ Status; Body = [byte[]]; Headers = @{} }. Requests are logged with their headers.
+    Routes: path -> @{ Status; Body = [byte[]]; Headers = @{} }. Requests are logged with their headers. With DripMs = n the body goes out one
+    byte every n milliseconds, for as long as the client listens.
     #>
     param([hashtable]$Routes)
     $listener = New-Object System.Net.Sockets.TcpListener([System.Net.IPAddress]::Loopback, 0)
@@ -329,7 +330,8 @@ function Start-TestHttpServer {
                 $hdr += "`r`n"
                 $hb = [System.Text.Encoding]::ASCII.GetBytes($hdr)
                 $stream.Write($hb, 0, $hb.Length)
-                if ($body.Length -gt 0) { $stream.Write($body, 0, $body.Length) }
+                if ($route.DripMs) { foreach ($one in $body) { $stream.WriteByte($one); $stream.Flush(); Start-Sleep -Milliseconds ([int]$route.DripMs) } }
+                elseif ($body.Length -gt 0) { $stream.Write($body, 0, $body.Length) }
                 $stream.Flush()
             }
             catch { }
