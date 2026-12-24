@@ -103,8 +103,8 @@ Describe 'The servers of this PKI are the pilot, wherever the product runs' {
                 param($Skip)
                 [void](Initialize-MspkiRun); Reset-MspkiLeadRegistry -LocalDomains @('corp.example.test')
                 [void](Add-MspkiLead -Url 'http://pki.corp.example.test/pki/Example-Sub-CA.crl' -Kind 'CDP' -Source 'test:source' -Origin 'test')
-                [void](Add-MspkiLead -Url 'http://pki.elsewhere.example/pki/Other.crl' -Kind 'CDP' -Source 'test:source' -Origin 'test')
-                foreach ($x in @(@('pki.corp.example.test', 'web02.corp.example.test'), @('pki.elsewhere.example', 'app07.elsewhere.example'))) {
+                [void](Add-MspkiLead -Url 'http://pki.other.example.test/pki/Other.crl' -Kind 'CDP' -Source 'test:source' -Origin 'test')
+                foreach ($x in @(@('pki.corp.example.test', 'web02.corp.example.test'), @('pki.other.example.test', 'app07.other.example.test'))) {
                     $e = New-MspkiProbeResult -Probe 'DNS' -Target $x[0]; $e.Status = 'Pass'; $e.StatusCode = 'OK'; $e.Addresses = @('192.0.2.12'); $e | Add-Member -NotePropertyName CanonicalName -NotePropertyValue $x[1] -Force
                     Set-MspkiProbeCacheEntry -Key ('dnsentry|' + $x[0]) -Value $e
                 }
