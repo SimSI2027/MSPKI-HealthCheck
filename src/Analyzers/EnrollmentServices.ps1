@@ -172,6 +172,41 @@ function Get-MspkiEnrollmentAuthInfo {
     return $null
 }
 
+function Get-MspkiTlsFailureText {
+    <#
+    .SYNOPSIS
+    Says in plain words why the secure connection to an address failed, from the result of the handshake (Test-MspkiTlsEndpoint).
+
+    .OUTPUTS
+    { Text; Everyone }. Everyone is true when the reason does not depend on this computer: a certificate that has expired, or that does not
+    hold the name of the address, is refused by every client. Trust depends on the computer, so an untrusted issuer is not "everyone".
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)]$Tls, [Parameter(Mandatory = $true)][string]$HostName, [DateTime]$Now = (Get-MspkiUtcNow))
+    $get = { param($n) if ($null -ne $Tls.PSObject.Properties[$n]) { [string]$Tls.$n } else { '' } }
+    $code = & $get 'Code'; $issuer = & $get 'Issuer'; $subject = & $get 'Subject'; $until = & $get 'NotAfter'
+    switch ($code) {
+        'OBJECT_EXPIRED' {
+            $end = [datetime]::MinValue
+            $read = [datetime]::TryParse($until, [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::AdjustToUniversal -bor [Globalization.DateTimeStyles]::AssumeUniversal, [ref]$end)
+            if ($read -and $end -gt $Now.ToUniversalTime()) { return [pscustomobject]@{ Text = 'its web certificate is not valid yet, so every client refuses the connection'; Everyone = $true } }
+            return [pscustomobject]@{ Text = ('its web certificate expired{0}, so every client refuses the connection' -f $(if ($read) { ' on {0} UTC' -f $end.ToString('yyyy-MM-dd HH:mm', [Globalization.CultureInfo]::InvariantCulture) } else { '' })); Everyone = $true }
+        }
+        'TLS_NAME_MISMATCH' {
+            $names = @($(if ($null -ne $Tls.PSObject.Properties['DnsNames']) { $Tls.DnsNames }) | Where-Object { $_ })
+            $for = $(if ($names.Count -gt 0) { (@($names | Select-Object -First 3) -join ', ') + $(if ($names.Count -gt 3) { ' and others' } else { '' }) } elseif ($subject) { $subject } else { 'another name' })
+            return [pscustomobject]@{ Text = ('its web certificate is made out to {0}, not to {1}, so every client that uses this address refuses the connection' -f $for, $HostName); Everyone = $true }
+        }
+        'TLS_UNTRUSTED_ROOT' {
+            if ($subject -and $subject -eq $issuer) { return [pscustomobject]@{ Text = 'its web certificate is self-signed (no CA issued it), and this computer does not trust it'; Everyone = $false } }
+            return [pscustomobject]@{ Text = ('this computer does not trust the CA that issued its web certificate{0}' -f $(if ($issuer) { ' ({0})' -f $issuer } else { '' })); Everyone = $false }
+        }
+        'TLS_PARTIAL_CHAIN' { return [pscustomobject]@{ Text = 'this computer could not complete the chain of its web certificate'; Everyone = $false } }
+        'TIMEOUT' { return [pscustomobject]@{ Text = 'the secure connection (TLS) was not set up in time'; Everyone = $false } }
+        default { return [pscustomobject]@{ Text = 'the secure connection (TLS) could not be set up'; Everyone = $false } }
+    }
+}
+
 function Test-MspkiEnrollmentEndpoint {
     <#
     .SYNOPSIS
@@ -288,8 +323,18 @@ function Test-MspkiEnrollmentEndpoint {
                     $out.Findings[$out.Findings.Count - 1].Notes = 'The TLS finding of this host (Identity) names what the handshake showed; the usual cause is an HTTPS binding without a usable certificate.'
                 }
                 else {
-                    [void]$out.Findings.Add((& $mk 'Warning' $tls.Code ('{0} endpoint {1} accepts connections, but TLS to it failed ({2}); no HTTP request was sent, so the service is not confirmed to respond.' -f $label, $n.Host, $tls.Code) @(('TLS error: {0}' -f $tls.Error)) ))
-                    $out.Findings[$out.Findings.Count - 1].Notes = 'A TLS trust or name problem seen from this computer is not the same as the service being down; other computers may trust the certificate.'
+                    $tf = Get-MspkiTlsFailureText -Tls $tls -HostName $n.Host
+                    if ($tf.Everyone) {
+                        # LAB-7: an expired certificate, or one without this name, stops every client, whatever it trusts: nobody enrolls through
+                        # this address. It was a Warning without a severity, and the Overview did not show it.
+                        $out.State = 'Failing'
+                        [void]$out.Findings.Add((& $mk 'Fail' $tls.Code ('{0} endpoint {1}: {2} (Failing). Nobody can enroll through this address.' -f $label, $n.Host, $tf.Text) @(('TLS error: {0}' -f $tls.Error)) ))
+                    }
+                    else {
+                        [void]$out.Findings.Add((& $mk 'Warning' $tls.Code ('{0} endpoint {1} accepts connections, but {2}; no HTTP request was sent, so the service is not confirmed to respond.' -f $label, $n.Host, $tf.Text) @(('TLS error: {0}' -f $tls.Error)) ))
+                        $out.Findings[$out.Findings.Count - 1].Notes = 'Trust seen from this computer is not the same as the service being down: another computer may trust the certificate.'
+                        if ([string]$out.Findings[$out.Findings.Count - 1].Severity -in @('', 'None')) { $out.Findings[$out.Findings.Count - 1].Severity = 'Medium' }
+                    }
                 }
             }
             return $out

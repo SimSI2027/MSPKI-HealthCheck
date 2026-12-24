@@ -296,6 +296,9 @@
                 @{ Id = 'renewal-missed'; Cause = 'It was not renewed in time (no autoenrollment, no calendar entry, an owner who left).'
                    Confirm = @('Read the end date in the finding; Get-ChildItem Cert:\LocalMachine\My | Select Subject, NotAfter on the host.')
                    Fix = @('Renew it and add monitoring for the next expiry.') }
+                @{ Id = 'renewed-not-in-use'; Cause = 'It was renewed, but the service still uses the old one: a web site stays bound to the old certificate until somebody changes the binding.'
+                   Confirm = @('On the host: is there a newer certificate for the same name? Get-ChildItem Cert:\LocalMachine\My | Select Subject, NotAfter, Thumbprint', 'Compare the thumbprint with the one of the HTTPS binding in IIS Manager.')
+                   Fix = @('Select the new certificate in the HTTPS binding of the web site.') }
                 @{ Id = 'old-history'; Cause = 'It is an old, replaced object that is still listed.'
                    Confirm = @('Check whether a valid replacement exists.')
                    Fix = @('Remove the old entry when no valid certificate depends on it.') }

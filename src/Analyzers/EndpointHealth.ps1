@@ -415,8 +415,8 @@ function Test-MspkiLeadEndpoint {
                 $tls.Code, $tls.Protocol, $tls.Subject, $tls.Issuer, $tls.NotAfter, $tls.NameMatch, ($tls.ChainErrors -join ', ')))
             if ($tls.Code -ne 'OK') {
                 [void]$out.Findings.Add((New-MspkiEndpointFinding -Lead $Lead -Url $Url -Status 'Fail' -Code $tls.Code -Layers $layers -Evidence @($ev) `
-                    -Message ('TLS to {0} failed: {1}. The {2} was not downloaded.' -f $n.Host, $tls.Code, $what) `
-                    -Notes 'A TLS name mismatch or an untrusted server certificate is not service unavailability; most PKI clients use http for AIA/CDP.'))
+                    -Message ('The {0} was not downloaded from {1}: {2}.' -f $what, $n.Host, (Get-MspkiTlsFailureText -Tls $tls -HostName $n.Host).Text) `
+                    -Notes 'The web server itself answers. Most PKI clients use http for CRLs and CA certificates, because they cannot check the certificate of an https site before they have the CRL.'))
                 return $out
             }
         }
