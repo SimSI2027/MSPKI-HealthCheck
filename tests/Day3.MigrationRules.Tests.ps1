@@ -138,7 +138,9 @@ Describe '"Blocked" only when no known in-place remedy exists (D72)' {
         (& $script:Rule (& $script:Plan (& $script:NewRun $pq) 'ca01' '' 'Windows Server 2025') 'MR-16').Result | Should -Be 'Prerequisite'
         (& $script:Rule (& $script:Plan (& $script:NewRun $pq) 'ca01' '' 'Windows Server 2025 (build 26100.32860)') 'MR-16').Result | Should -Be 'Info'
         (& $script:Rule (& $script:Plan (& $script:NewRun $pq) 'ca01' '' '') 'MR-16').Result | Should -Be 'Prerequisite'
-        (& $script:Rule (& $script:Plan (& $script:NewRun) 'ca01' '' 'Windows Server 2022') 'MR-16').Result | Should -Be 'Info'
+        # The source runs build 26100: a classic key is never blocked; the older target is a prerequisite (LAB-7), a target as new as the source is not.
+        (& $script:Rule (& $script:Plan (& $script:NewRun) 'ca01' '' 'Windows Server 2022') 'MR-16').Result | Should -Be 'Prerequisite'
+        (& $script:Rule (& $script:Plan (& $script:NewRun) 'ca01' '' 'Windows Server 2025') 'MR-16').Result | Should -Be 'Info'
     }
     It 'MR-06 with a module of unknown source stays a blocker' {
         $p = & $script:Plan (& $script:NewRun { param($r) $r.Inventory.CaSettings[0].Migration.ExitModules = @('Example.CustomExit') })

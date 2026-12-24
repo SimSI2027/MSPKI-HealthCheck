@@ -175,7 +175,7 @@ function New-MspkiMigrationRunbook {
         $rk = @($s.Right | ForEach-Object { [string]$_ })
         if ($off) { $rk = @($rk | ForEach-Object { if ($_ -in @('LocalAdminSource', 'LocalAdminTarget', 'CaAdmin')) { 'OfflineRootAdmin' } else { $_ } } | Select-Object -Unique) }
         $rights = @($rk | ForEach-Object { $r = $kb.Rights[[string]$_]; [pscustomobject][ordered]@{ Key = [string]$_; Right = [string]$r.Name; Where = [string]$r.Where; LeastPrivilege = [string]$r.LeastPrivilege; Source = [string]$r.Source; Verified = [string]$r.Verified } })
-        $cmd = Expand-MspkiMigrationText ([string]$s.Command) $ph -Command
+        $cmd = Expand-MspkiMigrationText ([string]$(if ($s.ContainsKey('CommandManagedAccount') -and ([string]$ph.NdesAccountsFirst).EndsWith('$')) { $s.CommandManagedAccount } else { $s.Command })) $ph -Command
         $all = @((Expand-MspkiMigrationText ([string]$s.What) $ph), (Expand-MspkiMigrationText ([string]$s.Why) $ph), $cmd, (Expand-MspkiMigrationText ([string]$s.Expected) $ph), (Expand-MspkiMigrationText ([string]$s.Check) $ph))
         [void]$steps.Add([pscustomobject][ordered]@{
                 Number = $n; Id = [string]$s.Id; Phase = [string]$s.Phase; When = $w

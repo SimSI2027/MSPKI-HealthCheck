@@ -325,4 +325,7 @@ The planner was run on every PKI server of the lab (ten plans) and each plan was
 - **A server without a CA.** The plan names the CA its services work with and the authentication type of each address; X-32 and R-08 move the name in
   the CEP and CES addresses; P-25 and X-33 carry the three NDES template names over; D-20 names only the roles that are there. Texts about a CA key,
   a CA name or CA settings are left out.
+- **An older target (MR-16).** A planned target that is older than the CA's own Windows is a prerequisite: choose the same version or a newer one.
+- **NDES with a group managed service account (X-25).** Such an account has no password, and the cmdlet asks for one: the step then uses the
+  application pool identity and sets the account on the pool afterwards.
 - **Not tried live:** the steps X-29 to X-35 themselves. No CA was moved in the lab.

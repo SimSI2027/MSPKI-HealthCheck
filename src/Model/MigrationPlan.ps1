@@ -435,6 +435,17 @@ function Get-MspkiMigrationFactValue {
     return @($Facts.Facts | Where-Object { $_.Id -eq $Id })[0]
 }
 
+function Get-MspkiWindowsServerYear {
+    # The Windows Server version as a number that can be compared (2016, 2019, ...), from a build number or from a text; 0 = not known. LAB-7. Pure.
+    param([string]$Build = '', [string]$Text = '')
+    $b = 0; if ([int]::TryParse($Build, [ref]$b) -and $b -gt 0) {
+        foreach ($p in @(@(29500, 2028), @(26100, 2025), @(20348, 2022), @(17763, 2019), @(14393, 2016), @(9200, 2012), @(6001, 2008))) { if ($b -ge $p[0]) { return $p[1] } }
+        return 0
+    }
+    $m = [regex]::Match([string]$Text, '\b(2008|2012|2016|2019|2022|2025|2028)\b'); if ($m.Success) { return [int]$m.Groups[1].Value }
+    return 0
+}
+
 function Get-MspkiMigrationTargetOsVerdict {
     <#
     .SYNOPSIS
@@ -597,7 +608,14 @@ function Test-MspkiMigrationRule {
                 default { & $mk 'MR-16' 'Identity' 'Prerequisite' ('The CA key is post-quantum ({0}). {1}' -f $cert.Value.Key, $need) $ev16 'Confirmed' }
             }
         }
-        else { & $mk 'MR-16' 'Identity' 'Info' ('The CA key ({0}) is supported by every Windows Server version in support.' -f $cert.Value.Key) @('Key: ' + $cert.Value.Key) 'Confirmed' }
+        else {
+            # LAB-7: a CA database does not go back to an older Windows. The target is the user's text, never verified; not a blocker (D72): another target solves it.
+            $pf = (& $f 'ca.platform'); $ys = $(if ($pf.State -eq 'Confirmed') { Get-MspkiWindowsServerYear -Build ([string](Get-MspkiMigrationProp $pf.Value 'OsBuild')) } else { 0 }); $yt = Get-MspkiWindowsServerYear -Text $TargetOS
+            if ($ys -and $yt -and $yt -lt $ys) {
+                & $mk 'MR-16' 'Identity' 'Prerequisite' ('The planned target ({0}) is older than the Windows of this server (Windows Server {1}). The database of a CA on a newer Windows cannot be restored on an older one, so the CA would not start: choose a target with the same Windows Server version or a newer one. The CA key ({2}) itself is supported by every version in support.' -f $TargetOS, $ys, $cert.Value.Key) @(('Key: ' + $cert.Value.Key), ('This server: Windows Server {0}' -f $ys), ('Planned target Windows (not verified): ' + $TargetOS), 'Source: https://learn.microsoft.com/en-us/answers/questions/1437694/migrating-ad-cs-to-an-older-version-of-windows') 'Inferred'
+            }
+            else { & $mk 'MR-16' 'Identity' 'Info' ('The CA key ({0}) is supported by every Windows Server version in support.' -f $cert.Value.Key) @('Key: ' + $cert.Value.Key) 'Confirmed' }
+        }
     }
     # MR-17: CA certificate near renewal.
     if ($cert.State -eq 'Confirmed') {

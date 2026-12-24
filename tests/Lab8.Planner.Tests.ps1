@@ -136,3 +136,22 @@ Describe 'The plan of a server without a CA fits that server' {
         (& $script:Step $script:WebPlan 'X-27').Command | Should -Match 'allowDoubleEscaping'
     }
 }
+
+Describe 'A target or an account that does not fit' {
+    It 'a target with an older Windows than the source is a prerequisite, the same or a newer one is not' {
+        $r = & $script:Rule (& $script:Plan (& $script:Estate) 'ca01.corp.example.test' 'ca09.corp.example.test' 'Windows Server 2019') 'MR-16'
+        $r.Result | Should -Be 'Prerequisite'
+        $r.Message | Should -Match 'older than the Windows of this server \(Windows Server 2025\)'
+        foreach ($os in 'Windows Server 2025', 'Windows Server 2028', '') { (& $script:Rule (& $script:Plan (& $script:Estate) 'ca01.corp.example.test' 'ca09.corp.example.test' $os) 'MR-16').Result | Should -Be 'Info' -Because "target '$os'" }
+        $n = & $script:Plan (& $script:Estate { param($r) $r.Inventory.CaSettings = @() }) 'ca01.corp.example.test' 'ca09.corp.example.test' 'Windows Server 2019'
+        (& $script:Rule $n 'MR-16').Result | Should -Be 'Info' -Because 'the Windows of the source was not read, so nothing is claimed'
+    }
+    It 'NDES with a group managed service account gets a command without a password prompt' {
+        $gm = { param($r) $r.Graph.Entities += [pscustomobject]@{ Id = 'account:gmsa-ndes$'; Type = 'Account'; Name = 'gmsa-ndes$'; Properties = [pscustomobject]@{ SamAccountName = 'gmsa-ndes$'; Spns = @('HTTP/ndes01.corp.example.test') } }
+            $r.Graph.Relations = @($r.Graph.Relations) + @([pscustomobject]@{ From = 'account:gmsa-ndes$'; To = 'host:ndes01.corp.example.test'; Type = 'identifies' }) }
+        $c = (& $script:Step (& $script:Plan (& $script:Estate $gm) 'ndes01.corp.example.test') 'X-25').Command
+        $c | Should -Match 'gmsa-ndes'
+        $c | Should -Match '-ApplicationPoolIdentity'
+        $c | Should -Not -Match 'Read-Host|ServiceAccountPassword'
+    }
+}

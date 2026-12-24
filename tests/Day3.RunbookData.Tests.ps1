@@ -9,7 +9,7 @@ BeforeAll {
     . (Join-Path $PSScriptRoot 'MigrationFixture.ps1')
     $script:RunbookFile = Join-Path $script:RepoRoot 'src\Knowledge\MigrationRunbook.psd1'
     $script:Steps = @((Import-PowerShellDataFile -LiteralPath $script:RunbookFile).Steps)
-    $script:Texts = { param($s) @('What', 'Why', 'Command', 'Expected', 'Check', 'Rollback' | ForEach-Object { [string]$s[$_] }) }
+    $script:Texts = { param($s) @('What', 'Why', 'Command', 'CommandManagedAccount', 'Expected', 'Check', 'Rollback' | ForEach-Object { [string]$s[$_] }) }
     $script:Builder = [System.IO.File]::ReadAllText((Join-Path $script:RepoRoot 'tools\dev\New-MspkiRelease.ps1'))
 }
 
