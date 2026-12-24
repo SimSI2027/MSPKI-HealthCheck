@@ -2558,7 +2558,13 @@
                     </DockPanel>
                   </Border>
                   <Grid>
-                    <ListBox x:Name="LogList" ItemTemplate="{StaticResource LogRow}" ScrollViewer.HorizontalScrollBarVisibility="Auto" VirtualizingStackPanel.IsVirtualizing="True" HorizontalContentAlignment="Stretch" AutomationProperties.Name="Run log"/>
+                    <ListBox x:Name="LogList" ItemTemplate="{StaticResource LogRow}" ScrollViewer.HorizontalScrollBarVisibility="Auto" VirtualizingStackPanel.IsVirtualizing="True" HorizontalContentAlignment="Stretch" AutomationProperties.Name="Run log">
+                      <ListBox.ItemContainerStyle>
+                        <Style TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">
+                          <Setter Property="AutomationProperties.Name" Value="{Binding Text}"/>
+                        </Style>
+                      </ListBox.ItemContainerStyle>
+                    </ListBox>
                     <StackPanel Visibility="{Binding Visibility, ElementName=TxtLogEmpty}" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="380" Margin="24">
                       <Border Width="56" Height="56" CornerRadius="28" Background="{DynamicResource B.Hover}" HorizontalAlignment="Center" Margin="0,0,0,14">
                         <TextBlock Style="{StaticResource Glyph}" Text="&#xE9D5;" FontSize="24" Foreground="{DynamicResource B.Muted}" HorizontalAlignment="Center"/>
