@@ -2003,4 +2003,8 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
   request numbers; "fit" shows a tall plan at the width and scrolls down (whole only at 80 % or more); a selected object's order badge is outlined.
 - Tests: `tests/MigGui.View.Tests.ps1` (49), `tests/MigGui.Window.Tests.ps1` (65), the planner's places in the rubric, cut-text, selection and speed audits, the frame tool
   in `tests/Fix3.ReviewSet.Tests.ps1`, the documents in `tests/Docs.Tests.ps1`. Defects the tests found first are listed in `docs/MIG-GUI.md` section 4.
+- Found by reading the frames and repaired, red then green: "Make the plan" was two screens below the fold with ten servers (now a bar under the list); every
+  card of a server was as tall as the tallest (now each row by itself). The release zip ships README's new image (`docs/img/mig-gui/answer.png`).
+- The history check got one exact, case-sensitive exception: four bytes of compressed pixel data in a demo-world frame read like a host name (not a name; the file is
+  in pushed history, which is never rewritten).
 - Next: an independent check of the page; open points: ROADMAP, "MIG-GUI follow-ups" (MG-1 to MG-6).

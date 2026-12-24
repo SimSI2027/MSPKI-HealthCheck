@@ -51,7 +51,8 @@ $top = 'MSPKI-HealthCheck'
 # pages below are the ones they link (and the check further down fails the build when a shipped page links a document that is missing).
 $linkedDocs = @('docs/AUDIT-4.md', 'docs/AUDIT-4-VERIFY.md', 'docs/CHECK-3A.md', 'docs/FIX-15.md', 'docs/PROGRESS.md', 'docs/REQUIREMENTS.md', 'docs/ROADMAP.md', 'docs/HOWTO/quantum-readiness.md')
 # FIX-3C (owner decision D86): the images and animations those pages show. Nothing else of the site folder ships.
-$linkedMedia = @('site/assets/media/discovery.gif')
+# MIG-GUI: README shows one frame of the "Plan a migration" page (the fictional demo world).
+$linkedMedia = @('site/assets/media/discovery.gif', 'docs/img/mig-gui/answer.png')
 $allowed = '^' + $top + '/(Invoke-MspkiHealthCheck\.ps1|Start-MspkiHealthCheckGui\.ps1|README\.md|LICENSE(\.(txt|md))?|docs/TESTING\.md|docs/TEST-ROUND-1\.md|docs/USER-GUIDE\.md|docs/CHANGELOG\.md|docs/HOWTO/watch-list\.md|' + ((@($linkedDocs + $linkedMedia) | ForEach-Object { [regex]::Escape($_) }) -join '|') + '|tests/fixtures/demo-results\.json|src/[^\\]+)$'
 $required = @('Invoke-MspkiHealthCheck.ps1', 'Start-MspkiHealthCheckGui.ps1', 'README.md', 'docs/TESTING.md', 'docs/TEST-ROUND-1.md', 'docs/USER-GUIDE.md', 'docs/CHANGELOG.md', 'docs/HOWTO/watch-list.md', 'tests/fixtures/demo-results.json', 'src/MspkiHealthCheck.psd1', 'src/MspkiHealthCheck.psm1', 'src/BuildInfo.psd1', 'LICENSE') + $linkedDocs + $linkedMedia
 

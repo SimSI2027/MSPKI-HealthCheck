@@ -73,6 +73,11 @@ in all three states (columns: servers; CA, key, database and roles; addresses; a
 - **Developer frames:** `tools\dev\Render-MspkiMigrationFrames.ps1` hands a results file over as a run of the window, because a plan
   from a file opened from disk is for reading only.
 
+- **The button that makes the plan never scrolls away.** A run with ten servers has two screens of cards; "Make the plan" and its
+  line stand in a bar under the list. For an offline root the line says that a results file made on the root can be added further
+  down. The cards stand two in a row, and a row is as tall as its taller card (not as tall as the tallest card of the list).
+- **The two cards of the answer keep their own height:** a short "How hard is it?" beside a long "What this run did not read" is not
+  stretched into an empty box.
 - **Fit on the map:** a real plan is tall (a column of templates), so shown whole it would sit at 60 % with text too small to read.
   "Fit" shows the whole plan only when that keeps it at 80 % or more; otherwise the plan fits the width and scrolls down.
 - **Defects the tests found before a reader could** (each red first, then repaired): a run shown while the page was open left the page

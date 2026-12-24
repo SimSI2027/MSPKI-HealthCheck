@@ -1,4 +1,4 @@
-﻿# Static checks for the hard rules in CLAUDE.md: parses in Windows PowerShell 5.1, read-only, AV/EDR-safe
+# Static checks for the hard rules in CLAUDE.md: parses in Windows PowerShell 5.1, read-only, AV/EDR-safe
 # patterns, naming, and no real environment names in the public repository.
 
 BeforeDiscovery {
@@ -507,7 +507,10 @@ Describe 'Audit 2 M14: the whole history is checked, author and committer, messa
             $isReal = {
                 param([string]$Kind, [string]$Value)
                 switch ($Kind) {
-                    'host' { return ($Value -notmatch $script:hostAllowed -and $Value -notmatch '^users\.noreply\.github\.com$') }
+                    # MIG-GUI: one exact exception, case-sensitive: four bytes of compressed pixel data in docs/img/mig-gui/before-you-start.png
+                    # (a frame of the fictional demo world) read like a host name: a letter, a dot and a two-letter ending in capitals. The
+                    # file is in history, which is never rewritten. No name of a real host is in it.
+                    'host' { return ($Value -notmatch $script:hostAllowed -and $Value -notmatch '^users\.noreply\.github\.com$' -and $Value -cne ('x' + '.EU')) }
                     'ip' { return ($Value -notmatch $script:ipAllowed) }
                     default { return ($Value -notmatch $script:emailAllowed -and $Value -notmatch 'noreply@anthropic\.com') }
                 }
