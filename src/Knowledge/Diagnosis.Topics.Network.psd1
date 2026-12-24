@@ -488,7 +488,7 @@
             What = 'For an address you listed, this computer could not complete a TLS handshake, so its certificate was not read. Nothing is known about the certificate from this run.'
             Sources = @('S42', 'S58')
             Causes = @(
-                @{ Id = 'not-reachable'; Cause = 'The address cannot be reached from this computer: the name does not resolve, nothing listens on the port, or a firewall between the networks drops the traffic.'
+                @{ Id = 'not-reachable'; Cause = 'The address cannot be reached from this computer: the name does not resolve (or its name server is too slow), nothing listens on the port, or a firewall between the networks drops the traffic.'
                    Confirm = @('Resolve-DnsName <Host> -DnsOnly', 'Test-NetConnection <Host> -Port <Port>', 'Try from a computer on the same network as the address.')
                    Fix = @('Check the address and port you listed; if a firewall is meant to block this path, run the check from a computer that may reach the address.')
                    Signals = @(@{ When = 'StatusCode=(DNS_FAIL|TCP_FAIL|TIMEOUT)'; Weight = 40; Because = 'the name did not resolve or no TCP connection was made' }) }

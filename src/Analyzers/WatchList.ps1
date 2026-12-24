@@ -99,17 +99,18 @@ function Get-MspkiWatchedCertificateResult {
     if ($null -eq $leaf) {
         $code = [string]$Tls.Code
         if ($code -notin @('DNS_FAIL', 'TCP_FAIL', 'TIMEOUT', 'TLS_HANDSHAKE_FAIL')) { $code = 'TLS_HANDSHAKE_FAIL' }
+        $slowName = ($null -ne $Tls.PSObject.Properties['NameTimedOut'] -and [bool]$Tls.NameTimedOut)
         $why = switch ($code) {
             'DNS_FAIL' { 'the name does not resolve on this computer' }
             'TCP_FAIL' { 'no TCP connection to port {0}' -f $Target.Port }
-            'TIMEOUT' { 'no answer on port {0} in time' -f $Target.Port }
+            'TIMEOUT' { if ($slowName) { 'the name server did not answer for {0} in time' -f $Target.Host } else { 'no answer on port {0} in time' -f $Target.Port } }
             default { 'the TLS handshake did not complete' }
         }
         $layers = @{ DiscoveryStatus = 'NotApplicable' }
         switch ($code) {
             'DNS_FAIL' { $layers.DnsStatus = 'Fail' }
             'TCP_FAIL' { $layers.TcpStatus = 'Fail' }
-            'TIMEOUT' { $layers.TcpStatus = 'Timeout' }
+            'TIMEOUT' { if ($slowName) { $layers.DnsStatus = 'Timeout' } else { $layers.TcpStatus = 'Timeout' } }
             default { $layers.TcpStatus = 'Pass'; $layers.TlsStatus = 'Fail' }
         }
         $row.Status = 'Warning'; $row.Code = $code
@@ -283,7 +284,10 @@ function Invoke-MspkiWatchListAnalysis {
             continue
         }
         Assert-MspkiNotCancelled
-        $tls = Test-MspkiTlsEndpoint -HostName $t.Host -Port $t.Port -TimeoutMs ($TimeoutSeconds * 1000)
+        # The name first, so that a slow name server is not reported as a silent port.
+        $dns = Resolve-MspkiDnsName -HostName $t.Host -TimeoutMs ($TimeoutSeconds * 1000)
+        if ([string]$dns.Status -eq 'Timeout') { $tls = [pscustomobject]@{ Code = 'TIMEOUT'; Protocol = ''; ServerCertificate = $null; Error = [string]$dns.Error; ElapsedMs = $dns.ElapsedMs; NameTimedOut = $true } }
+        else { $tls = Test-MspkiTlsEndpoint -HostName $t.Host -Port $t.Port -TimeoutMs ($TimeoutSeconds * 1000) }
         $res = Get-MspkiWatchedCertificateResult -Target $t -Tls $tls -Thresholds $Thresholds -Now $Now
         [void]$findings.Add($res.Finding)
         [void]$rows.Add($res.Row)
