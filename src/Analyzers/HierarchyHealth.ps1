@@ -39,7 +39,10 @@ function Test-MspkiPublicationProtocol {
         # is said only when an HTTP address returned the object in this run; otherwise the design is stated and the fetch is "not shown".
         [AllowNull()][hashtable]$UrlOutcome = $null,
         # The user asked for a run without network requests: nothing fetched is then a choice, not a check that could not be completed.
-        [switch]$SkipNetwork
+        [switch]$SkipNetwork,
+        # LAB-7: where the URLs come from. 'CA': its own settings (what it writes into new certificates). 'Certificate': one certificate it issued,
+        # and its settings were not read. 'OlderCertificate': one certificate it issued, while its settings already name an HTTP address.
+        [ValidateSet('CA', 'Certificate', 'OlderCertificate')][string]$Basis = 'CA'
     )
     $ldap = @($Urls | Where-Object { $_ -match '^(?i)ldaps?://' })
     $http = @($Urls | Where-Object { $_ -match '^(?i)https?://' })
@@ -69,10 +72,42 @@ function Test-MspkiPublicationProtocol {
         return (New-MspkiHierarchyFinding -P $p -EntityIds $EntityIds)
     }
     $p += @{ Status = 'Warning'; StatusCode = 'CONFIG_RISK'; Severity = 'Medium'
-        Message = ('{0} publishes its {1} only over LDAP ({2}, no HTTP address). Only computers that can query this forest''s Active Directory can fetch it.' -f $IssuerName, $what, $(if ($ldap.Count -eq 1) { '1 address' } else { '{0} addresses' -f $ldap.Count }))
+        # One certificate says what the CA wrote on the day it issued it, never what the CA does today: the sentence says which of the two was read.
+        Message = ($(switch ($Basis) {
+                    'Certificate' { 'A certificate issued by {0} names its {1} only over LDAP ({2}, no HTTP address). Only computers that can query this forest''s Active Directory can fetch it. What the CA writes into new certificates was not read in this run.' }
+                    'OlderCertificate' { 'An earlier certificate issued by {0} names its {1} only over LDAP ({2}, no HTTP address). Only computers that can query this forest''s Active Directory can fetch it. The CA now writes an HTTP address into new certificates, so this ends when that certificate is renewed.' }
+                    default { '{0} publishes its {1} only over LDAP ({2}, no HTTP address). Only computers that can query this forest''s Active Directory can fetch it.' }
+                }) -f $IssuerName, $what, $(if ($ldap.Count -eq 1) { '1 address' } else { '{0} addresses' -f $ldap.Count }))
         Notes = $(if ($Kind -eq 'CDP') { 'Devices that are not domain members (phones, Intune/SCEP devices, partners, VPN or web clients outside the network, Linux and appliances) cannot download the CRL, so they cannot check revocation: depending on their settings they reject the certificate or skip the check.' } else { 'Devices that are not domain members cannot download the issuing CA certificate, so they cannot build the chain unless the certificate is already installed on them.' })
-        Remediation = ('On {0} (Extensions tab): add an HTTP {1} location on a web server that every client can reach, publish the file there, and keep the LDAP location after it if you want. It only affects certificates issued after the change; existing certificates keep their URLs until they are renewed.' -f $IssuerName, $(if ($Kind -eq 'CDP') { 'CRL distribution point (with "Include in the CDP extension of issued certificates")' } else { 'AIA (with "Include in the AIA extension of issued certificates")' })) }
+        Remediation = $(if ($Basis -eq 'OlderCertificate') { 'Renew the certificate named in the evidence: the new one gets the HTTP address that {0} writes today. Nothing has to change on the CA.' -f $IssuerName } else { ('On {0} (Extensions tab): add an HTTP {1} location on a web server that every client can reach, publish the file there, and keep the LDAP location after it if you want. It only affects certificates issued after the change; existing certificates keep their URLs until they are renewed.' -f $IssuerName, $(if ($Kind -eq 'CDP') { 'CRL distribution point (with "Include in the CDP extension of issued certificates")' } else { 'AIA (with "Include in the AIA extension of issued certificates")' })) }) }
     return (New-MspkiHierarchyFinding -P $p -EntityIds $EntityIds)
+}
+
+function Get-MspkiPublicationBasis {
+    <#
+    .SYNOPSIS
+    LAB-7: which list of addresses says how a CA publishes. What it publishes today is what its own settings say; a certificate it issued earlier can name
+    LDAP only while the CA already writes an HTTP address, or name an HTTP address that the CA no longer writes. Pure.
+    .PARAMETER Urls
+    The addresses read from a certificate the CA issued (or from the CA itself, when From says so).
+    .PARAMETER CaUrls
+    The addresses in the CA's own settings; empty when they were not read.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)][string]$Kind, [AllowEmptyCollection()][AllowNull()][string[]]$Urls, [string]$From = '', [AllowEmptyCollection()][AllowNull()][string[]]$CaUrls, [string]$CaFrom = '')
+    $web = { param($l) @(@($l) | Where-Object { $_ -match '^(?i)https?://' }) }
+    $r = [pscustomobject]@{ Urls = @($Urls | Where-Object { $_ }); From = $From; Basis = 'Certificate'; Note = '' }
+    if ($From -eq $CaFrom) { $r.Basis = 'CA'; return $r }
+    $set = @(@($CaUrls) | Where-Object { $_ -match '^(?i)(https?|ldaps?)://' })
+    if ($set.Count -eq 0) { return $r }
+    $r.Basis = 'CA'
+    if (@(& $web $set).Count -gt 0) {
+        if (@(& $web $Urls).Count -eq 0) { $r.Basis = 'OlderCertificate'; $r.Note = 'The CA now writes: ' + ($set -join ' ; ') }
+        return $r
+    }
+    if (@(& $web $Urls).Count -gt 0) { $r.Urls = $set; $r.From = $CaFrom; $r.Note = 'An earlier certificate still names an HTTP address: ' + (@(& $web $Urls) -join ' ; ') }
+    else { $r.Note = 'The settings of the CA itself say the same.' }
+    return $r
 }
 
 function Get-MspkiRetrievalUrlKey {
@@ -935,6 +970,7 @@ function Invoke-MspkiHierarchyAnalysis {
         $cur = @($live[$ca.Name].SigningCertificates) | Select-Object -Last 1
         if ($null -eq $cur) { continue }
         if (-not $issuers.ContainsKey($ca.Name)) { $issuers[$ca.Name] = @{ AIA = @(); CDP = @(); From = ''; Ids = @() } }
+        $issuers[$ca.Name].LiveAIA = @($cur.AiaUrls | Where-Object { $_ }); $issuers[$ca.Name].LiveCDP = @($cur.CdpUrls | Where-Object { $_ })
         if ($issuers[$ca.Name].AIA.Count -eq 0) { $issuers[$ca.Name].AIA = @($cur.AiaUrls | Where-Object { $_ }) }
         if ($issuers[$ca.Name].CDP.Count -eq 0) { $issuers[$ca.Name].CDP = @($cur.CdpUrls | Where-Object { $_ }) }
         if (-not $issuers[$ca.Name].From) { $issuers[$ca.Name].From = ('URL properties of {0} (what it writes into the certificates it issues)' -f $ca.Name) }
@@ -973,8 +1009,10 @@ function Invoke-MspkiHierarchyAnalysis {
         $caId = Get-MspkiCAIdByName -Name $iname
         foreach ($k in @('AIA', 'CDP')) {
             $ids = @(@($caId) + @($i[$k] | ForEach-Object { Get-MspkiEndpointEntityId -Url $_ }) | Where-Object { $_ })
-            $f = Test-MspkiPublicationProtocol -IssuerName $iname -Kind $k -Urls @($i[$k]) -Sources @('Analysis:Hierarchy', $i.From) -EntityIds $ids -UrlOutcome $urlOutcome -SkipNetwork:$SkipNetwork
-            if ($null -ne $f) { $f.Evidence = [string[]](@($f.Evidence) + ('From: {0}' -f $i.From)); [void]$out.Add($f) }
+            $own = 'URL properties of {0} (what it writes into the certificates it issues)' -f $iname
+            $pb = Get-MspkiPublicationBasis -Kind $k -Urls @($i[$k]) -From ([string]$i.From) -CaUrls @($i['Live' + $k]) -CaFrom $own
+            $f = Test-MspkiPublicationProtocol -IssuerName $iname -Kind $k -Urls $pb.Urls -Sources @('Analysis:Hierarchy', $pb.From) -EntityIds $ids -UrlOutcome $urlOutcome -SkipNetwork:$SkipNetwork -Basis $pb.Basis
+            if ($null -ne $f) { $f.Evidence = [string[]](@($f.Evidence) + ('From: {0}' -f $pb.From) + @($pb.Note | Where-Object { $_ })); [void]$out.Add($f) }
             $f = Test-MspkiRetrievalOrder -IssuerName $iname -Kind $k -Urls @($i[$k]) -UrlOutcome $urlOutcome -From $i.From -EntityIds $ids
             if ($null -ne $f) { [void]$out.Add($f) }
         }
