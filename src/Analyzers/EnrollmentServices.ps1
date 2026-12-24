@@ -326,8 +326,8 @@ function Test-MspkiEnrollmentEndpoint {
                     $tf = Get-MspkiTlsFailureText -Tls $tls -HostName $n.Host
                     if ($tf.Everyone) {
                         # LAB-7: an expired certificate, or one without this name, stops every client, whatever it trusts: nobody enrolls through
-                        # this address. It was a Warning without a severity, and the Overview did not show it.
-                        $out.State = 'Failing'
+                        # this address. It was a Warning without a severity, and the Overview did not show it. (The state stays "not confirmed":
+                        # HTTPS did not answer at the HTTP level, so the plain-HTTP variant is not asked either.)
                         [void]$out.Findings.Add((& $mk 'Fail' $tls.Code ('{0} endpoint {1}: {2} (Failing). Nobody can enroll through this address.' -f $label, $n.Host, $tf.Text) @(('TLS error: {0}' -f $tls.Error)) ))
                     }
                     else {
@@ -626,6 +626,13 @@ function Invoke-MspkiEnrollmentServiceAnalysis {
                 -Confidence 'Inferred' -Sources 'Constructed:CESHost' -Scope 'Local' -Layers @{ DiscoveryStatus = 'Pass'; DnsStatus = 'Pass'; TcpStatus = 'Pass'; HttpStatus = 'Pass' } `
                 -Message ('The enrollment policy service (CEP) answers at its standard addresses on {0}, the host of the published CES of {1}: {2}. Not tested further (no sign-in); CEP addresses are not in Active Directory, so whether clients use them cannot be seen from here.' -f $h, $cas, ($parts -join '; ')) `
                 -Evidence $ev -Notes $cepNote))
+        }
+        elseif ($u.Rows.Count -gt 0 -and @($u.Rows | Where-Object { [string]$_.Summary -match '^(DNS|TCP|TLS) ' }).Count -eq $u.Rows.Count) {
+            # LAB-7: no request reached the host (name, port or TLS failed), so "no policy service answered" would claim a check that was not made.
+            [void]$findings.Add((New-MspkiFinding -Stage 'Probe' -Category 'CEP' -Role 'CEPEndpoint' -Target $h -RelatedCA $cas -Status 'Skipped' -StatusCode 'NOT_APPLICABLE' `
+                -Confidence 'Inferred' -Sources 'Constructed:CESHost' -Scope 'Local' -Layers @{ DiscoveryStatus = 'Pass' } `
+                -Message ('The enrollment policy service (CEP) on {0} could not be asked: this computer gets no working secure connection to that host, which is also the host of the published CES of {1}. Whether a policy service runs there is not known.' -f $h, $cas) `
+                -Evidence $ev -Notes ('Repair the connection first (see the CES finding of this host), then run the check again. ' + $cepNote)))
         }
         else {
             [void]$findings.Add((New-MspkiFinding -Stage 'Probe' -Category 'CEP' -Role 'CEPEndpoint' -Target $h -RelatedCA $cas -Status 'NotApplicable' -StatusCode 'NOT_DISCOVERED' `

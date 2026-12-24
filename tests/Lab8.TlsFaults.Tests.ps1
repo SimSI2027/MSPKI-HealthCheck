@@ -54,6 +54,44 @@ Describe 'An enrollment address whose web certificate every client refuses' {
     }
 }
 
+Describe 'The policy service (CEP) on a host that no request can reach' {
+    BeforeAll {
+        # The whole enrollment-service analysis of one CA whose published CES host fails at <Layer>; $Plain collects the requests that were still sent.
+        $script:analyse = {
+            param($Tls, [string]$Layer = 'TLS')
+            Mock -ModuleName MspkiHealthCheck Resolve-MspkiDnsName { [pscustomobject]@{ Status = 'Pass'; StatusCode = 'OK'; Addresses = @('192.0.2.30'); Error = '' } }
+            $script:tcpAnswer = $(if ($Layer -eq 'TCP') { [pscustomobject]@{ Status = 'Fail'; StatusCode = 'TCP_FAIL'; Error = 'refused' } } else { [pscustomobject]@{ Status = 'Pass'; StatusCode = 'OK'; Error = '' } })
+            Mock -ModuleName MspkiHealthCheck Test-MspkiTcpPort { $script:tcpAnswer }
+            $script:tlsAnswer = $Tls
+            Mock -ModuleName MspkiHealthCheck Test-MspkiTlsEndpoint { $script:tlsAnswer }
+            Mock -ModuleName MspkiHealthCheck Test-MspkiEnrollmentPlainHttp { New-MspkiFinding -Category 'CES' -Target 'plain' -Status 'Information' -StatusCode 'OK' -Sources 'test' -Message 'plain HTTP was asked' }
+            InModuleScope MspkiHealthCheck {
+                [void](Initialize-MspkiRun); Reset-MspkiLeadRegistry -LocalDomains @('corp.example.test'); Reset-MspkiProbeCache; Set-MspkiWebProbeOption
+                $url = 'https://enroll.corp.example.test/Example-Sub-CA2_CES_Kerberos/service.svc/CES'
+                $inv = [pscustomobject]@{ CepPolicies = @(); EnterpriseCAs = @([pscustomobject]@{ Name = 'Example-Sub-CA2'; DnsHostName = 'enroll.corp.example.test'; EnrollmentServers = @([pscustomobject]@{ Url = $url; AuthName = 'Kerberos'; AuthType = 2; Priority = 1; RenewalOnly = $false }) }) }
+                $inv.EnterpriseCAs[0].DnsHostName = 'sub-ca02.corp.example.test'
+                [void](Add-MspkiLead -Url $url -Kind 'CES' -Source 'AD:EnrollmentServices:msPKI-Enrollment-Servers' -Origin 'x' -RelatedCA 'Example-Sub-CA2')
+                @(Invoke-MspkiEnrollmentServiceAnalysis -Discovery ([pscustomobject]@{ Inventory = $inv }) -TimeoutSeconds 2)
+            }
+        }
+    }
+    It 'is reported as not asked when <Name>, never as "no policy service answered", and plain HTTP is not tried' -ForEach @(
+        @{ Name = 'the web certificate has expired'; Layer = 'TLS'; Code = 'OBJECT_EXPIRED' }
+        @{ Name = 'the web certificate has another name'; Layer = 'TLS'; Code = 'TLS_NAME_MISMATCH' }
+        @{ Name = 'the port is closed'; Layer = 'TCP'; Code = 'OBJECT_EXPIRED' }
+    ) {
+        $f = & $script:analyse (& $script:tls $Code -NotAfter '2026-01-24T01:14:11Z' -Names @('other.corp.example.test')) -Layer $Layer
+        $c = @($f | Where-Object { $_.Category -eq 'CEP' -and $_.Target -eq 'enroll.corp.example.test' })
+        $c.Count | Should -Be 1
+        $c[0].Status | Should -Be 'Skipped'
+        $c[0].Message | Should -Match 'could not be asked'
+        $c[0].Message | Should -Not -Match 'No enrollment policy service'
+        @($f | Where-Object { $_.Message -eq 'plain HTTP was asked' }).Count | Should -Be 0
+        $x = InModuleScope MspkiHealthCheck -Parameters @{ F = $f } { param($F) Get-MspkiExitCode -Findings $F }
+        $x | Should -Be 4 -Because 'the published address fails; the run itself is complete, so not 5'
+    }
+}
+
 Describe 'An enrollment address whose web certificate this computer does not trust' {
     It 'a self-signed certificate is named as one, and stays a Warning, now with a severity' {
         $f = @(& $script:probe (& $script:tls 'TLS_UNTRUSTED_ROOT' -Issuer 'CN=enroll.corp.example.test' -Chain @('UntrustedRoot')))
