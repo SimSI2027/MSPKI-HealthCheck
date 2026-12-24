@@ -136,3 +136,51 @@ Describe 'A server that sends its answer one byte at a time' {
         $f[0].Diagnosis.Causes[0].Id | Should -Be 'slow-server'
     }
 }
+
+Describe 'All addresses of one web host, read together' {
+    BeforeAll {
+        # The three addresses of one CA on one host, probed by the product, then linked and explained as a run does it.
+        $script:host3 = {
+            param([string[]]$Paths = @('/gone/Example-Sub-CA.crl', '/gone/Example-Sub-CA+.crl', '/gone/Example-Sub-CA.crt'), [string]$Tcp = '')
+            if ($Tcp) {
+                $answer = InModuleScope MspkiHealthCheck -Parameters @{ S = $Tcp } { param($S)
+                    $r = New-MspkiProbeResult -Probe 'TCP' -Target '127.0.0.1:80'; $r.Status = $S
+                    if ($S -eq 'Timeout') { $r.StatusCode = 'TIMEOUT'; $r.Error = 'No TCP connection within 5000 ms.' } else { $r.StatusCode = 'TCP_FAIL'; $r.Error = 'No connection could be made because the target machine actively refused it 127.0.0.1:80'; $r | Add-Member -NotePropertyName Refused -NotePropertyValue $true -Force }
+                    $r }
+                Mock -ModuleName MspkiHealthCheck Test-MspkiTcpPort { $answer }.GetNewClosure()
+            }
+            InModuleScope MspkiHealthCheck -Parameters @{ B = $script:server.Base; P = $Paths; Sub = $script:sub.Public } {
+                param($B, $P, $Sub)
+                [void](Initialize-MspkiRun); Reset-MspkiLeadRegistry -LocalDomains @('corp.example.test')
+                $f = @(foreach ($x in $P) {
+                        $lead = Add-MspkiLead -Url ($B + $x) -Kind $(if ($x -like '*.crt') { 'AIA' } else { 'CDP' }) -Source 'test:source' -Origin 'test'
+                        (Test-MspkiLeadEndpoint -Lead $lead -Url ($B + $x) -ExpectedIssuer @($Sub.Subject) -KnownCertificate @{ $Sub.Thumbprint = $Sub }).Findings })
+                [void](Add-MspkiFindingCorrelation -Findings $f)
+                [void](Add-MspkiFindingDiagnosis -Findings $f)
+                $f
+            }
+        }
+    }
+    It 'every file of the host answers 404: the wrong server or a missing folder comes first, also for the delta CRL with its plus sign' {
+        $f = @(& $script:bad (& $script:host3))
+        $f.Count | Should -Be 3
+        @($f | ForEach-Object StatusCode | Select-Object -Unique) | Should -Be @('HTTP_404')
+        @($f | ForEach-Object { $_.Diagnosis.Causes[0].Id } | Select-Object -Unique) | Should -Be @('wrong-virtual-dir')
+    }
+    It 'one other file of the host arrives: the missing one is a lost file, and a missing delta CRL is still about its plus sign' {
+        $f = @(& $script:bad (& $script:host3 @('/good.crl', '/gone/Example-Sub-CA+.crl', '/gone/Example-Sub-CA.crt')))
+        $f.Count | Should -Be 2
+        ($f | Where-Object Endpoint -like '*+.crl').Diagnosis.Causes[0].Id | Should -Be 'double-escaping'
+        ($f | Where-Object Endpoint -like '*.crt').Diagnosis.Causes[0].Id | Should -Not -Be 'wrong-virtual-dir'
+    }
+    It 'nothing answers at the address of the host: the server that is off, or an old DNS record, comes before a firewall' {
+        $f = @(& $script:bad (& $script:host3 -Tcp 'Timeout'))
+        $f.Count | Should -Be 3
+        @($f | ForEach-Object { $_.Diagnosis.Causes[0].Id } | Select-Object -Unique) | Should -Be @('host-off')
+        ($f[0].Evidence -join "`n") | Should -Match 'Linked: nothing answered at 127\.0\.0\.1 in this run \(tried: TCP \d+\)\.'
+    }
+    It 'a refused connection is an answer: the computer is there' {
+        $f = @(& $script:bad (& $script:host3 -Tcp 'Fail'))
+        ($f | ForEach-Object { $_.Evidence }) -join "`n" | Should -Not -Match 'nothing answered at'
+    }
+}

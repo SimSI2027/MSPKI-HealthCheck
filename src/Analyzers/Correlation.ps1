@@ -88,6 +88,44 @@ function Get-MspkiSilentHostPort {
     return @($ports)
 }
 
+function Add-MspkiWebHostLink {
+    <#
+    .SYNOPSIS
+    LAB-7: what all CRL and CA certificate addresses of ONE web host say together. Returns the number of evidence lines added.
+
+    .DESCRIPTION
+    - Every address of the host answers 404 (at least two, for two different files): no PKI file at all came from that host, so the name leads
+      to another server or the whole folder is missing; one lost file, or a plus sign in one name, is not the explanation.
+    - No TCP port that the run tried on the host answered, and nothing else in the run got an answer from it: the server is off or the name
+      leads to an address without a computer. A refused connection is an answer (the computer is there).
+    #>
+    param([AllowEmptyCollection()][object[]]$Findings = @())
+    $added = 0; $byHost = @{}
+    foreach ($f in $Findings) {
+        if ($null -eq $f -or [string]$f.Endpoint -notmatch '^(?i)https?://') { continue }
+        $h = Get-MspkiFindingHostName -Finding $f
+        if (-not $byHost.ContainsKey($h)) { $byHost[$h] = New-Object System.Collections.ArrayList }
+        [void]$byHost[$h].Add($f)
+    }
+    foreach ($h in @($byHost.Keys)) {
+        $probe = @($byHost[$h] | Where-Object { [string]$_.Stage -eq 'Probe' -and [string]$_.Status -notin @('Skipped', 'NotApplicable') })
+        $files = @($probe | Where-Object { [string]$_.Category -in @('AIA', 'CDP', 'CRL') -and [string]$_.Status -in @('Critical', 'Fail', 'Warning', 'Error') })
+        if ($files.Count -eq 0) { continue }
+        $lost = @($files | Where-Object { [string]$_.StatusCode -eq 'HTTP_404' })
+        if ($lost.Count -gt 1 -and @($probe | Where-Object { [string]$_.Category -in @('AIA', 'CDP', 'CRL') -and [string]$_.StatusCode -ne 'HTTP_404' }).Count -eq 0) {
+            $n = @($lost | ForEach-Object { [string]$_.Endpoint } | Select-Object -Unique).Count
+            if ($n -gt 1) { foreach ($f in $lost) { if (Add-MspkiFindingEvidenceLine -Finding $f -Line ('Linked: all {0} CRL and CA certificate addresses on {1} answered 404 in this run: not one PKI file came from this host.' -f $n, $h)) { $added++ } } }
+        }
+        $mute = @($files | Where-Object { [string]$_.TcpStatus -eq 'Timeout' })
+        if ($mute.Count -gt 0 -and @($byHost[$h] | Where-Object { [string]$_.TcpStatus -in @('Pass', 'Fail') }).Count -eq 0 -and
+            @($Findings | Where-Object { $null -ne $_ -and ([string]$_.Target).Trim() -eq $h -and [string]$_.TcpStatus -in @('Pass', 'Fail') }).Count -eq 0) {
+            $ports = @($mute | ForEach-Object { $u = $null; if ([uri]::TryCreate([string]$_.Endpoint, [UriKind]::Absolute, [ref]$u)) { $u.Port } } | Sort-Object -Unique)
+            foreach ($f in $mute) { if (Add-MspkiFindingEvidenceLine -Finding $f -Line ('Linked: nothing answered at {0} in this run (tried: TCP {1}).' -f $h, ($ports -join ', '))) { $added++ } }
+        }
+    }
+    return $added
+}
+
 function Add-MspkiFindingCorrelation {
     <#
     .SYNOPSIS
@@ -173,6 +211,7 @@ function Add-MspkiFindingCorrelation {
             }
         }
     }
+    $added += Add-MspkiWebHostLink -Findings $all
     # FIX-6 (AUDIT-6B A6B-45): a stopped CA names the service addresses probed in this run that serve it (their RelatedCA names it), and
     # each of them says that the CA behind it is not running. Only addresses whose own probe tied them to the CA; nothing is inferred.
     $svcWord = @{ CES = 'enrollment web service (CES)'; CEP = 'enrollment policy web service (CEP)'; WebEnrollment = 'Web Enrollment'; NDES = 'NDES (SCEP)'; OCSP = 'OCSP responder' }

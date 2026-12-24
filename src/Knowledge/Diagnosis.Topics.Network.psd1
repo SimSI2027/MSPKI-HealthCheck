@@ -60,6 +60,10 @@
                    Confirm = @('Run the tool again; compare the time with another request to the same host.', 'On the server (owner): check CPU, memory and the web server application pool.')
                    Fix = @('Reduce the load or fix the slow component; raise -TimeoutSeconds only to learn whether the server answers eventually.')
                    Signals = @(@{ When = 'TcpStatus=Pass'; Weight = 25; Because = 'the TCP connection worked, so the server is up but slow to answer' }) }
+                @{ Id = 'host-off'; Cause = 'No computer answers at this address: the server is switched off, or its name leads to an address that it no longer has (an old DNS record).'
+                   Confirm = @('Is the server on? Sign in to it, or look at it in the virtual machine console.', 'Resolve-DnsName <Host>: is this still the address of that server?', 'If it is on and the address is right, test from a computer in its own network: if it answers there, a firewall is in between.')
+                   Fix = @('Start the server, or correct its DNS record. Then run the check again.')
+                   Signals = @(@{ When = 'nothing answered at '; Weight = 60; Because = 'nothing in this run got an answer from this host, on any port that was tried' }) }
                 @{ Id = 'dns-slow'; Cause = 'DNS did not answer in time (an unreachable DNS server in the list).'
                    Confirm = @('Resolve-DnsName <Host> -DnsOnly', 'Get-DnsClientServerAddress')
                    Fix = @('Remove or repair the dead DNS server entry.')
@@ -161,9 +165,10 @@
                    Confirm = @('List the web folder and compare each character of the file name with the URL in the certificate.')
                    Fix = @('Copy the file under the exact name the URL uses, or correct the extension for new certificates.')
                    Signals = @(@{ When = 'Category=AIA'; Weight = 15; Because = 'CA certificate file names change after a renewal with a new key' }) }
-                @{ Id = 'wrong-virtual-dir'; Cause = 'The virtual directory or the host name is wrong, or the site does not serve that host header (a retired web server answers for the name).'
-                   Confirm = @('Open the base URL (without the file name) and look at what the site serves.')
-                   Fix = @('Fix the binding, virtual directory or the DNS alias so that the name leads to the right site.') }
+                @{ Id = 'wrong-virtual-dir'; Cause = 'The name leads to the wrong web server, or the virtual directory of the CRL folder is missing there, or the site does not serve that host name (a retired web server answers for the name).'
+                   Confirm = @('Resolve-DnsName <Host>: is this the address of the web server that holds the CRL folder?', 'On that web server (owner): is there a virtual directory with the first part of the path, and does it point to the CRL folder?')
+                   Fix = @('Correct the DNS record or the alias, or create the virtual directory again, so that the name and the path lead to the CRL folder.')
+                   Signals = @(@{ When = 'not one PKI file came from this host'; Weight = 90; Because = 'every CRL and CA certificate address on this host answered 404, so it is not about one lost file' }) }
             ) }
 
         'HTTP_SERVER_ERROR' = @{
