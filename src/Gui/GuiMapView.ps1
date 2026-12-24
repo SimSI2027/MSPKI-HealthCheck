@@ -91,7 +91,8 @@ function Update-MspkiGuiScoreView {
     $ring.StrokeDashArray = $dash
     $ring.StrokeDashOffset = 0
     $keys = $script:MspkiGuiToneKeys[[string]$Score.Tone]
-    $ring.Stroke = $g.Window.FindResource($keys[3])
+    # By reference (the bars below too), so a theme changed during a run, when no score is there to redraw, is followed at once.
+    $ring.SetResourceReference([System.Windows.Shapes.Shape]::StrokeProperty, $keys[3])
     $ring.Visibility = $(if ($Score.HasScore) { 'Visible' } else { 'Hidden' })
     $ui.TxtScore.Text = $Score.OverallText
     # FINISH-1 B1 (D27): "or lower, out of 100" when administrator-only checks were not read (the number is an upper limit then).
@@ -145,7 +146,7 @@ function Update-MspkiGuiScoreView {
         $track = New-Object System.Windows.Controls.Grid
         $track.Height = 6; $track.VerticalAlignment = 'Center'; $track.Margin = New-Object System.Windows.Thickness(4, 0, 12, 0)
         $bg = New-Object System.Windows.Controls.Border
-        $bg.CornerRadius = New-Object System.Windows.CornerRadius(3); $bg.Background = $g.Window.FindResource('B.Divider')
+        $bg.CornerRadius = New-Object System.Windows.CornerRadius(3); $bg.SetResourceReference([System.Windows.Controls.Border]::BackgroundProperty, 'B.Divider')
         [void]$track.Children.Add($bg)
         [System.Windows.Controls.Grid]::SetColumn($track, 2)
         if ($null -ne $a.Score) {
@@ -156,7 +157,7 @@ function Update-MspkiGuiScoreView {
             $c2 = New-Object System.Windows.Controls.ColumnDefinition; $c2.Width = New-Object System.Windows.GridLength([math]::Max(0.0, 100.0 - $bv), [System.Windows.GridUnitType]::Star)
             $inner.ColumnDefinitions.Add($c1); $inner.ColumnDefinitions.Add($c2)
             $fill = New-Object System.Windows.Controls.Border
-            $fill.CornerRadius = New-Object System.Windows.CornerRadius(3); $fill.Background = $g.Window.FindResource($k[3])
+            $fill.CornerRadius = New-Object System.Windows.CornerRadius(3); $fill.SetResourceReference([System.Windows.Controls.Border]::BackgroundProperty, $k[3])
             $fill.RenderTransformOrigin = New-Object System.Windows.Point(0, 0.5)
             $fill.RenderTransform = New-Object System.Windows.Media.ScaleTransform(1, 1)
             [void]$inner.Children.Add($fill)
@@ -166,7 +167,7 @@ function Update-MspkiGuiScoreView {
         $sc.Text = [string]$a.ScoreText; $sc.FontWeight = 'SemiBold'; $sc.HorizontalAlignment = 'Right'; $sc.VerticalAlignment = 'Center'
         # D-25: an area without findings says "not scored" in words, quietly, with the reason in the row tooltip.
         if ($null -eq $a.Score) { $sc.Text = 'not scored'; $sc.FontWeight = 'Normal'; $sc.SetResourceReference([System.Windows.Controls.TextBlock]::ForegroundProperty, 'B.Muted') }
-        elseif ([string]$a.ScoreText -eq 'partial') { $sc.FontWeight = 'Normal'; $sc.Foreground = $g.Window.FindResource($k[2]) }
+        elseif ([string]$a.ScoreText -eq 'partial') { $sc.FontWeight = 'Normal'; $sc.SetResourceReference([System.Windows.Controls.TextBlock]::ForegroundProperty, $k[2]) }
         # The bar and its number appear together in the build animation.
         [void]$g.AreaFills.Add([pscustomobject]@{ Fill = $(if ($null -ne $a.Score) { $fill } else { $null }); Text = $sc })
         [System.Windows.Controls.Grid]::SetColumn($sc, 3)
@@ -813,7 +814,7 @@ function Update-MspkiGuiRunningHero {
     [void]$dash.Add([math]::Max(0.0001, $pct / 100.0 * $circ)); [void]$dash.Add($circ + 2)
     $ring.StrokeDashArray = $dash
     $ring.StrokeDashOffset = 0
-    $ring.Stroke = $g.Window.FindResource('B.Accent')
+    $ring.SetResourceReference([System.Windows.Shapes.Shape]::StrokeProperty, 'B.Accent')
     $ring.Visibility = 'Visible'
     $ui.TxtScore.Opacity = 1
     $ui.TxtScore.Text = '{0:0}%' -f $pct

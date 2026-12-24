@@ -1616,15 +1616,18 @@ function Invoke-MspkiEndpointAnalysis {
         $k = '{0}|{1}|{2}' -f $crl.IssuerRawHex, $crl.IsDelta, $crl.CAVersion
         if (-not $newest.ContainsKey($k) -or (Compare-MspkiHexNumber $crl.CrlNumber $newest[$k]) -gt 0) { $newest[$k] = [string]$crl.CrlNumber }
     }
-    foreach ($rec in $records) { if ($null -ne $rec.Crl -and (Test-MspkiCrlIssuerSignature -Crl $rec.Crl -Certificates $allCerts).Valid -eq $true) { & $noteNewest $rec.Crl } }
+    # Judging the CRLs is pure computing (signatures), which can take long on a busy computer: a cancelled run stops at the next CRL.
+    foreach ($rec in $records) { Assert-MspkiNotCancelled; if ($null -ne $rec.Crl -and (Test-MspkiCrlIssuerSignature -Crl $rec.Crl -Certificates $allCerts).Valid -eq $true) { & $noteNewest $rec.Crl } }
     foreach ($own in $ownCrls) { if ($null -ne $own.Crl) { & $noteNewest $own.Crl } }
     foreach ($rec in $records) {
+        Assert-MspkiNotCancelled
         $nk = '{0}|{1}|{2}' -f $rec.Crl.IssuerRawHex, $rec.Crl.IsDelta, $rec.Crl.CAVersion
         [void]$findings.Add((Test-MspkiCrlHealth -Record $rec -Certificates $allCerts -Thresholds $Thresholds -NewestNumber $(if ($newest.ContainsKey($nk)) { $newest[$nk] } else { '' })))
     }
     try { Register-MspkiCaOwnCrl -OwnCrls $ownCrls }
     catch { Write-MspkiLog -Level Warning -Message ('Entity graph: could not record the CAs'' own CRLs: {0}' -f $_.Exception.Message) }
     $judgedUrls = @()
+    Assert-MspkiNotCancelled
     if ($ownCrls.Count -gt 0) {
         $pub = Test-MspkiCaCrlPublication -CaCrls $ownCrls -Records @($records) -Certificates $allCerts -Thresholds $Thresholds
         foreach ($f in $pub.Findings) { [void]$findings.Add($f) }
