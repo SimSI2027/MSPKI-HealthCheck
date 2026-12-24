@@ -29,6 +29,9 @@ $script:MspkiGui = $null
 # GUI-8 Priority 2: the Quantum Readiness page (view model and window side).
 . (Join-Path $PSScriptRoot 'GuiQuantum.ps1')
 . (Join-Path $PSScriptRoot 'GuiQuantumPage.ps1')
+# MIG-GUI: the "Plan a migration" page and the Migration view of the Discovery map (view model and window side).
+. (Join-Path $PSScriptRoot 'GuiMigration.ps1')
+. (Join-Path $PSScriptRoot 'GuiMigrationPage.ps1')
 
 function Import-MspkiGuiAssembly {
     <#
@@ -996,6 +999,7 @@ function Clear-MspkiGuiResult {
     foreach ($h in @('FindingHost', 'MapHost', 'ObjHost', 'SvcHost', 'PkiHost')) { Reset-MspkiGuiPaneNav -HostName $h }
     Reset-MspkiGuiPkiPage
     Reset-MspkiGuiQuantumPage
+    try { Reset-MspkiGuiMigrationPage } catch { $null = $_ }
     $ui.SvcList.ItemsSource = $null; $ui.SvcList2.ItemsSource = $null; $g.SvcCards = @(); $g.SvcColumns = 0
     $ui.SvcHost.Content = Get-MspkiGuiEmptyPane -Text 'Select a service or a finding to see its details.'
     $ui.TxtSvcSummary.Text = ''
@@ -1167,6 +1171,8 @@ function Show-MspkiGuiResult {
     try { Update-MspkiGuiReadOnlyBar -Loaded ([bool]$g.NoteIsLoaded) -RunInfo $Data.RunInfo } catch { $null = $_ }
     # GUI-8: the Quantum Readiness page follows the results on show (built when it is opened); the Overview's line follows now.
     try { Set-MspkiGuiQuantumStale -Loaded:([bool]$g.NoteIsLoaded) } catch { $null = $_ }
+    # MIG-GUI: the planner's page follows the results on show too (emptied here; its servers are asked for in the last step of the show).
+    try { Set-MspkiGuiMigrationStale -Loaded:([bool]$g.NoteIsLoaded) } catch { $null = $_ }
     # D-02: an earlier run says so in the headline too ("As of <when>").
     $g.ShownAsOf = ''
     if ([bool]$g.NoteIsLoaded -and $null -ne $Data.RunInfo) { $asOf = ConvertTo-MspkiGuiDateTime -Value $Data.RunInfo.StartedUtc; if ($null -ne $asOf) { $g.ShownAsOf = Format-MspkiGuiTime -Value $asOf } }
@@ -1286,6 +1292,9 @@ function Invoke-MspkiGuiResultStage {
             # GUI-2 Part B: what each finding offers for its repair, worked out in the background worker (the catalog is read there).
             # D28 (FIX-7 V1-01): scripts only for the check this window ran live; a report opened from a file asks as a saved report.
             try { Request-MspkiGuiMapJob -Kind Fix -Options @{ Findings = $findings; Live = [bool](Test-MspkiGuiLiveShown) } } catch { $null = $_ }
+            # MIG-GUI: the servers of the run for "Plan a migration", read in the background worker too, so that the page opens with them.
+            # Asked here, after the Overview started this generation of background work (what is asked before that is dropped).
+            try { if (-not (Get-MspkiGuiMigrationState).ListReady) { Update-MspkiGuiMigrationPage -Force } } catch { $null = $_ }
         }
     }
     $g.StageMs[$Stage] = [double]$stageSw.Elapsed.TotalMilliseconds
@@ -2218,8 +2227,8 @@ function Select-MspkiGuiTab {
     param([int]$Index)
     $ui = $script:MspkiGui.Ui
     # Page indexes are fixed (palette actions and tests use them); "CAs and templates" (GUI-1) is 9 although the navigation shows it third,
-    # and "Quantum Readiness" (GUI-8) is 10 although it stands before Learn.
-    $tabs = @($ui.TabSummary, $ui.TabFindings, $ui.TabMap, $ui.TabTimeline, $ui.TabObjects, $ui.TabServices, $ui.TabHistory, $ui.TabLog, $ui.TabLearn, $ui.TabPki, $ui.TabQuantum)
+    # "Quantum Readiness" (GUI-8) is 10 and "Plan a migration" (MIG-GUI) is 11 although both stand before Learn.
+    $tabs = @($ui.TabSummary, $ui.TabFindings, $ui.TabMap, $ui.TabTimeline, $ui.TabObjects, $ui.TabServices, $ui.TabHistory, $ui.TabLog, $ui.TabLearn, $ui.TabPki, $ui.TabQuantum, $ui.TabMigration)
     if ($Index -ge 0 -and $Index -lt $tabs.Count) { $ui.Tabs.SelectedItem = $tabs[$Index] }
 }
 
@@ -2336,6 +2345,8 @@ function Get-MspkiGuiCommandAvailability {
         actions = ($null -ne $g.Actions -and @($g.Actions).Count -gt 0); score = ($null -ne $g.Score -and [bool]$g.Score.HasScore)
         fixfindings = ($null -ne $g.FixMap -and $g.FixMap.Count -gt 0)
         options = [bool]$ui.ExpOptions.IsEnabled; copylog = (@($ui.LogList.Items).Count -gt 0)
+        migchoose = ($null -ne $g.Data -and $null -eq $g.Run); miganswer = ($null -ne $g.Migration -and $null -ne $g.Migration.View); migdepends = ($null -ne $g.Migration -and $null -ne $g.Migration.View); migmap = ($null -ne $g.Migration -and $null -ne $g.Migration.View)
+        migrunbook = ($null -ne $g.Migration -and $null -ne $g.Migration.View); migprove = ($null -ne $g.Migration -and $null -ne $g.Migration.View); migexport = ($null -ne $g.Migration -and $null -ne $g.Migration.View -and -not $g.Migration.Loaded)
         tlcerts = ($null -ne $g.TlModel -and [int]$g.TlModel.CertCount -gt 0); tlcrls = ($null -ne $g.TlModel -and [int]$g.TlModel.CrlCount -gt 0); tlchain = (@($g.TlChainIds).Count -gt 0)
         histprev = (Test-MspkiGuiHistoryCanComparePrevious); histrefresh = $true; tour = ($ui.PanelResults.Visibility -eq 'Visible'); execsummary = ($null -ne $g.Score)
         pkihier = ($null -ne $g.Pki); pkitpl = ($null -ne $g.Pki); pkiissued = ($null -ne $g.Pki)
@@ -2485,6 +2496,8 @@ function Invoke-MspkiGuiCommand {
         'explain' { Set-MspkiGuiExplainMode -On (-not [bool]$ui.TglExplain.IsChecked) }
         'mapexport' { Select-MspkiGuiTab -Index 2; $ui.RbMapCanvas.IsChecked = $true; Export-MspkiGuiMapPng }
         'mapproblems' { Select-MspkiGuiTab -Index 2; $ui.RbMapCanvas.IsChecked = $true; $ui.ChkMapProblems.IsChecked = $true; $g.MapExpanded = @{}; Update-MspkiGuiMapPage -Fit }
+        # MIG-GUI: the planner's steps, its view of the map and its export.
+        { $_ -in @('migchoose', 'miganswer', 'migdepends', 'migmap', 'migrunbook', 'migprove', 'migexport') } { Invoke-MspkiGuiMigrationCommand -Name $Name }
         'copylog' { & $click $ui.BtnCopyLog; if (@($ui.LogList.Items).Count -gt 0) { [void](Show-MspkiGuiToast -Text 'The run log is on the clipboard.' -Tone Good) } }
     }
 }
@@ -2614,11 +2627,13 @@ function Move-MspkiGuiRegionFocus {
     $content = $null; $details = $null
     if ($sel -eq $ui.TabSummary) { $content = $ui.PanelResults; if ($ui.PanelResults.Visibility -ne 'Visible') { $content = $ui.BtnWelcomeRun } }
     elseif ($sel -eq $ui.TabFindings) { $content = $ui.FindingsGrid; $details = $ui.FindingHost }
+    elseif ($sel -eq $ui.TabMap -and $ui.MapMigPanel.IsVisible) { $content = $(if ($ui.MapMigBody.IsVisible) { $ui.MapMigNodes } else { $ui.BtnMapMigPlan }); $details = $(if ($ui.MapMigNodePane.IsVisible) { $ui.BtnMapMigBack } elseif ($ui.MapMigSeqPane.IsVisible) { $ui.MapMigSeq } else { $null }) }
     elseif ($sel -eq $ui.TabMap) { $content = $(if ($ui.MapTreePanel.IsVisible) { $ui.MapTree } else { $ui.MapViewport }); $details = $ui.MapHost }
     elseif ($sel -eq $ui.TabTimeline) { $content = $(if ($ui.TlChainScroll.IsVisible) { $ui.FltTlChain } else { $ui.TlList }); $details = $ui.TimelineHost }
     elseif ($sel -eq $ui.TabLog) { $content = $ui.LogList }
     elseif ($sel -eq $ui.TabLearn) { $content = $ui.LearnList; $details = $ui.LearnDetailScroll }
     elseif ($sel -eq $ui.TabQuantum) { $content = $(if ($ui.QrScroll.IsVisible) { $ui.QrScroll } else { $null }) }
+    elseif ($sel -eq $ui.TabMigration) { $content = $(if ($ui.MgBody.IsVisible) { $ui.RbMgChoose } elseif ($ui.BtnMgEmptyRun.IsVisible) { $ui.BtnMgEmptyRun } else { $null }); $details = $(if ($ui.MgRunbook.IsVisible) { $ui.MgSteps } else { $null }) }
     elseif ($sel -eq $ui.TabHistory) { $content = $ui.HistList; $details = $(if ($ui.HistCmpScroll.IsVisible) { $ui.HistCmpScroll } else { $null }) }
     elseif ($sel -eq $ui.TabObjects) { $content = $ui.ObjList; $details = $ui.ObjHost }
     elseif ($sel -eq $ui.TabServices) { $content = $ui.SvcList; $details = $ui.SvcHost }
@@ -2703,6 +2718,8 @@ function Invoke-MspkiGuiShortcut {
         $f = [System.Windows.Input.Keyboard]::FocusedElement
         # A5-22: Esc clears the search box that has the focus on every page (Learn and the two of "CAs and templates" included).
         foreach ($box in @($u.FltText, $u.FltLog, $u.FltObj, $u.FltMap, $u.FltLearn, $u.FltPki, $u.FltPkiIssued, $u.FltPkiAddr, $u.FltQr)) { if ($null -ne $box -and $f -eq $box -and $box.Text) { $box.Text = ''; return $true } }
+        # MIG-GUI: in the Migration view Esc closes the object that is open beside the map.
+        if ($u.Tabs.SelectedItem -eq $u.TabMap -and $u.MapMigPanel.IsVisible -and $null -eq $s.Run) { if ((Get-MspkiGuiMigrationState).MapNode) { Select-MspkiGuiMigrationNode -Id ''; return $true }; return $false }
         # On the map: Esc first clears the search, then the filters (the focus stays where it is).
         if ($u.Tabs.SelectedItem -eq $u.TabMap -and $null -eq $s.Run -and $null -ne $s.MapPageModel -and ($u.FltMap.Text -or $s.MapPageModel.Filtered)) { if ($u.FltMap.Text) { $u.FltMap.Text = '' } else { Clear-MspkiGuiMapFilter }; return $true }
         if ($null -ne $s.Run) { Request-MspkiGuiCancel; return $true }
@@ -2721,9 +2738,14 @@ function Invoke-MspkiGuiShortcut {
     if ($Ctrl) {
         # Ctrl+1 to Ctrl+9: the pages in the order of the navigation pane, on the top row and on the number pad (GUI-1, A5-22). The map's
         # Ctrl+0 (fit) is handled below.
+        # MIG-GUI (owner decision): the two planning pages have a letter. Ctrl+Shift+Q = Quantum Readiness, Ctrl+Shift+M = Plan a migration.
+        if ($Shift -and -not $Alt -and $Key -eq 'Q') { Select-MspkiGuiTab -Index 10; return $true }
+        if ($Shift -and -not $Alt -and $Key -eq 'M') { Select-MspkiGuiTab -Index 11; return $true }
         foreach ($p in (Get-MspkiGuiPageList)) { if (@($p.Keys) -contains $Key) { Select-MspkiGuiTab -Index ([int]$p.Index); return $true } }
         switch ($Key) {
             'O' { if ($u.BtnOpenResults.IsEnabled) { Invoke-MspkiGuiOpenDialog } else { Request-MspkiGuiOpenAfterRun }; return $true }
+            # MIG-GUI: the same keys zoom and fit the Migration view of the map.
+            { $_ -in @('OemPlus', 'Add', 'OemMinus', 'Subtract', 'D0', 'NumPad0') -and $u.Tabs.SelectedItem -eq $u.TabMap -and $u.MapMigPanel.IsVisible } { Set-MspkiGuiMigrationZoom -Mode $(if ($Key -in @('OemPlus', 'Add')) { 'In' } elseif ($Key -in @('OemMinus', 'Subtract')) { 'Out' } else { 'Fit' }); return $true }
             { $_ -in @('OemPlus', 'Add', 'OemMinus', 'Subtract', 'D0', 'NumPad0') -and $u.Tabs.SelectedItem -eq $u.TabMap -and $u.MapCanvasPanel.IsVisible } { [void](Invoke-MspkiGuiMapKey -Key ([System.Windows.Input.Key]$Key)); return $true }
             'F' {
                 if ($u.Tabs.SelectedItem -eq $u.TabFindings) { [void]$u.FltText.Focus(); return $true }
@@ -2738,6 +2760,7 @@ function Invoke-MspkiGuiShortcut {
                     else { if (-not $u.PkiTplPanel.IsVisible) { Set-MspkiGuiPkiView -Mode Templates; $u.PkiTplPanel.UpdateLayout() }; [void]$u.FltPki.Focus() }
                     return $true
                 }
+                elseif ($u.Tabs.SelectedItem -eq $u.TabMap -and $u.MapMigPanel.IsVisible) { if ($u.MapMigBody.IsVisible) { [void]$u.MapMigSeq.Focus() }; return $true }
                 elseif ($u.Tabs.SelectedItem -eq $u.TabMap) { $u.RbMapCanvas.IsChecked = $true; [void]$u.FltMap.Focus(); return $true }
             }
         }
@@ -2968,6 +2991,7 @@ function Initialize-MspkiGuiApplication {
     Initialize-MspkiGuiFixPage
     Initialize-MspkiGuiCertsPage
     Initialize-MspkiGuiQuantumPage
+    Initialize-MspkiGuiMigrationPage
 
     # Navigation (GUI-1): an item names its page (Tag), so the order of the pane is free of the fixed page indexes. Tooltips carry the
     # shortcut of the item's place, from the one page table.
@@ -3045,6 +3069,7 @@ function Initialize-MspkiGuiApplication {
         Request-MspkiGuiExplainUpdate
         if ($u.Tabs.SelectedItem -eq $u.TabHistory) { Update-MspkiGuiHistoryPage }
         if ($u.Tabs.SelectedItem -eq $u.TabQuantum) { try { Update-MspkiGuiQuantumPage } catch { $null = $_ } }
+        if ($u.Tabs.SelectedItem -eq $u.TabMigration) { try { Update-MspkiGuiMigrationPage } catch { $null = $_ } }
         if ($u.Tabs.SelectedItem -eq $u.TabLog) {
             [void]$u.LogList.Dispatcher.BeginInvoke([System.Windows.Threading.DispatcherPriority]::Background, [System.Action]{ Update-MspkiGuiLogView -Scroll })
         }

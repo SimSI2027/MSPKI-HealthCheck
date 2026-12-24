@@ -3,6 +3,14 @@
 ## Unreleased
 
 ### Added
+- The **Plan a migration** page (Ctrl+Shift+M), the eleventh page of the window: a plan for replacing one PKI server, made from what the
+  run read. Choose a server (an offline root can bring the results file made on the root itself); read the answer in words, with what you
+  need before you start and what the run did not read; see what depends on the server; follow the runbook, which you copy one step at a
+  time; after the move, compare with the run made before it, and export the plan. The page plans and never acts: it runs no command and
+  never changes the score or the exit code. A plan from a results file opened from disk is for reading only.
+- The **Migration view** of the Discovery map: the plan of a move in three states (Now, During cutover and After), with the cutover order
+  as numbers and blockers and coexistence marked by shape and word as well as colour. With Windows animations off, nothing moves.
+- Keys for the two planning pages: Ctrl+Shift+Q opens Quantum Readiness and Ctrl+Shift+M opens Plan a migration. Ctrl+0 still fits the map.
 - **Weak today**, a health check that counts in the score: a Warning for a CA certificate, a CA's signatures or a published template with
   SHA-1 or MD5 signatures, RSA keys under 2048 bits, elliptic curves under 256 bits (whatever the curve is called) or DSA keys.
 - Quantum Readiness counts the certificates each CA issued per algorithm and level, when the run reads them (the option *Also read what

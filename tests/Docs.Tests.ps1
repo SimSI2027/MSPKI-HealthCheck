@@ -16,20 +16,22 @@ BeforeAll {
 }
 
 Describe 'docs\TESTING.md and README.md match the window (audit 4 M-4)' {
-    It 'the window has eleven pages; the navigation pane lists them in the order of the page table' {
-        $script:tabs.Count | Should -Be 11
-        $script:pageList.Count | Should -Be 11
+    It 'the window has twelve pages; the navigation pane lists them in the order of the page table' {
+        $script:tabs.Count | Should -Be 12
+        $script:pageList.Count | Should -Be 12
         $script:navOrder | Should -Be @($script:pageList | ForEach-Object { $_.Tab })
         foreach ($p in $script:pageList) { $script:tabs[$p.Tab] | Should -Be $p.Title }
-        @($script:pageList | ForEach-Object { $_.Shortcut }) | Should -Be @('Ctrl+1', 'Ctrl+2', 'Ctrl+3', 'Ctrl+4', 'Ctrl+5', 'Ctrl+6', 'Ctrl+7', 'Ctrl+8', 'Ctrl+9', '', 'F1')
-        # The tenth place has no Ctrl+digit: Quantum Readiness is reached from the page list, the Overview's line and Ctrl+K.
+        @($script:pageList | ForEach-Object { $_.Shortcut }) | Should -Be @('Ctrl+1', 'Ctrl+2', 'Ctrl+3', 'Ctrl+4', 'Ctrl+5', 'Ctrl+6', 'Ctrl+7', 'Ctrl+8', 'Ctrl+9', 'Ctrl+Shift+Q', 'Ctrl+Shift+M', 'F1')
+        # Ctrl+0 fits the map, so the two planning pages after the ninth place have a letter (MIG-GUI, owner decision): Q and M with Ctrl+Shift.
         ($script:pageList | Where-Object { $_.Tab -eq 'TabQuantum' }).Position | Should -Be 10
+        ($script:pageList | Where-Object { $_.Tab -eq 'TabMigration' }).Position | Should -Be 11
+        $script:pageList[-1].Tab | Should -Be 'TabLearn' -Because 'Learn stays the last page'
     }
 
     It '<Doc> names every page with its own shortcut' -TestCases @(@{ Doc = 'TESTING' }, @{ Doc = 'README' }) {
         $text = $(if ($Doc -eq 'TESTING') { $script:testing } else { $script:readme })
         foreach ($p in $script:pageList) {
-            # A page without a key of its own (the tenth, Quantum Readiness) says "none" and how to reach it.
+            # Every page has a key of its own since the two planning pages got a letter (a page without one would say "none" and how to reach it).
             $key = $(if ($p.Shortcut) { [regex]::Escape($p.Shortcut) } else { 'none[^|]*Ctrl\+K[^|]*' })
             $row = '(?m)^\|\s*' + [regex]::Escape($p.Title) + '\s*\|\s*' + $key + '\s*\|'
             $text | Should -Match $row -Because ('the page "{0}" is {1} in the window' -f $p.Title, $p.Shortcut)
@@ -45,15 +47,41 @@ Describe 'docs\TESTING.md and README.md match the window (audit 4 M-4)' {
         $all | Should -Not -Match '(?i)ten pages|every page is one key away|each one key away'
         $all | Should -Match '\*{0,2}Quantum Readiness\*{0,2} page'
         $all | Should -Match '(?i)tenth page' -Because 'it is the tenth page in the navigation pane'
-        $all | Should -Match '(?i)no Ctrl\+number key' -Because 'it has no shortcut of its own'
+        $all | Should -Match 'Ctrl\+Shift\+Q' -Because 'that key opens it (it has no Ctrl+number key: Ctrl+0 fits the map)'
         $all | Should -Match '(?i)partial' -Because 'the page says when its evidence is partial'
         $all | Should -Match '(?i)exact right' -Because 'the page names the right that is missing'
         $all | Should -Match '(?i)never changes the (health |PKI )?score or the exit code'
         $all | Should -Match '(?i)no fix scripts'
     }
 
-    It 'every document that counts the pages counts eleven' {
-        foreach ($d in 'README.md', 'docs\TESTING.md', 'docs\USER-GUIDE.md') { [System.IO.File]::ReadAllText((Join-Path $script:RepoRoot $d)) | Should -Match '(?i)\beleven pages\b' -Because $d }
+    It '<Doc> describes the "Plan a migration" page truthfully (MIG-GUI; closes C4-16)' -TestCases @(
+        @{ Doc = 'README.md' }, @{ Doc = 'docs\TESTING.md' }, @{ Doc = 'docs\USER-GUIDE.md' }, @{ Doc = 'docs\CHANGELOG.md' }
+    ) {
+        $all = [System.IO.File]::ReadAllText((Join-Path $script:RepoRoot $Doc)) -replace '[ \t]*\r?\n[ \t>]*', ' '
+        $all | Should -Match '\*{0,2}Plan a migration\*{0,2}' -Because 'the page is named as the window names it'
+        $all | Should -Match 'Ctrl\+Shift\+M' -Because 'that key opens it'
+        $all | Should -Match '(?i)plans and never acts' -Because 'the page says so on every step'
+        $all | Should -Match '(?i)Migration view' -Because 'the plan is also a view of the Discovery map'
+        $all | Should -Match '(?i)Now, During cutover and After' -Because 'the three states of that view'
+        $all | Should -Match '(?i)one step at a time' -Because 'the runbook is copied step by step and never run'
+        $all | Should -Match '(?i)offline root' -Because 'the file made on the root can be brought in'
+        # The page is not described as something it is not: it runs nothing and it is no fix.
+        $all | Should -Not -Match '(?i)the planner (runs|executes|performs|carries out) (the|a|each|every) (step|command|migration|move)'
+        $all | Should -Not -Match '(?i)one-click (migration|move)|migrates (the|your) CA for you'
+    }
+
+    It '<Doc> says how the plan is made from the command line, and that it never changes the score or the exit code' -TestCases @(@{ Doc = 'README.md' }, @{ Doc = 'docs\USER-GUIDE.md' }) {
+        $all = [System.IO.File]::ReadAllText((Join-Path $script:RepoRoot $Doc)) -replace '[ \t]*\r?\n[ \t>]*', ' '
+        $entry = [System.IO.File]::ReadAllText((Join-Path $script:RepoRoot 'Invoke-MspkiHealthCheck.ps1'))
+        # Every option the document names for the planner is an option of the entry script, and the main one is named.
+        $all | Should -Match '-MigrationPlan\b'
+        foreach ($m in [regex]::Matches($all, '-Migration[A-Za-z]+')) { $entry | Should -Match ('\[string\]\$' + [regex]::Escape($m.Value.Substring(1)) + '\b') -Because ('{0} names the option {1}' -f $Doc, $m.Value) }
+        foreach ($file in 'migration-plan.md', 'migration-plan.html', 'migration-plan.json') { $all | Should -Match ([regex]::Escape($file)) }
+        $all | Should -Match '(?i)(migration plan|planner|plan)[^.]{0,120}never change[s]? the (health |PKI )?score or the exit code|never change[s]? the (exit code or the score|score or the exit code)[^.]{0,200}(migration|plan)'
+    }
+
+    It 'every document that counts the pages counts twelve' {
+        foreach ($d in 'README.md', 'docs\TESTING.md', 'docs\USER-GUIDE.md') { [System.IO.File]::ReadAllText((Join-Path $script:RepoRoot $d)) | Should -Match '(?i)\btwelve pages\b' -Because $d; [System.IO.File]::ReadAllText((Join-Path $script:RepoRoot $d)) | Should -Not -Match '(?i)\beleven pages\b' -Because $d }
     }
 
     It 'the changelog and the user guide give the number of scripts that follow the exit-code convention as the catalog has it' {

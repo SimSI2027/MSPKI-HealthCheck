@@ -43,6 +43,9 @@ BeforeAll {
                 if ($i -eq 1 -and $ui.FindingsGrid.Items.Count -gt 0) { $ui.FindingsGrid.SelectedIndex = 0; & $settle }
                 & $cutAudit ('{0} {1}' -f $label, [string]$ui.Tabs.SelectedItem.Name)
             }
+            # MIG-GUI: the planner, with a plan on show: the five steps of its page and the Migration view of the map.
+            foreach ($pl in Get-MspkiGuiSnapshotMigrationPlace) { if (Show-MspkiGuiSnapshotMigrationPlace -Place $pl) { & $settle; & $cutAudit ('{0} {1}' -f $label, $pl) } }
+            [void](Show-MspkiGuiSnapshotMigrationPlace -Place 'Reset')
             Select-MspkiGuiTab -Index 9; & $settle
             foreach ($mode in 'Templates', 'Addresses', 'Issued', 'Watch', 'Local') { Set-MspkiGuiPkiView -Mode $mode; & $settle; & $cutAudit ('{0} TabPki-{1}' -f $label, $mode) }
             Set-MspkiGuiPkiView -Mode Hierarchy; & $settle
@@ -141,11 +144,11 @@ BeforeAll {
 
 Describe 'GUI-9 item 3: no text of the window is cut where nobody can tell (30 places, three palettes, three sizes)' {
     It 'looked at every place in each of the three palettes at each of the three sizes' {
-        # 9 x 28 (the 20 places, the run options, five stops of the tour, two looks at the notices), the two lists of certificates three
+        # 9 x 34 (the 20 places, the six places of the planner, the run options, five stops of the tour, two looks at the notices), the two lists of certificates three
         # times each while the window changes size, the proof twice, and the welcome page twice in each of the nine pairs.
-        $script:R.Places | Should -Be (252 + 6 + 2 + 18) -Because $script:R.Names
+        $script:R.Places | Should -Be (306 + 6 + 2 + 18) -Because $script:R.Names
         $names = [string]$script:R.Names
-        foreach ($size in 'min', 'w150', 'fhd') { foreach ($theme in 'Light', 'Dark', 'High') { foreach ($place in 'TabSummary', 'TabPki-Issued', 'sheet-certificate', 'options', 'tour-1', 'tour-5', 'notices', 'notice', 'welcome', 'welcome-after-an-error') { ($names -split ', ') | Should -Contain ('{0} {1} {2}' -f $size, $theme, $place) } } }
+        foreach ($size in 'min', 'w150', 'fhd') { foreach ($theme in 'Light', 'Dark', 'High') { foreach ($place in 'TabSummary', 'TabPki-Issued', 'sheet-certificate', 'TabMigration-Choose', 'TabMigration-Answer', 'TabMigration-Runbook', 'TabMap-Migration', 'options', 'tour-1', 'tour-5', 'notices', 'notice', 'welcome', 'welcome-after-an-error') { ($names -split ', ') | Should -Contain ('{0} {1} {2}' -f $size, $theme, $place) } } }
         $script:R.Text | Should -BeGreaterThan 30000
         # The audit sees text that ends in an ellipsis too (it is allowed, with a tooltip).
         $script:R.Trimmed | Should -BeGreaterThan 50

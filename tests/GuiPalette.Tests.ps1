@@ -17,26 +17,28 @@ BeforeAll {
 }
 
 Describe 'Palette content' {
-    It 'lists the eleven pages in navigation order, each with the shortcut of its place (GUI-1, GUI-8)' {
+    It 'lists the twelve pages in navigation order, each with the shortcut of its place (GUI-1, GUI-8, MIG-GUI)' {
         $p = @(Get-MspkiGuiPalettePage)
-        $p.Count | Should -Be 11
+        $p.Count | Should -Be 12
         $p[0].Action | Should -Be 'page:0'
         # The page index of an existing page never changed; its shortcut follows its place in the navigation pane.
         $p[2].Title | Should -Be 'Go to CAs and templates'; $p[2].Shortcut | Should -Be 'Ctrl+3'; $p[2].Action | Should -Be 'page:9'
         $p[4].Title | Should -Be 'Go to Timeline'; $p[4].Shortcut | Should -Be 'Ctrl+5'; $p[4].Action | Should -Be 'page:3'
         $p[7].Title | Should -Be 'Go to History'; $p[7].Shortcut | Should -Be 'Ctrl+8'
         $p[8].Title | Should -Be 'Go to Run log'; $p[8].Shortcut | Should -Be 'Ctrl+9'
-        # GUI-8: Quantum Readiness is the tenth place (there is no tenth Ctrl+digit); Learn stays last, on F1.
-        $p[9].Title | Should -Be 'Go to Quantum Readiness'; $p[9].Shortcut | Should -Be ''; $p[9].Action | Should -Be 'page:10'
-        $p[10].Title | Should -Be 'Go to Learn'; $p[10].Shortcut | Should -Be 'F1'; $p[10].Action | Should -Be 'page:8'
+        # Ctrl+0 fits the map, so the two planning pages have a letter (MIG-GUI, owner decision); Learn stays last, on F1.
+        $p[9].Title | Should -Be 'Go to Quantum Readiness'; $p[9].Shortcut | Should -Be 'Ctrl+Shift+Q'; $p[9].Action | Should -Be 'page:10'
+        $p[10].Title | Should -Be 'Go to Plan a migration'; $p[10].Shortcut | Should -Be 'Ctrl+Shift+M'; $p[10].Action | Should -Be 'page:11'
+        $p[11].Title | Should -Be 'Go to Learn'; $p[11].Shortcut | Should -Be 'F1'; $p[11].Action | Should -Be 'page:8'
         $p[1].Title | Should -Be 'Go to Findings'
         # One table feeds the palette, the navigation tooltips and the key handler.
         $list = @(Get-MspkiGuiPageList)
-        @($list | ForEach-Object { $_.Position }) | Should -Be @(1..11)
+        @($list | ForEach-Object { $_.Position }) | Should -Be @(1..12)
         ($list | Where-Object { $_.Tab -eq 'TabPki' }).Keys | Should -Be @('D3', 'NumPad3')
         @(($list | Where-Object { $_.Tab -eq 'TabLearn' }).Keys).Count | Should -Be 0
         @(($list | Where-Object { $_.Tab -eq 'TabQuantum' }).Keys).Count | Should -Be 0
-        @($list | ForEach-Object { $_.Index } | Sort-Object) | Should -Be @(0..10)
+        @(($list | Where-Object { $_.Tab -eq 'TabMigration' }).Keys).Count | Should -Be 0 -Because 'its key is a letter with Ctrl+Shift, not a digit'
+        @($list | ForEach-Object { $_.Index } | Sort-Object) | Should -Be @(0..11)
     }
     It 'offers every command of the command bar and leaves out what is not available now' {
         $all = @(Get-MspkiGuiPaletteCommand)
@@ -72,7 +74,7 @@ Describe 'Find-MspkiGuiPaletteItem' {
         $r = @(Find-MspkiGuiPaletteItem -Query '' -Fixed $script:Fixed -Items $script:Items)
         $r[0].Kind | Should -Be 'Command'
         @($r | Where-Object Kind -eq 'Finding').Count | Should -Be 0
-        @($r | Where-Object Kind -eq 'Page').Count | Should -Be 11
+        @($r | Where-Object Kind -eq 'Page').Count | Should -Be 12
     }
     It 'finds a page by its name' {
         (@(Find-MspkiGuiPaletteItem -Query 'objects' -Fixed $script:Fixed -Items $script:Items))[0].Action | Should -Be 'page:4'

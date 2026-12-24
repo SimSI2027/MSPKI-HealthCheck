@@ -69,8 +69,8 @@ that says whether the window runs as a standard user or as Administrator.
 
 ## The window in one minute
 
-The navigation column on the left has eleven pages. Ctrl+1 to Ctrl+9 open the first nine in the order shown; Learn is F1. The tenth page,
-Quantum Readiness, has no Ctrl+number key: select it in the column, or press Ctrl+K and type "quantum".
+The navigation column on the left has twelve pages. Ctrl+1 to Ctrl+9 open the first nine in the order shown; Learn is F1. The two planning
+pages have a letter: Ctrl+Shift+Q opens Quantum Readiness (the tenth page) and Ctrl+Shift+M opens Plan a migration.
 
 | Page | Shortcut | What it shows |
 |---|---|---|
@@ -83,12 +83,19 @@ Quantum Readiness, has no Ctrl+number key: select it in the column, or press Ctr
 | PKI services | Ctrl+7 | Web Enrollment, CES, CEP, NDES, OCSP and the Intune connector |
 | History | Ctrl+8 | Earlier runs, the score over time, and what changed between two runs |
 | Run log | Ctrl+9 | The run step by step |
-| Quantum Readiness | none; Ctrl+K, "quantum" | How far your PKI is on the way to post-quantum cryptography: the stage and the next step, the 2030 and 2035 timeline, each hierarchy, the inventory |
+| Quantum Readiness | Ctrl+Shift+Q | How far your PKI is on the way to post-quantum cryptography: the stage and the next step, the 2030 and 2035 timeline, each hierarchy, the inventory |
+| Plan a migration | Ctrl+Shift+M | A plan for replacing one PKI server: whether it can be moved, what you need first, what depends on it, and a runbook |
 | Learn | F1 | The PKI words used in the window, explained in plain language, with search |
 
 The **Quantum Readiness page** is planning information: it never changes the score or the exit code, and it has no fix scripts. As a normal
 user you will often see "Partial evidence" there. That is expected: a line the run could not read says "Could not check" and names the exact
 right and server that would unlock it. Please report a line that says "Not met" although the run could not look.
+
+The **Plan a migration** page plans and never acts: it runs no command and never changes the score or the exit code. Choose one of your PKI
+servers and press **Make the plan** (an offline root can bring the results file made on the root itself). Read the answer, look at what
+depends on the server, and open the runbook: you copy one step at a time, and nothing is run. On the Discovery map, the **Migration view**
+shows the same plan in three states: Now, During cutover and After. Please do **not** carry out a plan in this test round: read it and
+report what is wrong, unclear or missing for your PKI.
 
 Other keys that work everywhere: **F5** runs a health check, **Esc** stops a run (or clears a search box), **Ctrl+O** opens an earlier
 run, **Ctrl+K** opens the command palette (a search box for every page, command, object and finding), **F6** moves between the parts of

@@ -62,10 +62,42 @@ certificate templates can issue post-quantum certificates, and what to plan next
 | 4 | Transition | Post-quantum certificates are in real use outside the pilot |
 
 It is **planning information only**: it never changes the health score or the exit code, and it has no fix scripts. You find it on the
-**Quantum Readiness page** of the window (the tenth page in the navigation pane), in the **Quantum Readiness** section of `report.html`, and
+**Quantum Readiness page** of the window (the tenth page in the navigation pane, Ctrl+Shift+Q), in the **Quantum Readiness** section of `report.html`, and
 as a full list in `QuantumInventory.csv` and `QuantumInventory.json`. What the run could not read is never shown as "not met": the line says
 "could not check" and names the exact right and server that unlock it, and the stage is marked partial. More:
 [How to read Quantum Readiness](docs/HOWTO/quantum-readiness.md).
+
+## Plan a migration
+
+Moving a certification authority to a new server is the job most PKI owners put off. The **Plan a migration** page of the window
+(Ctrl+Shift+M) turns what a run read into a plan for replacing one PKI server. It **plans and never acts**: it runs no command, changes
+nothing, and never changes the health score or the exit code.
+
+1. **Choose a server.** Every PKI server the run found is one choice, with the roles it holds and, only when the run knows one, a reason to
+   move it. The new server's name and Windows version are optional. An offline root is planned by its CA name.
+2. **The answer.** A verdict in words with its counts (prerequisites, risks, what is not known), how complex the move is and what makes it
+   so, **"Before you start, you'll need"** (every right and every machine), and what the run did not read, each with the exact right and
+   server that unlock it. Evidence that is partial is said as partial; it is never shown as a fault.
+3. **What depends on it.** Every object the move touches, in three states: now, during the cutover and after.
+4. **The runbook.** Seven phases; each step names the machine, the account, the rights, why, the command, the expected result, how to
+   check and the way back. You copy **one step at a time** and run it yourself; values you must fill in stand out. A tick per step is your
+   own mark and is kept with the run.
+5. **Prove it.** After the move, choose the run you made before it: the page says what stayed the same and what changed. **Export** writes
+   the plan as `migration-plan.md`, `migration-plan.html` and `migration-plan.json` into the run's folder.
+
+The same plan is a **Migration view** of the Discovery map: the same objects at the same places in three states, **Now, During cutover
+and After**, with the cutover order as numbers, blockers and what must keep answering marked by shape and word as well as colour, and the
+steps beside it.
+
+For an **offline root**, run the product once on the root itself (as a local administrator) and bring its `results.json` to the page: the
+plan labels what it takes from that file with the computer and the date, and treats a file older than 30 days as a hint only. The import
+checks that the file is complete, was written by this product and fits this run; it cannot tell a carefully forged file from a genuine
+one, and the page says so wherever a file is brought in.
+
+A results file opened from disk gives a plan for reading: nothing is copied or exported from it. Run the check in the window to work with
+the plan. More: [the user guide, section 11](docs/USER-GUIDE.md).
+
+![Plan a migration: the answer](docs/img/mig-gui/answer.png)
 
 ## Usage
 
@@ -77,7 +109,13 @@ as a full list in `QuantumInventory.csv` and `QuantumInventory.json`. What the r
 .\Invoke-MspkiHealthCheck.ps1 -IncludeIssuedCertificates   # also read what each CA issued (needs rights to read the CA; off by default)
 .\Invoke-MspkiHealthCheck.ps1 -DecommissionCA Example-Old-CA   # decommission readiness for this CA only (default: every CA)
 .\Invoke-MspkiHealthCheck.ps1 -WatchAddress router01.corp.example.test   # also read the certificate of an address you list
+.\Invoke-MspkiHealthCheck.ps1 -MigrationPlan ca01.corp.example.test -MigrationTarget ca03.corp.example.test   # also write a plan for replacing this PKI server
 ```
+
+`-MigrationPlan` takes a server name, or the name of a CA on it (an offline root by its CA name), and writes `migration-plan.md`,
+`migration-plan.html` and `migration-plan.json` into the run folder. `-MigrationTarget` and `-MigrationTargetOS` name the planned new
+server (never checked), `-MigrationBefore` compares with a `results.json` saved before the move, and `-MigrationOfflineRootEvidence`
+brings in the `results.json` made on an offline root. The plan is text for a person: the tool never runs a step of it.
 
 Two opt-in switches are off by default: `-UseSystemProxy` (the web checks use the system proxy settings, without
 credentials; by default they connect directly, so no proxy and no automatic proxy detection is involved) and
@@ -107,7 +145,7 @@ Exit codes: `0` passed · `2` informational · `3` warnings · `4` failures · `
 completed: unsupported here, an error, a CA or service that could not be asked) · `6` incomplete (permissions). When several apply,
 the order is 4, 6, 5, 3, 2, 0. A check that is not applicable or skipped by design does not make a run incomplete, and neither does a
 check that only an administrator can complete (it says **needs rights** instead; `docs/REQUIREMENTS.md` §2). Watch-list results, the
-OCSP response-cache note and Quantum Readiness never change the exit code or the score.
+OCSP response-cache note, Quantum Readiness and a migration plan never change the exit code or the score.
 
 ## Using the window
 
@@ -126,21 +164,23 @@ stops the run; what was found so far is kept and marked as partial. **Ctrl+O** o
 anything. **Run options**: the timeout for each probe, *Skip network* (read Active Directory only), *Use the system proxy* and *Also probe
 the NDES admin page*, all off by default, as on the command line.
 
-The window has eleven pages. Ctrl+1 to Ctrl+9 open the first nine, from the top of the navigation pane; Learn is F1. The tenth page, Quantum
-Readiness, has no Ctrl+number key: open it from the navigation pane, from its line on the Overview, or with Ctrl+K and "quantum".
+The window has twelve pages. Ctrl+1 to Ctrl+9 open the first nine, from the top of the navigation pane; Learn is F1. The two planning
+pages have a letter instead of a number, because Ctrl+0 fits the map: Ctrl+Shift+Q opens Quantum Readiness and Ctrl+Shift+M opens Plan a
+migration. Every key is also in the page's tooltip and in the command palette (Ctrl+K).
 
 | Page | Key | What it shows |
 |---|---|---|
 | Overview | Ctrl+1 | A one-line headline; the health score (0 to 100) with its band and what holds it down, or "Partial score" when some checks could not run; one bar per area (CA hierarchy, Revocation, Publication, Enrollment security, Enrollment services, Directory) that opens its findings; **What to do next**, the most urgent actions with their probable cause; the discovery map with **Replay discovery**; **Executive summary** |
 | Findings | Ctrl+2 | Every finding, with search, status chips, severity, category and confidence filters, grouping, sorting, copy and CSV export of the filtered view |
 | CAs and templates | Ctrl+3 | Views of the estate. **Hierarchy**: every CA under the CA that signed it, one block per root, with its type, validity and time left, CRL state, templates served and certificates issued when known; an offline root is shown as expected to be off, never as a fault. **Templates**: which CA publishes which certificate template, and whether Active Directory and the CA agree, with search, filters, a details pane per template and CSV export. **Issued certificates** (only when the run option was on): what each CA issued, what expires within 30, 60 and 90 days, top requesters, and a searchable table. Also **Addresses**, **This computer** (its certificates), your **Watch-list**, and, from a CA's pane, **Can I retire this CA?** |
-| Discovery map | Ctrl+4 | The whole map: zoom (Ctrl+plus, Ctrl+minus, Ctrl+0 fits), search, "Only problems", replay, PNG export, and the same objects as a tree for screen readers |
+| Discovery map | Ctrl+4 | The whole map: zoom (Ctrl+plus, Ctrl+minus, Ctrl+0 fits), search, "Only problems", replay, PNG export, and the same objects as a tree for screen readers. The **Migration** view draws the plan of a move in three states (Now, During cutover and After) |
 | Timeline | Ctrl+5 | What runs out when, counted from the time of the run: CA certificates per generation, CRLs with the copy served at every address, and the chain of a certificate with the result of each AIA and CDP address |
 | Objects | Ctrl+6 | Everything the run found, by type, with search and "Only objects that need attention"; each object shows what it is, where it exists, where it is expected but missing, and its related objects |
 | PKI services | Ctrl+7 | Web Enrollment, CES, CEP, NDES/SCEP, OCSP and the Intune connector; "not found", "cannot be checked from here" and "not checked in this run" are kept apart |
 | History | Ctrl+8 | The runs saved in the output folder (only read), the score over time, and **What changed** between the run on show and the run before it or any run you choose (**Compare**) |
 | Run log | Ctrl+9 | The run step by step, with a filter |
-| Quantum Readiness | none; Ctrl+K, "quantum" | Planning for post-quantum cryptography: the stage (1 Know to 4 Transition) with its conditions and the next step, the CA certificates against 2030 and 2035, each hierarchy, the inventory of algorithms with CSV and JSON export, and what to plan. Never changes the score or the exit code; no fix scripts |
+| Quantum Readiness | Ctrl+Shift+Q | Planning for post-quantum cryptography: the stage (1 Know to 4 Transition) with its conditions and the next step, the CA certificates against 2030 and 2035, each hierarchy, the inventory of algorithms with CSV and JSON export, and what to plan. Never changes the score or the exit code; no fix scripts |
+| Plan a migration | Ctrl+Shift+M | A plan for replacing one PKI server: whether it can be moved, what you need before you start, what depends on it, and a runbook you copy one step at a time. It plans and never acts, and never changes the score or the exit code |
 | Learn | F1 | The PKI words of the window in plain language, with search |
 
 - **What to do about it.** Every finding that is not passing opens a guided walkthrough: what it means, the likely causes in order (a cause

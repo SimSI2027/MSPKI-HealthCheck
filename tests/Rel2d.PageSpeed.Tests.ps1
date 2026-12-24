@@ -38,7 +38,7 @@ BeforeAll {
             $ui.Tabs.SelectedItem = $ui.TabFindings; & $settle
             $ui.FltSeverity.IsDropDownOpen = $true; & $settle; $ui.FltSeverity.IsDropDownOpen = $false; & $settle
             $r.Connected = [System.Windows.Automation.Peers.AutomationPeer]::ListenerExists([System.Windows.Automation.Peers.AutomationEvents]::PropertyChanged)
-            foreach ($i in 0..10) { Select-MspkiGuiTab -Index $i; & $settle }
+            foreach ($i in 0..11) { Select-MspkiGuiTab -Index $i; & $settle }
             $sw = New-Object System.Diagnostics.Stopwatch
 
             # ----- Timeline (the same measurement as GuiTimeline.Tests.ps1)

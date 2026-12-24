@@ -32,7 +32,8 @@ function Get-MspkiGuiPageList {
     The pages of the window IN THE ORDER OF THE NAVIGATION PANE, in one table: the navigation tooltips, the palette and the key handler
     all read it, so a shortcut can never point at another page than the one the eye sees (GUI-1; docs/GUI-DESIGN.md section 11.2).
     Tab is the page's name in the window, Index its fixed page index ("page:<n>"), Position its place in the navigation (1-based).
-    Ctrl+1 to Ctrl+9 open positions 1 to 9; Learn, the tenth, is F1.
+    Ctrl+1 to Ctrl+9 open positions 1 to 9. The two planning pages, which stand apart from the health check, have a letter (MIG-GUI, owner
+    decision): Ctrl+Shift+Q opens Quantum Readiness and Ctrl+Shift+M opens Plan a migration. Learn is F1. Ctrl+0 fits the map.
     #>
     [CmdletBinding()]
     param()
@@ -47,6 +48,7 @@ function Get-MspkiGuiPageList {
         @('TabHistory', 6, 'History', 'Earlier runs, the score over time, and what changed between two runs', 0xE81C),
         @('TabLog', 7, 'Run log', 'What the run did, step by step', 0xE9D5),
         @('TabQuantum', 10, 'Quantum Readiness', 'How ready this PKI is for post-quantum cryptography: the stage, the 2030 and 2035 timeline, the hierarchies and the inventory', 0xEA18),
+        @('TabMigration', 11, 'Plan a migration', 'Choose a PKI server and see whether it can be moved, what depends on it and how to move it, step by step. It plans and never acts', 0xE8AB),
         @('TabLearn', 8, 'Learn', 'What the objects and words of this window mean: concept cards and the glossary', 0xE7BE)
     )
     $pos = 0
@@ -54,8 +56,8 @@ function Get-MspkiGuiPageList {
         $pos++
         [pscustomobject][ordered]@{
             Tab = [string]$p[0]; Index = [int]$p[1]; Position = $pos; Title = [string]$p[2]; Detail = [string]$p[3]; Glyph = [string][char][int]$p[4]
-            # GUI-8: the tenth place (Quantum Readiness) has no shortcut: Ctrl+0 fits the map. Learn is F1 wherever it stands.
-            Shortcut = $(if ($pos -le 9) { 'Ctrl+{0}' -f $pos } elseif ($p[0] -eq 'TabLearn') { 'F1' } else { '' })
+            # Ctrl+0 fits the map, so the places after the ninth have a letter: Q and M with Ctrl+Shift. Learn is F1 wherever it stands.
+            Shortcut = $(if ($pos -le 9) { 'Ctrl+{0}' -f $pos } elseif ($p[0] -eq 'TabLearn') { 'F1' } elseif ($p[0] -eq 'TabQuantum') { 'Ctrl+Shift+Q' } elseif ($p[0] -eq 'TabMigration') { 'Ctrl+Shift+M' } else { '' })
             Keys = $(if ($pos -le 9) { @(('D{0}' -f $pos), ('NumPad{0}' -f $pos)) } else { @() })
         }
     })
@@ -111,6 +113,13 @@ function Get-MspkiGuiPaletteCommand {
         @('mapexport', 'Export the map as an image', 'Save the whole Discovery map as a PNG in the run''s output folder', [char]0xEB9F, '', 'png picture save discovery map'),
         @('histprev', 'Compare with the run before', 'The History page: what changed since the run before the one on show', [char]0xE81C, '', 'history compare changed difference previous last time trend'),
         @('histrefresh', 'Read the list of earlier runs again', 'The History page: every run saved in the output folder', [char]0xE72C, '', 'history refresh runs reload'),
+        @('migchoose', 'Plan a migration: choose a server', 'The PKI servers of this run, with their roles and a reason to move them when the run read one', [char]0xE8AB, '', 'migrate migration move replace server ca planner plan choose retire decommission new server'),
+        @('miganswer', 'Plan a migration: the answer', 'Whether the server can be moved, how hard it is, what you need before you start and what was not read', [char]0xE8AB, '', 'migrate migration verdict ready blocker prerequisite risk complexity rights before you start'),
+        @('migdepends', 'Plan a migration: what depends on the server', 'Every object the move touches, now, during the cutover and after, as a list', [char]0xE8AB, '', 'migrate migration depends dependencies addresses aliases coexistence keep answering'),
+        @('migmap', 'Show the Migration view of the map', 'The plan on the Discovery map: the same objects now, during the cutover and after', [char]0xE81E, '', 'migrate migration map view now during cutover after order'),
+        @('migrunbook', 'Plan a migration: the runbook', 'The steps of the move, phase by phase: where, as whom, why, the command, the check and the way back', [char]0xE8AB, '', 'migrate migration runbook steps phases cutover rollback copy step command'),
+        @('migprove', 'Plan a migration: before and after', 'Compare the run made before the move with the run on show', [char]0xE8AB, '', 'migrate migration compare before after prove validate same changed'),
+        @('migexport', 'Export the migration plan', 'Write the plan on show as Markdown, HTML and JSON into the run''s output folder', [char]0xEDE1, '', 'migrate migration export markdown html json save plan'),
         @('copylog', 'Copy the run log', 'Every line of the run log, to the clipboard', [char]0xE8C8, '', 'clipboard'),
         @('execsummary', 'Executive summary', 'One printable page: score, areas, the first three actions, what was not checked', [char]0xE749, '', 'print report manager audit pdf one page'),
         @('tour', 'Take the tour', 'Four stops on the Overview: the score, what to do next, the map, Ctrl+K', [char]0xE7BE, '', 'help start new introduction guide'),

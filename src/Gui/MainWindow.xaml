@@ -1041,6 +1041,9 @@
           </Border>
           <StackPanel Margin="0,12,0,0">
             <ListBox x:Name="NavList" Style="{StaticResource NavList}" AutomationProperties.Name="Pages" IsTextSearchEnabled="False">
+                <!-- Twelve pages: in a short window (the root is tagged "Short") each line is 2 px lower, so the last page is not cut at the
+                     minimum height. -->
+                <ListBox.ItemContainerStyle><Style TargetType="ListBoxItem" BasedOn="{StaticResource NavItem}"><Style.Triggers><DataTrigger Binding="{Binding Tag, ElementName=RootBorder}" Value="Short"><Setter Property="Height" Value="34"/></DataTrigger></Style.Triggers></Style></ListBox.ItemContainerStyle>
               <ListBoxItem Tag="TabSummary" ToolTip="Overview (Ctrl+1)" AutomationProperties.Name="Overview">
                 <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Glyph}" Text="&#xE80F;" Margin="0,0,12,0"/><TextBlock Text="Overview" Style="{StaticResource NavLabel}"/></StackPanel>
               </ListBoxItem>
@@ -1086,6 +1089,10 @@
               <!-- GUI-8: Quantum Readiness, tenth. No Ctrl+digit: Ctrl+1 to Ctrl+9 keep their pages and Ctrl+0 fits the map. -->
               <ListBoxItem Tag="TabQuantum" ToolTip="Quantum Readiness" AutomationProperties.Name="Quantum Readiness">
                 <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Glyph}" Text="&#xEA18;" Margin="0,0,12,0"/><TextBlock Text="Quantum Readiness" Style="{StaticResource NavLabel}"/></StackPanel>
+              </ListBoxItem>
+              <!-- MIG-GUI: Plan a migration, eleventh, before Learn. The two planning pages have a letter key (Ctrl+Shift+Q, Ctrl+Shift+M). -->
+              <ListBoxItem Tag="TabMigration" ToolTip="Plan a migration" AutomationProperties.Name="Plan a migration">
+                <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Glyph}" Text="&#xE8AB;" Margin="0,0,12,0"/><TextBlock Text="Plan a migration" Style="{StaticResource NavLabel}"/></StackPanel>
               </ListBoxItem>
               <ListBoxItem Tag="TabLearn" ToolTip="Learn (F1)" AutomationProperties.Name="Learn">
                 <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Glyph}" Text="&#xE7BE;" Margin="0,0,12,0"/><TextBlock Text="Learn" Style="{StaticResource NavLabel}"/></StackPanel>
@@ -1746,6 +1753,10 @@
                       <RadioButton x:Name="RbMapTree" Style="{StaticResource Segment}" GroupName="MapView" AutomationProperties.Name="Show the tree" ToolTip="The same objects as an indented list (screen-reader friendly)">
                         <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Glyph}" Text="&#xE8A4;" FontSize="14" Margin="0,0,8,0"/><TextBlock Text="Tree"/></StackPanel>
                       </RadioButton>
+                      <!-- MIG-GUI: the Migration view, a third view of this one map (never a second map page). -->
+                      <RadioButton x:Name="RbMapMigration" Style="{StaticResource Segment}" GroupName="MapView" AutomationProperties.Name="Show the Migration view" ToolTip="The plan of a move on the map: what the server holds now, during the cutover and after">
+                        <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Glyph}" Text="&#xE8AB;" FontSize="14" Margin="0,0,8,0"/><TextBlock Text="Migration"/></StackPanel>
+                      </RadioButton>
                     </StackPanel>
                   </Border>
                   <Button x:Name="BtnMapReplay" Style="{StaticResource SubtleButton}" Padding="10,0" AutomationProperties.Name="Replay discovery" ToolTip="Play the discovery of this run again">
@@ -1866,6 +1877,323 @@
                 <GridSplitter x:Name="MapSplitter" Grid.Column="1" ResizeDirection="Columns" ResizeBehavior="PreviousAndNext" Focusable="False"/>
                 <Border x:Name="MapPanePanel" Grid.Column="2" Style="{StaticResource Panel}" ClipToBounds="True">
                   <ContentControl x:Name="MapHost" Style="{StaticResource PaneHost}"/>
+                </Border>
+                <!-- MIG-GUI (docs/MIG-GUI.md section 2): the Migration view. The plan's own objects at fixed places, in three states: Now,
+                     During cutover, After. An object never moves; its sentence, its look and the links change. Every mark is a shape or
+                     an icon and a word, then a colour. The view model is GuiMigration.ps1 (Get-MspkiGuiMigrationMapState). -->
+                <Border x:Name="MapMigPanel" Grid.ColumnSpan="3" Style="{StaticResource Panel}" ClipToBounds="True" Visibility="Collapsed">
+                  <Border.Resources>
+                    <Style x:Key="MigLink" TargetType="Path">
+                      <Setter Property="Stroke" Value="{DynamicResource B.ControlStrong}"/>
+                      <Setter Property="StrokeThickness" Value="1.5"/>
+                      <Style.Triggers>
+                        <DataTrigger Binding="{Binding Line}" Value="Dashed"><Setter Property="StrokeDashArray" Value="5 3"/></DataTrigger>
+                        <DataTrigger Binding="{Binding Line}" Value="Dotted"><Setter Property="StrokeDashArray" Value="1 3"/></DataTrigger>
+                        <DataTrigger Binding="{Binding Look}" Value="Arriving"><Setter Property="Stroke" Value="{DynamicResource B.Accent}"/><Setter Property="StrokeThickness" Value="2.2"/></DataTrigger>
+                        <DataTrigger Binding="{Binding Look}" Value="Coexist"><Setter Property="Stroke" Value="{DynamicResource B.InfoData}"/><Setter Property="StrokeThickness" Value="2.2"/></DataTrigger>
+                        <DataTrigger Binding="{Binding Look}" Value="Leaving"><Setter Property="Opacity" Value="0.55"/></DataTrigger>
+                        <DataTrigger Binding="{Binding Look}" Value="Waiting"><Setter Property="Opacity" Value="0.55"/></DataTrigger>
+                      </Style.Triggers>
+                    </Style>
+                    <Style x:Key="MigArrow" TargetType="Path">
+                      <Setter Property="Fill" Value="{DynamicResource B.ControlStrong}"/>
+                      <Style.Triggers>
+                        <DataTrigger Binding="{Binding Look}" Value="Arriving"><Setter Property="Fill" Value="{DynamicResource B.Accent}"/></DataTrigger>
+                        <DataTrigger Binding="{Binding Look}" Value="Coexist"><Setter Property="Fill" Value="{DynamicResource B.InfoData}"/></DataTrigger>
+                        <DataTrigger Binding="{Binding Look}" Value="Leaving"><Setter Property="Opacity" Value="0.55"/></DataTrigger>
+                        <DataTrigger Binding="{Binding Look}" Value="Waiting"><Setter Property="Opacity" Value="0.55"/></DataTrigger>
+                      </Style.Triggers>
+                    </Style>
+                    <!-- One object of the plan: a card that is an item of a list, so the arrow keys move between objects and a screen
+                         reader hears each one. The outline is solid, dashed (not built, stopped, off) or double (must keep answering). -->
+                    <Style x:Key="MigNode" TargetType="ListBoxItem">
+                      <Setter Property="Canvas.Left" Value="{Binding X}"/>
+                      <Setter Property="Canvas.Top" Value="{Binding Y}"/>
+                      <Setter Property="Width" Value="{Binding Width}"/>
+                      <Setter Property="Height" Value="{Binding Height}"/>
+                      <Setter Property="AutomationProperties.Name" Value="{Binding AutomationName}"/>
+                      <Setter Property="ToolTip" Value="{Binding Tip}"/>
+                      <Setter Property="Foreground" Value="{DynamicResource B.Text}"/>
+                      <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}"/>
+                      <Setter Property="Cursor" Value="Hand"/>
+                      <Setter Property="Template">
+                        <Setter.Value>
+                          <ControlTemplate TargetType="ListBoxItem">
+                            <Grid x:Name="Root" RenderTransformOrigin="0.5,0.5" Background="Transparent">
+                              <Grid.RenderTransform><ScaleTransform x:Name="Pulse" ScaleX="1" ScaleY="1"/></Grid.RenderTransform>
+                              <Rectangle x:Name="Outer" RadiusX="10" RadiusY="10" Margin="-4" Stroke="{DynamicResource B.InfoData}" StrokeThickness="1.5" Fill="Transparent" Visibility="Collapsed"/>
+                              <!-- The ground of the card is a border around its texts (what the contrast audits can see behind a text); its outline is a
+                                   rectangle over it, because only a shape can be dashed. -->
+                              <Border x:Name="CardBack" CornerRadius="7" Background="{DynamicResource B.Card}">
+                              <DockPanel Margin="12,8,10,7">
+                                <DockPanel DockPanel.Dock="Top">
+                                  <TextBlock DockPanel.Dock="Left" Style="{StaticResource Glyph}" Text="{Binding Glyph}" FontSize="13" Foreground="{DynamicResource B.Muted}" Margin="0,2,7,0" VerticalAlignment="Top"/>
+                                  <TextBlock Text="{Binding Label}" FontSize="14" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                </DockPanel>
+                                <DockPanel DockPanel.Dock="Bottom" LastChildFill="False">
+                                  <StackPanel x:Name="LookPart" DockPanel.Dock="Right" Orientation="Horizontal">
+                                    <TextBlock Style="{StaticResource Glyph}" Text="{Binding LookGlyph}" FontSize="11" Foreground="{DynamicResource B.Text}" Margin="0,2,4,0" VerticalAlignment="Top"/>
+                                    <TextBlock Text="{Binding LookText}" FontSize="12" FontWeight="SemiBold"/>
+                                  </StackPanel>
+                                  <StackPanel DockPanel.Dock="Left" Orientation="Horizontal">
+                                    <TextBlock Style="{StaticResource Glyph}" Text="{Binding EvidenceGlyph}" FontSize="11" Foreground="{DynamicResource B.Muted}" Margin="0,2,4,0" VerticalAlignment="Top"/>
+                                    <TextBlock Text="{Binding EvidenceText}" FontSize="12" Foreground="{DynamicResource B.Muted}"/>
+                                  </StackPanel>
+                                </DockPanel>
+                                <TextBlock Text="{Binding StateText}" FontSize="13" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" Margin="0,2,0,2" VerticalAlignment="Top"/>
+                              </DockPanel>
+                              </Border>
+                              <Rectangle x:Name="Card" RadiusX="7" RadiusY="7" Fill="Transparent" Stroke="{DynamicResource B.BorderStrong}" StrokeThickness="1.5" IsHitTestVisible="False"/>
+                              <!-- The order in the cutover: a number in a circle, on the corner. -->
+                              <Border x:Name="BadgePart" Width="24" Height="24" CornerRadius="12" Background="{DynamicResource B.Text}" BorderBrush="{DynamicResource B.Text}" BorderThickness="1.5" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="-11,-11,0,0">
+                                <TextBlock x:Name="BadgeNum" Text="{Binding Badge}" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource B.Card}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                              </Border>
+                              <!-- A blocker: an octagon on the other corner, and the word. -->
+                              <StackPanel x:Name="BlockPart" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-11,-6,0" Visibility="Collapsed">
+                                <Border Background="{DynamicResource B.Card}" BorderBrush="{DynamicResource B.BadLine}" BorderThickness="1" CornerRadius="3" Padding="5,1">
+                                  <StackPanel Orientation="Horizontal">
+                                    <Polygon Points="5,0 11,0 16,5 16,11 11,16 5,16 0,11 0,5" Fill="{DynamicResource B.BadFore}" Width="16" Height="16" Margin="0,0,5,0"/>
+                                    <TextBlock Text="Blocker" FontSize="12" FontWeight="Bold"/>
+                                  </StackPanel>
+                                </Border>
+                              </StackPanel>
+                            </Grid>
+                            <ControlTemplate.Triggers>
+                              <DataTrigger Binding="{Binding HasBadge}" Value="False"><Setter TargetName="BadgePart" Property="Visibility" Value="Collapsed"/></DataTrigger>
+                              <DataTrigger Binding="{Binding Blocker}" Value="True"><Setter TargetName="BlockPart" Property="Visibility" Value="Visible"/><Setter TargetName="Card" Property="Stroke" Value="{DynamicResource B.BadLine}"/><Setter TargetName="Card" Property="StrokeThickness" Value="2.5"/></DataTrigger>
+                              <DataTrigger Binding="{Binding HasLookText}" Value="False"><Setter TargetName="LookPart" Property="Visibility" Value="Collapsed"/></DataTrigger>
+                              <DataTrigger Binding="{Binding Look}" Value="Planned"><Setter TargetName="Card" Property="StrokeDashArray" Value="4 3"/></DataTrigger>
+                              <DataTrigger Binding="{Binding Look}" Value="Building"><Setter TargetName="Card" Property="StrokeDashArray" Value="4 3"/></DataTrigger>
+                              <DataTrigger Binding="{Binding Look}" Value="Stopped"><Setter TargetName="Card" Property="StrokeDashArray" Value="4 3"/></DataTrigger>
+                              <DataTrigger Binding="{Binding Look}" Value="Off"><Setter TargetName="Card" Property="StrokeDashArray" Value="4 3"/><Setter TargetName="CardBack" Property="Background" Value="{DynamicResource B.Window}"/></DataTrigger>
+                              <DataTrigger Binding="{Binding Look}" Value="Coexist"><Setter TargetName="Outer" Property="Visibility" Value="Visible"/><Setter TargetName="Card" Property="Stroke" Value="{DynamicResource B.InfoData}"/></DataTrigger>
+                              <DataTrigger Binding="{Binding Look}" Value="Moving"><Setter TargetName="Card" Property="Stroke" Value="{DynamicResource B.Accent}"/><Setter TargetName="Card" Property="StrokeThickness" Value="2"/></DataTrigger>
+                              <DataTrigger Binding="{Binding Mark}" Value="Lit"><Setter TargetName="CardBack" Property="Background" Value="{DynamicResource B.AccentSoft}"/><Setter TargetName="Card" Property="Stroke" Value="{DynamicResource B.Accent}"/></DataTrigger>
+                              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="CardBack" Property="Background" Value="{DynamicResource B.FieldHover}"/></Trigger>
+                              <Trigger Property="IsSelected" Value="True"><Setter TargetName="CardBack" Property="Background" Value="{DynamicResource B.Select}"/><Setter TargetName="Card" Property="Stroke" Value="{DynamicResource B.Accent}"/><Setter TargetName="Card" Property="StrokeThickness" Value="2.5"/><Setter TargetName="BadgePart" Property="Background" Value="{DynamicResource B.Card}"/><Setter TargetName="BadgeNum" Property="Foreground" Value="{DynamicResource B.Text}"/></Trigger>
+                              <DataTrigger Binding="{Binding Motion}" Value="Pulse">
+                                <DataTrigger.EnterActions>
+                                  <BeginStoryboard>
+                                    <Storyboard>
+                                      <DoubleAnimationUsingKeyFrames Storyboard.TargetName="Pulse" Storyboard.TargetProperty="ScaleX" Duration="0:0:0.45"><LinearDoubleKeyFrame KeyTime="0:0:0" Value="1"/><EasingDoubleKeyFrame KeyTime="0:0:0.18" Value="1.07"/><EasingDoubleKeyFrame KeyTime="0:0:0.45" Value="1"/></DoubleAnimationUsingKeyFrames>
+                                      <DoubleAnimationUsingKeyFrames Storyboard.TargetName="Pulse" Storyboard.TargetProperty="ScaleY" Duration="0:0:0.45"><LinearDoubleKeyFrame KeyTime="0:0:0" Value="1"/><EasingDoubleKeyFrame KeyTime="0:0:0.18" Value="1.07"/><EasingDoubleKeyFrame KeyTime="0:0:0.45" Value="1"/></DoubleAnimationUsingKeyFrames>
+                                    </Storyboard>
+                                  </BeginStoryboard>
+                                </DataTrigger.EnterActions>
+                              </DataTrigger>
+                            </ControlTemplate.Triggers>
+                          </ControlTemplate>
+                        </Setter.Value>
+                      </Setter>
+                    </Style>
+                    <Style x:Key="MigPaneHead" TargetType="TextBlock" BasedOn="{StaticResource Label}">
+                      <Setter Property="Margin" Value="0,14,0,3"/>
+                    </Style>
+                  </Border.Resources>
+                  <Grid>
+                    <!-- No plan yet: the way to make one. -->
+                    <StackPanel x:Name="MapMigEmpty" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="520" Margin="24">
+                      <Border Width="48" Height="48" CornerRadius="24" Background="{DynamicResource B.Hover}" HorizontalAlignment="Center" Margin="0,0,0,12">
+                        <TextBlock Style="{StaticResource Glyph}" Text="&#xE8AB;" FontSize="20" Foreground="{DynamicResource B.Muted}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                      </Border>
+                      <TextBlock Text="No plan to draw yet" FontSize="16" FontWeight="SemiBold" TextAlignment="Center" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                      <TextBlock x:Name="TxtMapMigEmpty" TextWrapping="Wrap" TextAlignment="Center" Text="The Migration view draws the plan of a move: what a PKI server holds now, during the cutover and after. Make a plan first: choose a server on the Plan a migration page. It plans and never acts."/>
+                      <Button x:Name="BtnMapMigPlan" Style="{StaticResource PrimaryButton}" HorizontalAlignment="Center" Margin="0,16,0,0" Padding="16,0" Content="Plan a migration" AutomationProperties.Name="Open the Plan a migration page"/>
+                    </StackPanel>
+                    <Grid x:Name="MapMigBody" Visibility="Collapsed">
+                      <Grid.ColumnDefinitions><ColumnDefinition Width="*" MinWidth="320"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                      <DockPanel>
+                        <Border DockPanel.Dock="Top" Padding="16,10,16,10" BorderBrush="{DynamicResource B.Divider}" BorderThickness="0,0,0,1">
+                          <DockPanel>
+                            <Border DockPanel.Dock="Right" BorderBrush="{DynamicResource B.Control}" BorderThickness="1" CornerRadius="4" Background="{DynamicResource B.Card}" Padding="2" Margin="12,0,0,0" VerticalAlignment="Top">
+                              <StackPanel Orientation="Horizontal" KeyboardNavigation.TabNavigation="Once" KeyboardNavigation.DirectionalNavigation="Cycle" AutomationProperties.Name="The state of the plan on show">
+                                <RadioButton x:Name="RbMigNow" Style="{StaticResource Segment}" GroupName="MigState" IsChecked="True" Content="Now" AutomationProperties.Name="Show the state now" ToolTip="How things are today, as this run read them"/>
+                                <RadioButton x:Name="RbMigDuring" Style="{StaticResource Segment}" GroupName="MigState" Content="During cutover" AutomationProperties.Name="Show the state during the cutover" ToolTip="While the CA moves: what is stopped, what moves and what must keep answering"/>
+                                <RadioButton x:Name="RbMigAfter" Style="{StaticResource Segment}" GroupName="MigState" Content="After" AutomationProperties.Name="Show the state after the move" ToolTip="When the new server runs the CA and the old one is switched off"/>
+                              </StackPanel>
+                            </Border>
+                            <StackPanel>
+                              <TextBlock x:Name="TxtMapMigTitle" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                              <TextBlock x:Name="TxtMapMigState" Style="{StaticResource Small}" Foreground="{DynamicResource B.Text}" Margin="0,2,0,0" AutomationProperties.LiveSetting="Polite"/>
+                            </StackPanel>
+                          </DockPanel>
+                        </Border>
+                        <Border DockPanel.Dock="Bottom" BorderBrush="{DynamicResource B.Divider}" BorderThickness="0,1,0,0" Padding="16,6,12,6">
+                          <DockPanel>
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,0">
+                              <Button x:Name="BtnMigZoomOut" Style="{StaticResource SubtleButton}" Width="32" Padding="0" AutomationProperties.Name="Zoom out" ToolTip="Zoom out (Ctrl+minus)"><TextBlock Style="{StaticResource CmdGlyph}" Text="&#xE71F;" FontSize="14" Margin="0" HorizontalAlignment="Center"/></Button>
+                              <TextBlock x:Name="TxtMigZoom" Width="48" TextAlignment="Center" VerticalAlignment="Center" Style="{StaticResource Small}" Text="100 %"/>
+                              <Button x:Name="BtnMigZoomIn" Style="{StaticResource SubtleButton}" Width="32" Padding="0" AutomationProperties.Name="Zoom in" ToolTip="Zoom in (Ctrl+plus)"><TextBlock Style="{StaticResource CmdGlyph}" Text="&#xE8A3;" FontSize="14" Margin="0" HorizontalAlignment="Center"/></Button>
+                              <Button x:Name="BtnMigZoomFit" Style="{StaticResource SubtleButton}" Padding="8,0" AutomationProperties.Name="Fit the plan to the window" ToolTip="Fit the plan to the window (Ctrl+0)">
+                                <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource CmdGlyph}" Text="&#xE9A6;" FontSize="14" Margin="0,0,6,0"/><TextBlock Text="Fit"/></StackPanel>
+                              </Button>
+                            </StackPanel>
+                            <WrapPanel x:Name="MapMigLegend" VerticalAlignment="Center">
+                              <StackPanel Orientation="Horizontal" Margin="0,2,14,2"><Border Width="16" Height="16" CornerRadius="8" Background="{DynamicResource B.Text}" Margin="0,0,6,0"><TextBlock Text="1" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource B.Card}" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border><TextBlock Text="Order in the cutover" Style="{StaticResource Small}"/></StackPanel>
+                              <StackPanel Orientation="Horizontal" Margin="0,2,14,2"><Rectangle Width="18" Height="12" RadiusX="3" RadiusY="3" Stroke="{DynamicResource B.BorderStrong}" StrokeThickness="1.5" StrokeDashArray="3 2" Margin="0,0,6,0"/><TextBlock Text="Not built, stopped or off" Style="{StaticResource Small}"/></StackPanel>
+                              <StackPanel Orientation="Horizontal" Margin="0,2,14,2"><Grid Width="20" Height="14" Margin="0,0,6,0"><Rectangle RadiusX="4" RadiusY="4" Stroke="{DynamicResource B.InfoData}" StrokeThickness="1.2"/><Rectangle Margin="3" RadiusX="2" RadiusY="2" Stroke="{DynamicResource B.InfoData}" StrokeThickness="1.2"/></Grid><TextBlock Text="Must keep answering" Style="{StaticResource Small}"/></StackPanel>
+                              <StackPanel Orientation="Horizontal" Margin="0,2,14,2"><Polygon Points="4,0 9,0 13,4 13,9 9,13 4,13 0,9 0,4" Fill="{DynamicResource B.BadFore}" Width="13" Height="13" Margin="0,0,6,0"/><TextBlock Text="Blocker" Style="{StaticResource Small}"/></StackPanel>
+                              <StackPanel Orientation="Horizontal" Margin="0,2,14,2"><Line X1="0" Y1="6" X2="18" Y2="6" Stroke="{DynamicResource B.ControlStrong}" StrokeThickness="1.5" Margin="0,0,6,0" VerticalAlignment="Center"/><TextBlock Text="Confirmed" Style="{StaticResource Small}"/></StackPanel>
+                              <StackPanel Orientation="Horizontal" Margin="0,2,14,2"><Line X1="0" Y1="6" X2="18" Y2="6" Stroke="{DynamicResource B.ControlStrong}" StrokeThickness="1.5" StrokeDashArray="5 3" Margin="0,0,6,0" VerticalAlignment="Center"/><TextBlock Text="Inferred" Style="{StaticResource Small}"/></StackPanel>
+                              <StackPanel Orientation="Horizontal" Margin="0,2,14,2"><Line X1="0" Y1="6" X2="18" Y2="6" Stroke="{DynamicResource B.ControlStrong}" StrokeThickness="1.5" StrokeDashArray="1 3" Margin="0,0,6,0" VerticalAlignment="Center"/><TextBlock Text="Not known or planned" Style="{StaticResource Small}"/></StackPanel>
+                              <StackPanel Orientation="Horizontal" Margin="0,2,0,2"><Line X1="0" Y1="6" X2="18" Y2="6" Stroke="{DynamicResource B.Accent}" StrokeThickness="2.2" Margin="0,0,6,0" VerticalAlignment="Center"/><TextBlock Text="New link" Style="{StaticResource Small}"/></StackPanel>
+                            </WrapPanel>
+                          </DockPanel>
+                        </Border>
+                        <ScrollViewer x:Name="MapMigScroll" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" Focusable="False" Background="{DynamicResource B.Card}">
+                          <Grid x:Name="MapMigWorld" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="8,4,8,8">
+                            <Grid.LayoutTransform><ScaleTransform x:Name="MapMigScale" ScaleX="1" ScaleY="1"/></Grid.LayoutTransform>
+                            <ItemsControl x:Name="MapMigCaptions" Focusable="False" IsTabStop="False">
+                              <ItemsControl.ItemsPanel><ItemsPanelTemplate><Canvas/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                              <ItemsControl.ItemContainerStyle><Style TargetType="ContentPresenter"><Setter Property="Canvas.Left" Value="{Binding X}"/><Setter Property="Canvas.Top" Value="{Binding Y}"/></Style></ItemsControl.ItemContainerStyle>
+                              <ItemsControl.ItemTemplate><DataTemplate><TextBlock Text="{Binding Text}" Style="{StaticResource Label}" Width="{Binding Width}" TextWrapping="Wrap"/></DataTemplate></ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <ItemsControl x:Name="MapMigLinks" Focusable="False" IsTabStop="False">
+                              <ItemsControl.ItemsPanel><ItemsPanelTemplate><Canvas/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                              <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                  <Canvas x:Name="L" ToolTip="{Binding Tip}">
+                                    <Path Data="{Binding Geometry}" Style="{StaticResource MigLink}"/>
+                                    <Path Data="{Binding Arrow}" Style="{StaticResource MigArrow}"/>
+                                  </Canvas>
+                                  <DataTemplate.Triggers>
+                                    <DataTrigger Binding="{Binding Look}" Value="Hidden"><Setter TargetName="L" Property="Opacity" Value="0"/><Setter TargetName="L" Property="IsHitTestVisible" Value="False"/></DataTrigger>
+                                    <DataTrigger Binding="{Binding Motion}" Value="FadeIn">
+                                      <DataTrigger.EnterActions><BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="L" Storyboard.TargetProperty="Opacity" From="0" To="1" Duration="0:0:0.5"/></Storyboard></BeginStoryboard></DataTrigger.EnterActions>
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding Motion}" Value="FadeOut">
+                                      <DataTrigger.EnterActions><BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="L" Storyboard.TargetProperty="Opacity" From="1" To="0" Duration="0:0:0.5"/></Storyboard></BeginStoryboard></DataTrigger.EnterActions>
+                                    </DataTrigger>
+                                  </DataTemplate.Triggers>
+                                </DataTemplate>
+                              </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <ListBox x:Name="MapMigNodes" ItemContainerStyle="{StaticResource MigNode}" Background="Transparent" BorderThickness="0" SelectionMode="Single" KeyboardNavigation.DirectionalNavigation="Contained"
+                                     AutomationProperties.Name="The plan on the map" AutomationProperties.HelpText="Arrow keys move between objects and Enter opens one. Ctrl and plus or minus zoom, Ctrl and 0 fits the plan.">
+                              <ListBox.Template><ControlTemplate TargetType="ListBox"><ItemsPresenter/></ControlTemplate></ListBox.Template>
+                              <ListBox.ItemsPanel><ItemsPanelTemplate><Canvas/></ItemsPanelTemplate></ListBox.ItemsPanel>
+                            </ListBox>
+                          </Grid>
+                        </ScrollViewer>
+                      </DockPanel>
+                      <!-- Beside the map: the steps in order, or the object that is selected. -->
+                      <Border Grid.Column="1" Width="320" BorderBrush="{DynamicResource B.Divider}" BorderThickness="1,0,0,0">
+                        <Grid>
+                          <DockPanel x:Name="MapMigSeqPane">
+                            <StackPanel DockPanel.Dock="Top" Margin="16,12,16,8">
+                              <TextBlock Text="The steps, in order" Style="{StaticResource H2}"/>
+                              <TextBlock x:Name="TxtMapMigSeqLead" Style="{StaticResource Small}" Margin="0,2,0,0" Text="Choose a step to light the objects it touches. Choose an object on the map to see its evidence and its steps."/>
+                            </StackPanel>
+                            <Border DockPanel.Dock="Bottom" BorderBrush="{DynamicResource B.Divider}" BorderThickness="0,1,0,0" Padding="16,8">
+                              <Button x:Name="BtnMapMigOpenStep" HorizontalAlignment="Left" Padding="12,0" IsEnabled="False" AutomationProperties.Name="Open the chosen step in the runbook" ToolTip="Show this step on the Plan a migration page, with its command, check and way back">
+                                <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource CmdGlyph}" Text="&#xE8A7;"/><TextBlock Text="Open in the runbook"/></StackPanel>
+                              </Button>
+                            </Border>
+                            <ListBox x:Name="MapMigSeq" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.CanContentScroll="False" AutomationProperties.Name="The steps of the plan, in order">
+                              <ListBox.ItemContainerStyle>
+                                <Style TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">
+                                  <Setter Property="AutomationProperties.Name" Value="{Binding Say}"/>
+                                  <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                                </Style>
+                              </ListBox.ItemContainerStyle>
+                              <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                  <StackPanel Margin="2,4">
+                                    <TextBlock x:Name="Ph" Text="{Binding PhaseHead}" Style="{StaticResource Label}" Margin="0,4,0,4"/>
+                                    <DockPanel>
+                                      <TextBlock DockPanel.Dock="Left" Text="{Binding Number}" Width="24" FontWeight="SemiBold" VerticalAlignment="Top"/>
+                                      <StackPanel>
+                                        <TextBlock Text="{Binding What}" TextWrapping="Wrap"/>
+                                        <TextBlock Text="{Binding Machine}" Style="{StaticResource Small}"/>
+                                      </StackPanel>
+                                    </DockPanel>
+                                  </StackPanel>
+                                  <DataTemplate.Triggers><DataTrigger Binding="{Binding PhaseHead}" Value=""><Setter TargetName="Ph" Property="Visibility" Value="Collapsed"/></DataTrigger></DataTemplate.Triggers>
+                                </DataTemplate>
+                              </ListBox.ItemTemplate>
+                            </ListBox>
+                          </DockPanel>
+                          <DockPanel x:Name="MapMigNodePane" Visibility="Collapsed">
+                            <Border DockPanel.Dock="Top" BorderBrush="{DynamicResource B.Divider}" BorderThickness="0,0,0,1" Padding="8,6">
+                              <Button x:Name="BtnMapMigBack" Style="{StaticResource SubtleButton}" HorizontalAlignment="Left" Padding="10,0" AutomationProperties.Name="Back to the steps in order" ToolTip="Close this object and show the steps again (Esc)">
+                                <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource CmdGlyph}" Text="&#xE72B;" FontSize="12"/><TextBlock Text="The steps, in order"/></StackPanel>
+                              </Button>
+                            </Border>
+                            <ScrollViewer x:Name="MapMigNodeScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False" AutomationProperties.Name="The object that is selected">
+                              <StackPanel Margin="16,12,16,16">
+                                <DockPanel>
+                                  <TextBlock DockPanel.Dock="Left" Style="{StaticResource Glyph}" Text="{Binding Glyph}" FontSize="18" Foreground="{DynamicResource B.Muted}" Margin="0,2,10,0" VerticalAlignment="Top"/>
+                                  <StackPanel>
+                                    <TextBlock x:Name="TxtMapMigNodeTitle" Text="{Binding Title}" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+                                    <TextBlock Text="{Binding KindText}" Style="{StaticResource Small}"/>
+                                  </StackPanel>
+                                </DockPanel>
+                                <ContentControl Content="{Binding EvidencePill}" ContentTemplate="{StaticResource PillTemplate}" Focusable="False" HorizontalAlignment="Left" Margin="0,8,0,0"/>
+                                <TextBlock x:Name="TxtMapMigOrder" Text="{Binding Order}" TextWrapping="Wrap" Margin="0,8,0,0"/>
+                                <TextBlock x:Name="TxtMapMigBlocker" Text="{Binding BlockerText}" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,8,0,0"/>
+                                <TextBlock Text="In the three states" Style="{StaticResource MigPaneHead}"/>
+                                <ItemsControl ItemsSource="{Binding States}" Focusable="False" IsTabStop="False">
+                                  <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                      <Border x:Name="B" BorderBrush="{DynamicResource B.Divider}" BorderThickness="3,0,0,0" Padding="9,3,0,3" Margin="0,2,0,2">
+                                        <StackPanel>
+                                          <TextBlock x:Name="T" Text="{Binding Title}" Style="{StaticResource Small}"/>
+                                          <TextBlock Text="{Binding Text}" TextWrapping="Wrap"/>
+                                        </StackPanel>
+                                      </Border>
+                                      <DataTemplate.Triggers><DataTrigger Binding="{Binding Current}" Value="True"><Setter TargetName="B" Property="BorderBrush" Value="{DynamicResource B.Accent}"/><Setter TargetName="T" Property="FontWeight" Value="Bold"/><Setter TargetName="T" Property="Foreground" Value="{DynamicResource B.Text}"/></DataTrigger></DataTemplate.Triggers>
+                                    </DataTemplate>
+                                  </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <StackPanel x:Name="MapMigCoex">
+                                  <TextBlock Text="Must keep answering" Style="{StaticResource MigPaneHead}"/>
+                                  <TextBlock Text="{Binding Coexistence.Title}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                  <TextBlock TextWrapping="Wrap" Margin="0,2,0,0"><Run Text="{Binding Coexistence.Case, Mode=OneWay}"/><Run Text=": until "/><Run Text="{Binding Coexistence.Until, Mode=OneWay}"/></TextBlock>
+                                  <TextBlock Text="{Binding Coexistence.Remedy}" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                                </StackPanel>
+                                <StackPanel x:Name="MapMigEvidence">
+                                  <TextBlock Text="Evidence" Style="{StaticResource MigPaneHead}"/>
+                                  <ItemsControl ItemsSource="{Binding EvidenceLines}" Focusable="False" IsTabStop="False">
+                                    <ItemsControl.ItemTemplate><DataTemplate><DockPanel Margin="0,2,0,0"><TextBlock DockPanel.Dock="Left" Text="&#x2022;" Margin="0,0,8,0"/><TextBlock Text="{Binding}" TextWrapping="Wrap"/></DockPanel></DataTemplate></ItemsControl.ItemTemplate>
+                                  </ItemsControl>
+                                </StackPanel>
+                                <StackPanel x:Name="MapMigLinkPart">
+                                  <TextBlock Text="Its links in this state" Style="{StaticResource MigPaneHead}"/>
+                                  <ItemsControl ItemsSource="{Binding Links}" Focusable="False" IsTabStop="False">
+                                    <ItemsControl.ItemTemplate><DataTemplate><DockPanel Margin="0,2,0,0"><TextBlock DockPanel.Dock="Left" Text="&#x2022;" Margin="0,0,8,0"/><TextBlock Text="{Binding}" TextWrapping="Wrap"/></DockPanel></DataTemplate></ItemsControl.ItemTemplate>
+                                  </ItemsControl>
+                                </StackPanel>
+                                <StackPanel x:Name="MapMigRulePart">
+                                  <TextBlock Text="What the plan found about it" Style="{StaticResource MigPaneHead}"/>
+                                  <ItemsControl ItemsSource="{Binding Rules}" Focusable="False" IsTabStop="False">
+                                    <ItemsControl.ItemTemplate>
+                                      <DataTemplate>
+                                        <StackPanel Margin="0,4,0,2" AutomationProperties.Name="{Binding Say}">
+                                          <ContentControl Content="{Binding Pill}" ContentTemplate="{StaticResource PillTemplate}" Focusable="False" HorizontalAlignment="Left"/>
+                                          <TextBlock Text="{Binding Title}" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                                        </StackPanel>
+                                      </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                  </ItemsControl>
+                                </StackPanel>
+                                <TextBlock Text="Runbook steps that touch it" Style="{StaticResource MigPaneHead}"/>
+                                <TextBlock x:Name="TxtMapMigNoSteps" Text="{Binding NoSteps}" TextWrapping="Wrap"/>
+                                <ItemsControl x:Name="MapMigNodeSteps" ItemsSource="{Binding Steps}" Focusable="False" IsTabStop="False" AutomationProperties.Name="Runbook steps that touch this object">
+                                  <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                      <Button Style="{StaticResource LinkButton}" Tag="{Binding Number}" HorizontalAlignment="Left" HorizontalContentAlignment="Left" Margin="0,3,0,0" AutomationProperties.Name="{Binding Say}" ToolTip="Open this step in the runbook">
+                                        <TextBlock Text="{Binding Text}" TextWrapping="Wrap"/>
+                                      </Button>
+                                    </DataTemplate>
+                                  </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                              </StackPanel>
+                            </ScrollViewer>
+                          </DockPanel>
+                        </Grid>
+                      </Border>
+                    </Grid>
+                  </Grid>
                 </Border>
               </Grid>
             </DockPanel>
@@ -4050,6 +4378,771 @@
                     </Border>
                   </StackPanel>
                 </ScrollViewer>
+              </Grid>
+            </DockPanel>
+          </TabItem>
+
+          <!-- MIG-GUI (docs/MIG-GUI.md): "Plan a migration". A journey of five steps: choose a server, the answer, what depends on it,
+               the runbook, prove it. The page plans and never acts: it runs nothing, changes nothing and never changes the PKI score.
+               The view model is built by GuiMigration.ps1 from the engine's plan; GuiMigrationPage.ps1 is the window side. -->
+          <TabItem x:Name="TabMigration" Header="Plan a migration">
+            <TabItem.Resources>
+              <Style x:Key="MgTrim" TargetType="TextBlock">
+                <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+                <Setter Property="ToolTip" Value="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+              </Style>
+              <!-- A step of the journey, and a phase of the runbook: a number in a circle, a title and one line of state. The one on
+                   show has the accent line under it and a filled circle (shape as well as colour). The number is in Tag. -->
+              <Style x:Key="MgStep" TargetType="RadioButton">
+                <Setter Property="Foreground" Value="{DynamicResource B.Text}"/>
+                <Setter Property="Cursor" Value="Hand"/>
+                <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRingInset}"/>
+                <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                <Setter Property="Template">
+                  <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                      <Border x:Name="Bd" Background="Transparent" BorderBrush="{DynamicResource B.Divider}" BorderThickness="0,0,0,3" Padding="10,10,8,7" SnapsToDevicePixels="True">
+                        <DockPanel>
+                          <Border x:Name="Dot" DockPanel.Dock="Left" Width="26" Height="26" CornerRadius="13" BorderThickness="2" BorderBrush="{DynamicResource B.ControlStrong}" Background="{DynamicResource B.Card}" VerticalAlignment="Top" Margin="0,0,10,0">
+                            <TextBlock x:Name="Num" Text="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource B.Text}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                          </Border>
+                          <ContentPresenter/>
+                        </DockPanel>
+                      </Border>
+                      <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource B.SubtleHover}"/></Trigger>
+                        <Trigger Property="IsChecked" Value="True">
+                          <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource B.Accent}"/>
+                          <Setter TargetName="Dot" Property="Background" Value="{DynamicResource B.Accent}"/><Setter TargetName="Dot" Property="BorderBrush" Value="{DynamicResource B.Accent}"/>
+                          <Setter TargetName="Num" Property="Foreground" Value="{DynamicResource B.OnAccent}"/>
+                        </Trigger>
+                      </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                  </Setter.Value>
+                </Setter>
+              </Style>
+              <!-- A server to choose: a whole card that is a radio button. Chosen = a thicker accent outline and the filled dot. -->
+              <Style x:Key="MgServer" TargetType="RadioButton">
+                <Setter Property="Foreground" Value="{DynamicResource B.Text}"/>
+                <Setter Property="Cursor" Value="Hand"/>
+                <Setter Property="GroupName" Value="MgServer"/>
+                <Setter Property="Margin" Value="0,0,12,12"/>
+                <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}"/>
+                <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                <Setter Property="Template">
+                  <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                      <Border x:Name="Bd" Background="{DynamicResource B.Card}" BorderBrush="{DynamicResource B.Border}" BorderThickness="1" CornerRadius="8" Padding="15,13" SnapsToDevicePixels="True">
+                        <DockPanel>
+                          <Grid DockPanel.Dock="Right" Width="20" Height="20" VerticalAlignment="Top" Margin="8,0,0,0">
+                            <Ellipse x:Name="Ring" Stroke="{DynamicResource B.ControlStrong}" StrokeThickness="1.5" Fill="{DynamicResource B.Card}"/>
+                            <Ellipse x:Name="Dot" Width="10" Height="10" Fill="{DynamicResource B.Accent}" Visibility="Collapsed"/>
+                          </Grid>
+                          <ContentPresenter/>
+                        </DockPanel>
+                      </Border>
+                      <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource B.BorderStrong}"/><Setter TargetName="Bd" Property="Background" Value="{DynamicResource B.FieldHover}"/></Trigger>
+                        <Trigger Property="IsChecked" Value="True">
+                          <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource B.Accent}"/><Setter TargetName="Bd" Property="BorderThickness" Value="2"/><Setter TargetName="Bd" Property="Padding" Value="14,12"/>
+                          <Setter TargetName="Ring" Property="Stroke" Value="{DynamicResource B.Accent}"/><Setter TargetName="Dot" Property="Visibility" Value="Visible"/>
+                        </Trigger>
+                      </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                  </Setter.Value>
+                </Setter>
+              </Style>
+              <!-- A value the reader must fill in: a marked tag (outline, tint and bold type). -->
+              <Style x:Key="MgFill" TargetType="Border">
+                <Setter Property="Background" Value="{DynamicResource B.WarnBack}"/>
+                <Setter Property="BorderBrush" Value="{DynamicResource B.WarnLine}"/>
+                <Setter Property="BorderThickness" Value="1"/>
+                <Setter Property="CornerRadius" Value="3"/>
+                <Setter Property="Padding" Value="5,1"/>
+                <Setter Property="Margin" Value="0,0,6,4"/>
+                <Setter Property="SnapsToDevicePixels" Value="True"/>
+              </Style>
+              <!-- A quiet tag for the product's own id of a rule or a step. -->
+              <Style x:Key="MgId" TargetType="TextBlock" BasedOn="{StaticResource Small}">
+                <Setter Property="FontFamily" Value="{StaticResource F.Mono}"/>
+                <Setter Property="TextWrapping" Value="NoWrap"/>
+              </Style>
+              <!-- A heading inside the step of the runbook. -->
+              <Style x:Key="MgPart" TargetType="TextBlock" BasedOn="{StaticResource Label}">
+                <Setter Property="Margin" Value="0,14,0,3"/>
+              </Style>
+              <!-- An idea worth knowing (a learning card of the planner). -->
+              <DataTemplate x:Key="MgLearnCard">
+                <Border Background="{DynamicResource B.Window}" BorderBrush="{DynamicResource B.Border}" BorderThickness="1" CornerRadius="6" Padding="14,10" Margin="0,0,12,12" AutomationProperties.Name="{Binding Say}">
+                  <DockPanel>
+                    <TextBlock DockPanel.Dock="Left" Style="{StaticResource Glyph}" Text="&#xE7BE;" FontSize="16" Foreground="{DynamicResource B.Accent}" Margin="0,2,12,0" VerticalAlignment="Top"/>
+                    <StackPanel>
+                      <TextBlock Text="Good to know" Style="{StaticResource Label}"/>
+                      <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,1,0,3"/>
+                      <TextBlock Text="{Binding Text}" TextWrapping="Wrap"/>
+                    </StackPanel>
+                  </DockPanel>
+                </Border>
+              </DataTemplate>
+              <!-- A rule of the plan: the result as a word with its icon, the rule in words, what the run saw, and the idea behind it. -->
+              <DataTemplate x:Key="MgRule">
+                <Border BorderBrush="{DynamicResource B.Divider}" BorderThickness="0,1,0,0" Padding="0,10" AutomationProperties.Name="{Binding Say}">
+                  <Grid>
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="132"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                    <StackPanel>
+                      <ContentControl Content="{Binding Pill}" ContentTemplate="{StaticResource PillTemplate}" Focusable="False" HorizontalAlignment="Left"/>
+                      <TextBlock Text="{Binding Id}" Style="{StaticResource MgId}" Margin="1,3,0,0" ToolTip="The product's own number of this rule: the exported plan uses the same one."/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="1">
+                      <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,3,0,0"/>
+                      <TextBlock Text="{Binding Message}" TextWrapping="Wrap" Margin="0,3,0,0"/>
+                      <ItemsControl ItemsSource="{Binding Evidence}" Focusable="False" IsTabStop="False" Margin="0,4,0,0">
+                        <ItemsControl.ItemTemplate><DataTemplate><TextBlock Text="{Binding}" Style="{StaticResource Small}" Margin="0,1,0,0"/></DataTemplate></ItemsControl.ItemTemplate>
+                      </ItemsControl>
+                      <TextBlock x:Name="More" Text="{Binding More}" Style="{StaticResource Small}" Margin="0,1,0,0"/>
+                      <TextBlock Text="{Binding EvidenceState}" Style="{StaticResource Small}" Margin="0,3,0,0"/>
+                      <TextBlock x:Name="CardLine" Style="{StaticResource Small}" Foreground="{DynamicResource B.Text}" Margin="0,5,0,0"><Run Text="{Binding CardTitle, Mode=OneWay}" FontWeight="SemiBold"/><Run Text=". "/><Run Text="{Binding CardText, Mode=OneWay}"/></TextBlock>
+                    </StackPanel>
+                  </Grid>
+                </Border>
+                <DataTemplate.Triggers>
+                  <DataTrigger Binding="{Binding HasMore}" Value="False"><Setter TargetName="More" Property="Visibility" Value="Collapsed"/></DataTrigger>
+                  <DataTrigger Binding="{Binding HasCard}" Value="False"><Setter TargetName="CardLine" Property="Visibility" Value="Collapsed"/></DataTrigger>
+                </DataTemplate.Triggers>
+              </DataTemplate>
+              <Style x:Key="MgRow" TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
+                <Setter Property="AutomationProperties.Name" Value="{Binding Say}"/>
+                <!-- A row is as high as its longest text: nothing is cut. -->
+                <Setter Property="Height" Value="Auto"/>
+                <Setter Property="MinHeight" Value="36"/>
+              </Style>
+              <Style x:Key="MgWrap" TargetType="TextBlock">
+                <Setter Property="TextWrapping" Value="Wrap"/>
+                <Setter Property="Margin" Value="0,6,10,6"/>
+              </Style>
+            </TabItem.Resources>
+            <DockPanel Margin="24,20,24,24">
+              <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+                <Button x:Name="BtnMgExport" DockPanel.Dock="Right" Style="{StaticResource SubtleButton}" Padding="10,0" Margin="16,2,0,0" VerticalAlignment="Top" IsEnabled="False" AutomationProperties.Name="Export the plan" ToolTip="Write the plan on show as Markdown, HTML and JSON into this run's output folder. The files are for reading: no script is made.">
+                  <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource CmdGlyph}" Text="&#xEDE1;"/><TextBlock Text="Export the plan"/></StackPanel>
+                </Button>
+                <StackPanel>
+                  <TextBlock Text="Plan a migration" Style="{StaticResource PageTitle}"/>
+                  <TextBlock x:Name="TxtMgSub" Text="Choose a PKI server and see whether it can be moved, what depends on it and how to move it, step by step. This page plans and never acts: it runs no command, changes nothing and never changes the PKI score." Style="{StaticResource PageSub}" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                </StackPanel>
+              </DockPanel>
+              <Grid>
+                <!-- Nothing to plan from: no results yet, a run in progress, or a run without a PKI server. -->
+                <Border x:Name="MgEmpty" Style="{StaticResource Panel}">
+                  <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+                    <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="560" Margin="32,28">
+                      <Border Width="56" Height="56" CornerRadius="28" Background="{DynamicResource B.Hover}" HorizontalAlignment="Center" Margin="0,0,0,14">
+                        <Border.Style><Style TargetType="Border"><Style.Triggers><DataTrigger Binding="{Binding Tag, ElementName=RootBorder}" Value="Short"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></Border.Style>
+                        <TextBlock Style="{StaticResource Glyph}" Text="&#xE8AB;" FontSize="24" Foreground="{DynamicResource B.Muted}" HorizontalAlignment="Center"/>
+                      </Border>
+                      <TextBlock x:Name="TxtMgEmptyTitle" FontSize="16" FontWeight="SemiBold" TextAlignment="Center" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                      <TextBlock x:Name="TxtMgEmptyText" TextAlignment="Center" TextWrapping="Wrap"/>
+                      <Button x:Name="BtnMgEmptyRun" Style="{StaticResource PrimaryButton}" HorizontalAlignment="Center" Margin="0,16,0,0" Padding="16,0" Visibility="Collapsed" Content="Run the health check" AutomationProperties.Name="Run the health check"/>
+                    </StackPanel>
+                  </ScrollViewer>
+                </Border>
+                <DockPanel x:Name="MgBody" Visibility="Collapsed">
+                  <!-- The journey: five steps, free to visit in any order. -->
+                  <Border x:Name="MgRail" DockPanel.Dock="Top" Style="{StaticResource Panel}" Margin="0,0,0,12" ClipToBounds="True">
+                    <UniformGrid Rows="1" KeyboardNavigation.TabNavigation="Once" KeyboardNavigation.DirectionalNavigation="Cycle" AutomationProperties.Name="The five steps of the plan">
+                      <RadioButton x:Name="RbMgChoose" Style="{StaticResource MgStep}" GroupName="MgStep" Tag="1" IsChecked="True" AutomationProperties.Name="Step 1 of 5: choose a server">
+                        <StackPanel><TextBlock Text="Choose a server" FontWeight="SemiBold" TextWrapping="Wrap"/><TextBlock Text="{Binding Choose}" Style="{StaticResource Small}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" ToolTip="{Binding Choose}"/></StackPanel>
+                      </RadioButton>
+                      <RadioButton x:Name="RbMgAnswer" Style="{StaticResource MgStep}" GroupName="MgStep" Tag="2" AutomationProperties.Name="Step 2 of 5: the answer">
+                        <StackPanel><TextBlock Text="The answer" FontWeight="SemiBold" TextWrapping="Wrap"/><TextBlock Text="{Binding Answer}" Style="{StaticResource Small}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" ToolTip="{Binding Answer}"/></StackPanel>
+                      </RadioButton>
+                      <RadioButton x:Name="RbMgDepends" Style="{StaticResource MgStep}" GroupName="MgStep" Tag="3" AutomationProperties.Name="Step 3 of 5: what depends on it">
+                        <StackPanel><TextBlock Text="What depends on it" FontWeight="SemiBold" TextWrapping="Wrap"/><TextBlock Text="{Binding Depends}" Style="{StaticResource Small}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" ToolTip="{Binding Depends}"/></StackPanel>
+                      </RadioButton>
+                      <RadioButton x:Name="RbMgRunbook" Style="{StaticResource MgStep}" GroupName="MgStep" Tag="4" AutomationProperties.Name="Step 4 of 5: the runbook">
+                        <StackPanel><TextBlock Text="The runbook" FontWeight="SemiBold" TextWrapping="Wrap"/><TextBlock x:Name="TxtMgRailRunbook" Text="{Binding Runbook}" Style="{StaticResource Small}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" ToolTip="{Binding Runbook}"/></StackPanel>
+                      </RadioButton>
+                      <RadioButton x:Name="RbMgProve" Style="{StaticResource MgStep}" GroupName="MgStep" Tag="5" AutomationProperties.Name="Step 5 of 5: prove it">
+                        <StackPanel><TextBlock Text="Prove it" FontWeight="SemiBold" TextWrapping="Wrap"/><TextBlock Text="{Binding Prove}" Style="{StaticResource Small}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" ToolTip="{Binding Prove}"/></StackPanel>
+                      </RadioButton>
+                    </UniformGrid>
+                  </Border>
+                  <!-- A results file opened from disk: the plan is for reading. -->
+                  <Border x:Name="MgReadOnly" DockPanel.Dock="Top" Background="{DynamicResource B.InfoBack}" BorderBrush="{DynamicResource B.InfoLine}" BorderThickness="1" CornerRadius="8" Padding="14,8" Margin="0,0,0,12" Visibility="Collapsed">
+                    <DockPanel>
+                      <Button x:Name="BtnMgReadOnlyRun" DockPanel.Dock="Right" Margin="12,0,0,0" Padding="12,0" VerticalAlignment="Center" Content="Run the health check now" AutomationProperties.Name="Run the health check now"/>
+                      <TextBlock DockPanel.Dock="Left" Style="{StaticResource Glyph}" Text="&#xE946;" FontSize="14" Foreground="{DynamicResource B.InfoFore}" Margin="0,2,10,0" VerticalAlignment="Top"/>
+                      <TextBlock x:Name="TxtMgReadOnly" TextWrapping="Wrap" VerticalAlignment="Center" Text="These results were opened from a file, so the plan is for reading: nothing can be copied or exported from it. Run the health check now to work with a plan of your own run."/>
+                    </DockPanel>
+                  </Border>
+                  <Grid>
+                    <!-- Steps 2 to 5 before a plan exists. -->
+                    <Border x:Name="MgNoPlan" Style="{StaticResource Panel}" Visibility="Collapsed">
+                      <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="520" Margin="32,28">
+                        <TextBlock x:Name="TxtMgNoPlanTitle" Text="No plan yet" FontSize="16" FontWeight="SemiBold" TextAlignment="Center" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                        <TextBlock x:Name="TxtMgNoPlanText" Text="This step shows a part of the plan. Choose a server in step 1 and make the plan: it takes a moment and changes nothing." TextAlignment="Center" TextWrapping="Wrap"/>
+                        <Button x:Name="BtnMgNoPlanChoose" Style="{StaticResource PrimaryButton}" HorizontalAlignment="Center" Margin="0,16,0,0" Padding="16,0" Content="Choose a server" AutomationProperties.Name="Go to step 1: choose a server"/>
+                      </StackPanel>
+                    </Border>
+
+                    <!-- ===== Step 1: choose a server ===== -->
+                    <ScrollViewer x:Name="MgChoose" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False" AutomationProperties.Name="Choose a server">
+                      <StackPanel Margin="0,0,6,0">
+                        <TextBlock Text="Which server do you want to replace?" Style="{StaticResource H2}" TextWrapping="Wrap"/>
+                        <TextBlock x:Name="TxtMgChooseLead" Style="{StaticResource Small}" Margin="0,2,0,12" Text="These are the PKI servers this run found. Choose one: the plan covers every CA and role on it. A reason to move a server is shown only where the run itself read one."/>
+                        <ItemsControl x:Name="MgServers" Focusable="False" IsTabStop="False" KeyboardNavigation.TabNavigation="Once" KeyboardNavigation.DirectionalNavigation="Cycle" AutomationProperties.Name="The PKI servers of this run" Margin="0,0,-12,0">
+                          <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="2"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                          <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                              <RadioButton Style="{StaticResource MgServer}" Tag="{Binding Id}" AutomationProperties.Name="{Binding AutomationName}">
+                                <DockPanel>
+                                  <Border DockPanel.Dock="Left" Width="36" Height="36" CornerRadius="18" Background="{DynamicResource B.Hover}" VerticalAlignment="Top" Margin="0,0,12,0">
+                                    <TextBlock Style="{StaticResource Glyph}" Text="{Binding Glyph}" FontSize="16" Foreground="{DynamicResource B.Text}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                  </Border>
+                                  <StackPanel>
+                                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" Style="{StaticResource MgTrim}"/>
+                                    <TextBlock Text="{Binding KindText}" Style="{StaticResource Small}"/>
+                                    <TextBlock x:Name="CaLine" Text="{Binding CaText}" TextWrapping="Wrap" Margin="0,6,0,0"/>
+                                    <TextBlock x:Name="RoleLine" TextWrapping="Wrap" Margin="0,2,0,0"><Run Text="Roles: " Foreground="{DynamicResource B.Muted}"/><Run Text="{Binding RolesText, Mode=OneWay}"/></TextBlock>
+                                    <TextBlock x:Name="OsLine" TextWrapping="Wrap" Margin="0,2,0,0"><Run Text="Windows: " Foreground="{DynamicResource B.Muted}"/><Run Text="{Binding OsText, Mode=OneWay}"/></TextBlock>
+                                    <TextBlock x:Name="AlsoLine" Text="{Binding AlsoText}" Style="{StaticResource Small}" Margin="0,2,0,0"/>
+                                    <ItemsControl x:Name="ReasonList" ItemsSource="{Binding Reasons}" Focusable="False" IsTabStop="False" Margin="0,8,0,0">
+                                      <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                          <DockPanel Margin="0,2,0,0">
+                                            <TextBlock DockPanel.Dock="Left" Style="{StaticResource Glyph}" Text="&#xE946;" FontSize="13" Foreground="{DynamicResource B.InfoFore}" Margin="0,2,8,0" VerticalAlignment="Top"/>
+                                            <TextBlock TextWrapping="Wrap"><Run Text="A reason to move it: " FontWeight="SemiBold"/><Run Text="{Binding Mode=OneWay}"/></TextBlock>
+                                          </DockPanel>
+                                        </DataTemplate>
+                                      </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                  </StackPanel>
+                                </DockPanel>
+                              </RadioButton>
+                              <DataTemplate.Triggers>
+                                <DataTrigger Binding="{Binding HasCaText}" Value="False"><Setter TargetName="CaLine" Property="Visibility" Value="Collapsed"/></DataTrigger>
+                                <DataTrigger Binding="{Binding HasRoles}" Value="False"><Setter TargetName="RoleLine" Property="Visibility" Value="Collapsed"/></DataTrigger>
+                                <DataTrigger Binding="{Binding HasOs}" Value="False"><Setter TargetName="OsLine" Property="Visibility" Value="Collapsed"/></DataTrigger>
+                                <DataTrigger Binding="{Binding HasAlso}" Value="False"><Setter TargetName="AlsoLine" Property="Visibility" Value="Collapsed"/></DataTrigger>
+                                <DataTrigger Binding="{Binding HasReasons}" Value="False"><Setter TargetName="ReasonList" Property="Visibility" Value="Collapsed"/></DataTrigger>
+                              </DataTemplate.Triggers>
+                            </DataTemplate>
+                          </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <!-- An offline root: what the root says about itself can be imported (optional). -->
+                        <Border x:Name="MgRootCard" Style="{StaticResource Card}" Margin="0,4,0,12" Visibility="Collapsed">
+                          <StackPanel>
+                            <TextBlock Text="Evidence from the offline root itself (optional)" Style="{StaticResource H2}" TextWrapping="Wrap"/>
+                            <TextBlock TextWrapping="Wrap" Margin="0,4,0,0" Text="An offline root cannot be read over the network, so this run knows it only by its certificate in Active Directory. To plan with more: run this product on the root itself, carry its results.json here and choose it. The file is read only: no finding, no script and no command comes from it."/>
+                            <TextBlock x:Name="TxtMgImportLimit" Style="{StaticResource Small}" Foreground="{DynamicResource B.Text}" Margin="0,8,0,0"/>
+                            <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                              <Button x:Name="BtnMgImport" Padding="12,0" AutomationProperties.Name="Choose the results file made on the offline root" ToolTip="Choose the results.json that this product wrote on the offline root">
+                                <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource CmdGlyph}" Text="&#xE8E5;"/><TextBlock Text="Choose the file made on the root"/></StackPanel>
+                              </Button>
+                              <Button x:Name="BtnMgImportClear" Style="{StaticResource SubtleButton}" Padding="10,0" Margin="8,0,0,0" Visibility="Collapsed" Content="Remove the file" AutomationProperties.Name="Remove the imported file from the plan"/>
+                            </StackPanel>
+                            <Border x:Name="MgImportResult" Style="{StaticResource ToneBlock}" Padding="14,10" Margin="0,12,0,0" Visibility="Collapsed" AutomationProperties.Name="{Binding Say}" AutomationProperties.LiveSetting="Polite">
+                              <DockPanel>
+                                <TextBlock DockPanel.Dock="Left" Style="{StaticResource ToneGlyph}" Text="{Binding Glyph}" FontSize="16" Margin="0,2,12,0" VerticalAlignment="Top"/>
+                                <StackPanel>
+                                  <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                  <TextBlock x:Name="TxtMgImportLabel" Text="{Binding Label}" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                                  <TextBlock x:Name="TxtMgImportReason" Text="{Binding Reason}" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                                  <TextBlock x:Name="TxtMgImportNext" Text="{Binding Next}" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                                </StackPanel>
+                              </DockPanel>
+                            </Border>
+                          </StackPanel>
+                        </Border>
+
+                        <!-- The new server: optional, and only a name in the plan. -->
+                        <Border Style="{StaticResource Card}" Margin="0,4,0,12">
+                          <StackPanel>
+                            <TextBlock Text="The new server (optional)" Style="{StaticResource H2}"/>
+                            <TextBlock TextWrapping="Wrap" Margin="0,4,0,10" Text="If you already know the new server's name and Windows version, give them: the runbook then writes them into its commands. Leave them empty and the plan marks the places where they belong. The new server is only a name in the plan: it is never contacted."/>
+                            <WrapPanel>
+                              <StackPanel Margin="0,0,16,8" Width="300">
+                                <TextBlock Text="Name of the new server" Style="{StaticResource Label}" Margin="0,0,0,4"/>
+                                <TextBox x:Name="TxtMgTargetHost" MaxLength="253" Tag="For example newca01.corp.example.test" AutomationProperties.Name="Name of the new server (optional)" ToolTip="The DNS name the new server will have. Optional."/>
+                              </StackPanel>
+                              <StackPanel Margin="0,0,16,8" Width="260">
+                                <TextBlock Text="Its Windows version" Style="{StaticResource Label}" Margin="0,0,0,4"/>
+                                <ComboBox x:Name="CmbMgTargetOs" AutomationProperties.Name="Windows version of the new server (optional)" ToolTip="The plan checks that this Windows can use the CA's key. Optional."/>
+                              </StackPanel>
+                            </WrapPanel>
+                            <DockPanel Margin="0,4,0,0">
+                              <TextBlock DockPanel.Dock="Left" Style="{StaticResource Glyph}" Text="&#xE8AB;" FontSize="14" Foreground="{DynamicResource B.Muted}" Margin="0,2,10,0" VerticalAlignment="Top"/>
+                              <TextBlock TextWrapping="Wrap"><Run Text="Scenario: replace this server." FontWeight="SemiBold"/><Run Text=" The CA keeps its name, its key and its database and moves to a new server. The old server is stopped, kept untouched until the new one is proven, and only then retired."/></TextBlock>
+                            </DockPanel>
+                          </StackPanel>
+                        </Border>
+                        <DockPanel Margin="0,0,0,12">
+                          <Button x:Name="BtnMgPlan" DockPanel.Dock="Left" Style="{StaticResource PrimaryButton}" Padding="18,0" IsEnabled="False" AutomationProperties.Name="Make the plan" ToolTip="Build the plan from what this run read. Nothing is contacted and nothing is changed."><!-- (icon in the button's own text colour, as on every filled button) -->
+                            <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Glyph}" Text="&#xE8AB;" FontSize="14" Margin="0,0,8,0"/><TextBlock Text="Make the plan"/></StackPanel>
+                          </Button>
+                          <TextBlock x:Name="TxtMgPlanHint" Style="{StaticResource Small}" VerticalAlignment="Center" Margin="12,0,0,0" Text="Choose a server first." AutomationProperties.LiveSetting="Polite"/>
+                        </DockPanel>
+                        <ItemsControl x:Name="MgLearn1" Focusable="False" IsTabStop="False" ItemTemplate="{StaticResource MgLearnCard}" Margin="0,0,-12,0" AutomationProperties.Name="Good to know before you choose"/>
+                      </StackPanel>
+                    </ScrollViewer>
+
+                    <!-- ===== Step 2: the answer ===== -->
+                    <ScrollViewer x:Name="MgAnswer" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False" Visibility="Collapsed" AutomationProperties.Name="The answer">
+                      <StackPanel Margin="0,0,6,0">
+                        <Border x:Name="MgVerdictCard" Style="{StaticResource Card}" Margin="0,0,0,12" DataContext="{Binding Verdict}" AutomationProperties.Name="{Binding Text}">
+                          <DockPanel>
+                            <Border DockPanel.Dock="Left" Style="{StaticResource ToneBlock}" Width="48" Height="48" CornerRadius="24" VerticalAlignment="Top" Margin="0,0,16,0">
+                              <TextBlock Style="{StaticResource ToneGlyph}" Text="{Binding Glyph}" FontSize="20" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                            <StackPanel>
+                              <DockPanel>
+                                <ContentControl x:Name="MgPartialPill" DockPanel.Dock="Right" Content="{Binding PartialPill}" ContentTemplate="{StaticResource PillTemplate}" Focusable="False" VerticalAlignment="Top">
+                                  <ContentControl.Style><Style TargetType="ContentControl"><Style.Triggers><DataTrigger Binding="{Binding Partial}" Value="False"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></ContentControl.Style>
+                                </ContentControl>
+                                <TextBlock Text="Can it be moved?" Style="{StaticResource Label}"/>
+                              </DockPanel>
+                              <TextBlock x:Name="TxtMgVerdict" Text="{Binding Words}" FontSize="20" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,2,0,0" AutomationProperties.LiveSetting="Polite"/>
+                              <TextBlock x:Name="TxtMgCounts" Text="{Binding Counts}" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                              <TextBlock Text="{Binding Meaning}" TextWrapping="Wrap" Margin="0,6,0,0"/>
+                              <TextBlock x:Name="TxtMgRoute" Style="{StaticResource Small}" Foreground="{DynamicResource B.Text}" Margin="0,8,0,0"/>
+                              <TextBlock x:Name="TxtMgFromRun" Style="{StaticResource Small}" Margin="0,2,0,0"/>
+                              <StackPanel x:Name="MgCaChoice" Orientation="Horizontal" Margin="0,10,0,0" Visibility="Collapsed">
+                                <TextBlock Text="This server runs more than one CA. The plan on show is for:" VerticalAlignment="Center" Margin="0,0,10,0" TextWrapping="Wrap"/>
+                                <ComboBox x:Name="CmbMgCa" MinWidth="220" AutomationProperties.Name="The CA the plan on show is for"/>
+                              </StackPanel>
+                            </StackPanel>
+                          </DockPanel>
+                        </Border>
+                        <UniformGrid x:Name="MgAnswerCols" Columns="2" Margin="0,0,-12,0">
+                          <Border x:Name="MgComplexityCard" Style="{StaticResource Card}" Margin="0,0,12,12" DataContext="{Binding Complexity}" AutomationProperties.Name="{Binding Say}">
+                            <StackPanel>
+                              <TextBlock Text="How hard is it?" Style="{StaticResource Label}"/>
+                              <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+                                <ItemsControl ItemsSource="{Binding Dots}" Focusable="False" IsTabStop="False" VerticalAlignment="Center" Margin="0,0,10,0">
+                                  <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                  <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                      <Ellipse x:Name="D" Width="12" Height="12" Margin="0,0,4,0" Stroke="{DynamicResource B.ControlStrong}" StrokeThickness="1.5" Fill="Transparent"/>
+                                      <DataTemplate.Triggers><DataTrigger Binding="{Binding On}" Value="True"><Setter TargetName="D" Property="Fill" Value="{DynamicResource B.Text}"/><Setter TargetName="D" Property="Stroke" Value="{DynamicResource B.Text}"/></DataTrigger></DataTemplate.Triggers>
+                                    </DataTemplate>
+                                  </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <TextBlock x:Name="TxtMgComplexity" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center"><Run Text="Complexity: "/><Run Text="{Binding Words, Mode=OneWay}"/></TextBlock>
+                              </StackPanel>
+                              <TextBlock Text="What makes it so" Style="{StaticResource Label}" Margin="0,12,0,2"/>
+                              <ItemsControl x:Name="MgDrivers" ItemsSource="{Binding Drivers}" Focusable="False" IsTabStop="False">
+                                <ItemsControl.ItemTemplate>
+                                  <DataTemplate>
+                                    <DockPanel Margin="0,3,0,0" AutomationProperties.Name="{Binding Say}">
+                                      <TextBlock DockPanel.Dock="Left" Text="&#x2022;" Margin="0,0,8,0"/>
+                                      <TextBlock TextWrapping="Wrap"><Run Text="{Binding Text, Mode=OneWay}"/><Run Text=" ("/><Run Text="{Binding WeightText, Mode=OneWay}" Foreground="{DynamicResource B.Muted}"/><Run Text=")"/></TextBlock>
+                                    </DockPanel>
+                                  </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                              </ItemsControl>
+                              <TextBlock x:Name="TxtMgNoDrivers" Text="{Binding NoDrivers}" TextWrapping="Wrap" Margin="0,3,0,0"/>
+                              <StackPanel x:Name="MgDriversUnknown">
+                                <TextBlock Text="{Binding NotKnownTitle}" Style="{StaticResource Label}" Margin="0,12,0,2" TextWrapping="Wrap"/>
+                                <ItemsControl ItemsSource="{Binding NotKnown}" Focusable="False" IsTabStop="False">
+                                  <ItemsControl.ItemTemplate><DataTemplate><DockPanel Margin="0,3,0,0"><TextBlock DockPanel.Dock="Left" Text="&#x2022;" Margin="0,0,8,0"/><TextBlock Text="{Binding}" TextWrapping="Wrap"/></DockPanel></DataTemplate></ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                              </StackPanel>
+                            </StackPanel>
+                          </Border>
+                          <Border x:Name="MgNotReadCard" Style="{StaticResource Card}" Margin="0,0,12,12" DataContext="{Binding NotRead}">
+                            <StackPanel>
+                              <TextBlock Text="What this run did not read" Style="{StaticResource Label}"/>
+                              <StackPanel x:Name="MgNotReadSome">
+                                <DockPanel Margin="0,4,0,0">
+                                  <TextBlock DockPanel.Dock="Left" Style="{StaticResource Glyph}" Text="&#xE72E;" FontSize="16" Foreground="{DynamicResource B.AdminFore}" Margin="0,2,10,0" VerticalAlignment="Top"/>
+                                  <TextBlock x:Name="TxtMgNotRead" Text="{Binding Title}" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                </DockPanel>
+                                <TextBlock Text="{Binding Lead}" TextWrapping="Wrap" Margin="0,6,0,4"/>
+                                <ItemsControl x:Name="MgNotReadList" ItemsSource="{Binding Items}" Focusable="False" IsTabStop="False">
+                                  <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                      <StackPanel Margin="0,8,0,0" AutomationProperties.Name="{Binding Say}">
+                                        <DockPanel>
+                                          <ContentControl DockPanel.Dock="Right" Content="{Binding Pill}" ContentTemplate="{StaticResource PillTemplate}" Focusable="False" VerticalAlignment="Top" Margin="8,0,0,0"/>
+                                          <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,3,0,0"/>
+                                        </DockPanel>
+                                        <TextBlock Text="{Binding Text}" TextWrapping="Wrap" Margin="0,1,0,0"/>
+                                      </StackPanel>
+                                    </DataTemplate>
+                                  </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                              </StackPanel>
+                              <DockPanel x:Name="MgNotReadNone" Margin="0,4,0,0">
+                                <TextBlock DockPanel.Dock="Left" Style="{StaticResource Glyph}" Text="&#xE73E;" FontSize="16" Foreground="{DynamicResource B.GoodFore}" Margin="0,2,10,0" VerticalAlignment="Top"/>
+                                <TextBlock Text="{Binding None}" TextWrapping="Wrap"/>
+                              </DockPanel>
+                            </StackPanel>
+                          </Border>
+                        </UniformGrid>
+                        <Border x:Name="MgNeedCard" Style="{StaticResource Card}" Margin="0,0,0,12" DataContext="{Binding Need}">
+                          <StackPanel>
+                            <TextBlock x:Name="TxtMgNeed" Text="{Binding Title}" Style="{StaticResource H2}" TextWrapping="Wrap"/>
+                            <TextBlock Style="{StaticResource Small}" Margin="0,2,0,2" Text="Every right the runbook asks for, with the smallest right that does the job. An address copies itself when you choose it: the window opens no browser."/>
+                            <ItemsControl x:Name="MgRights" ItemsSource="{Binding Rights}" Focusable="False" IsTabStop="False" AutomationProperties.Name="The rights the move needs">
+                              <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                  <Border BorderBrush="{DynamicResource B.Divider}" BorderThickness="0,1,0,0" Padding="0,8" Margin="0,4,0,0" AutomationProperties.Name="{Binding Say}">
+                                    <Grid>
+                                      <Grid.ColumnDefinitions><ColumnDefinition Width="2*"/><ColumnDefinition Width="3*"/></Grid.ColumnDefinitions>
+                                      <StackPanel Margin="0,0,16,0">
+                                        <DockPanel>
+                                          <TextBlock DockPanel.Dock="Left" Style="{StaticResource Glyph}" Text="&#xE8D7;" FontSize="13" Foreground="{DynamicResource B.Muted}" Margin="0,3,8,0" VerticalAlignment="Top"/>
+                                          <TextBlock Text="{Binding Right}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                        </DockPanel>
+                                        <TextBlock TextWrapping="Wrap" Margin="21,1,0,0"><Run Text="on " Foreground="{DynamicResource B.Muted}"/><Run Text="{Binding Where, Mode=OneWay}"/></TextBlock>
+                                        <TextBlock Text="{Binding StepsText}" Style="{StaticResource Small}" Margin="21,2,0,0"/>
+                                      </StackPanel>
+                                      <StackPanel Grid.Column="1">
+                                        <TextBlock TextWrapping="Wrap"><Run Text="Least privilege: " FontWeight="SemiBold"/><Run Text="{Binding Least, Mode=OneWay}"/></TextBlock>
+                                        <TextBlock Text="{Binding Verified}" Style="{StaticResource Small}" Margin="0,2,0,0"/>
+                                        <TextBlock x:Name="SrcText" Text="{Binding SourceText}" Style="{StaticResource Small}" Margin="0,2,0,0"/>
+                                        <ItemsControl ItemsSource="{Binding Sources}" Focusable="False" IsTabStop="False">
+                                          <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                              <Button Style="{StaticResource LinkButton}" Tag="{Binding Url}" HorizontalAlignment="Left" Margin="0,2,0,0" ToolTip="Copy this address" AutomationProperties.Name="{Binding AutomationName}">
+                                                <TextBlock Text="{Binding Text}" TextWrapping="Wrap" FontSize="12"/>
+                                              </Button>
+                                            </DataTemplate>
+                                          </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                      </StackPanel>
+                                    </Grid>
+                                  </Border>
+                                  <DataTemplate.Triggers><DataTrigger Binding="{Binding HasSourceText}" Value="False"><Setter TargetName="SrcText" Property="Visibility" Value="Collapsed"/></DataTrigger></DataTemplate.Triggers>
+                                </DataTemplate>
+                              </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <TextBlock Text="And these machines" Style="{StaticResource Label}" Margin="0,12,0,2"/>
+                            <ItemsControl x:Name="MgMachines" ItemsSource="{Binding Machines}" Focusable="False" IsTabStop="False" AutomationProperties.Name="The machines the move needs">
+                              <ItemsControl.ItemTemplate><DataTemplate><DockPanel Margin="0,3,0,0"><TextBlock DockPanel.Dock="Left" Style="{StaticResource Glyph}" Text="&#xE977;" FontSize="13" Foreground="{DynamicResource B.Muted}" Margin="0,3,8,0" VerticalAlignment="Top"/><TextBlock Text="{Binding}" TextWrapping="Wrap"/></DockPanel></DataTemplate></ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                          </StackPanel>
+                        </Border>
+                        <!-- What the rules found: blockers, prerequisites, risks and what could not be judged. -->
+                        <Border x:Name="MgRulesCard" Style="{StaticResource Card}" Margin="0,0,0,12">
+                          <StackPanel>
+                            <TextBlock Text="What the plan found" Style="{StaticResource H2}"/>
+                            <TextBlock x:Name="TxtMgNoGroups" Text="No rule of the planner asks anything of you for this server." TextWrapping="Wrap" Margin="0,6,0,0" Visibility="Collapsed"/>
+                            <ItemsControl x:Name="MgGroups" Focusable="False" IsTabStop="False">
+                              <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                  <StackPanel Margin="0,12,0,0">
+                                    <TextBlock TextWrapping="Wrap" FontWeight="SemiBold"><Run Text="{Binding Title, Mode=OneWay}"/><Run Text=" ("/><Run Text="{Binding CountText, Mode=OneWay}"/><Run Text=")"/></TextBlock>
+                                    <ItemsControl ItemsSource="{Binding Rules}" ItemTemplate="{StaticResource MgRule}" Focusable="False" IsTabStop="False" Margin="0,6,0,0"/>
+                                  </StackPanel>
+                                </DataTemplate>
+                              </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <Expander x:Name="ExpMgInfo" IsExpanded="False" Margin="-4,12,0,0" Visibility="Collapsed" AutomationProperties.Name="For information: what was looked at and needs nothing from you">
+                              <Expander.Header><TextBlock x:Name="TxtMgInfoHead" FontWeight="SemiBold" TextWrapping="Wrap"/></Expander.Header>
+                              <ItemsControl x:Name="MgInfoRules" ItemTemplate="{StaticResource MgRule}" Focusable="False" IsTabStop="False" Margin="4,6,0,0"/>
+                            </Expander>
+                          </StackPanel>
+                        </Border>
+                        <Border x:Name="MgPartsCard" Style="{StaticResource Card}" Margin="0,0,0,12">
+                          <StackPanel>
+                            <TextBlock Text="Part by part" Style="{StaticResource H2}"/>
+                            <ItemsControl x:Name="MgComponents" ItemsSource="{Binding Components}" Focusable="False" IsTabStop="False" Margin="0,6,0,0" AutomationProperties.Name="The verdict part by part">
+                              <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                              <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                  <Border Background="{DynamicResource B.Window}" BorderBrush="{DynamicResource B.Border}" BorderThickness="1" CornerRadius="6" Padding="10,6" Margin="0,0,8,8" AutomationProperties.Name="{Binding Say}">
+                                    <StackPanel>
+                                      <TextBlock Text="{Binding Name}" FontWeight="SemiBold" Margin="0,0,0,2"/>
+                                      <ContentControl Content="{Binding Pill}" ContentTemplate="{StaticResource PillTemplate}" Focusable="False" HorizontalAlignment="Left"/>
+                                    </StackPanel>
+                                  </Border>
+                                </DataTemplate>
+                              </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <Expander x:Name="ExpMgConsumers" IsExpanded="False" Margin="-4,4,0,0" AutomationProperties.Name="Who else uses this CA: a checklist">
+                              <Expander.Header><TextBlock Text="Who else uses this CA? A checklist for what no tool can see" FontWeight="SemiBold" TextWrapping="Wrap"/></Expander.Header>
+                              <StackPanel Margin="4,6,0,0">
+                                <ItemsControl x:Name="MgConsumers" ItemsSource="{Binding Consumers}" Focusable="False" IsTabStop="False">
+                                  <ItemsControl.ItemTemplate><DataTemplate><DockPanel Margin="0,3,0,0"><TextBlock DockPanel.Dock="Left" Style="{StaticResource Glyph}" Text="&#xE739;" FontSize="13" Foreground="{DynamicResource B.Muted}" Margin="0,3,8,0" VerticalAlignment="Top"/><TextBlock Text="{Binding}" TextWrapping="Wrap"/></DockPanel></DataTemplate></ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <TextBlock Text="{Binding NetworkNote}" TextWrapping="Wrap" Margin="0,10,0,0"/>
+                              </StackPanel>
+                            </Expander>
+                          </StackPanel>
+                        </Border>
+                        <!-- The offline root's own file, when one is part of the plan. -->
+                        <Border x:Name="MgEvidenceCard" Style="{StaticResource ToneBlock}" Padding="16,12" Margin="0,0,0,12" DataContext="{Binding Evidence}" Visibility="Collapsed" AutomationProperties.Name="{Binding Say}">
+                          <DockPanel>
+                            <TextBlock DockPanel.Dock="Left" Style="{StaticResource ToneGlyph}" Text="{Binding Glyph}" FontSize="16" Margin="0,2,12,0" VerticalAlignment="Top"/>
+                            <StackPanel>
+                              <TextBlock Text="Evidence from the offline root itself" Style="{StaticResource Label}" Foreground="{DynamicResource B.Text}"/>
+                              <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                              <TextBlock Text="{Binding Note}" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                            </StackPanel>
+                          </DockPanel>
+                        </Border>
+                        <ItemsControl x:Name="MgLimits" ItemsSource="{Binding Limits}" Focusable="False" IsTabStop="False" Margin="0,0,0,8">
+                          <ItemsControl.ItemTemplate><DataTemplate><TextBlock Text="{Binding}" Style="{StaticResource Small}" Margin="0,1,0,0"/></DataTemplate></ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <Button x:Name="BtnMgToDepends" Style="{StaticResource PrimaryButton}" HorizontalAlignment="Left" Padding="16,0" Margin="0,4,0,8" Content="Next: what depends on it" AutomationProperties.Name="Go to step 3: what depends on it"/>
+                      </StackPanel>
+                    </ScrollViewer>
+
+                    <!-- ===== Step 3: what depends on it (the list form of the Migration view) ===== -->
+                    <DockPanel x:Name="MgDepends" Visibility="Collapsed">
+                      <Border DockPanel.Dock="Top" Style="{StaticResource Card}" Margin="0,0,0,12">
+                        <DockPanel>
+                          <Button x:Name="BtnMgOpenMap" DockPanel.Dock="Right" Style="{StaticResource PrimaryButton}" Padding="16,0" Margin="16,0,0,0" VerticalAlignment="Center" AutomationProperties.Name="Show it on the Discovery map" ToolTip="Open the Migration view of the Discovery map: the same objects in three states">
+                            <TextBlock Text="Show it on the map"/>
+                          </Button>
+                          <StackPanel>
+                            <TextBlock Text="Everything the move touches" Style="{StaticResource H2}" TextWrapping="Wrap"/>
+                            <TextBlock TextWrapping="Wrap" Margin="0,2,0,0"><Run Text="{Binding DependLead, Mode=OneWay}"/><Run Text=" The Discovery map draws the same objects and lets you step through the three states; this list says the same in words."/></TextBlock>
+                          </StackPanel>
+                        </DockPanel>
+                      </Border>
+                      <Border DockPanel.Dock="Bottom" x:Name="MgCoexCard" Style="{StaticResource Card}" Margin="0,12,0,0" MaxHeight="260">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+                          <StackPanel>
+                            <DockPanel>
+                              <TextBlock DockPanel.Dock="Left" Style="{StaticResource Glyph}" Text="&#xE823;" FontSize="16" Foreground="{DynamicResource B.Muted}" Margin="0,1,10,0" VerticalAlignment="Top"/>
+                              <TextBlock Text="What must keep answering after the move" Style="{StaticResource H2}" TextWrapping="Wrap"/>
+                            </DockPanel>
+                            <TextBlock x:Name="TxtMgNoCoex" Text="{Binding NoCoexistence}" TextWrapping="Wrap" Margin="0,6,0,0"/>
+                            <ItemsControl x:Name="MgCoex" ItemsSource="{Binding Coexistence}" Focusable="False" IsTabStop="False" AutomationProperties.Name="Addresses that must keep answering">
+                              <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                  <StackPanel Margin="0,8,0,0" AutomationProperties.Name="{Binding Say}">
+                                    <TextBlock TextWrapping="Wrap"><Run Text="{Binding Case, Mode=OneWay}" FontWeight="SemiBold"/><Run Text=", "/><Run Text="{Binding Until, Mode=OneWay}" FontWeight="SemiBold"/></TextBlock>
+                                    <TextBlock Text="{Binding Url}" Style="{StaticResource Mono}" Margin="0,2,0,0"/>
+                                    <TextBlock Text="{Binding Remedy}" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                                    <TextBlock Text="{Binding StepsText}" Style="{StaticResource Small}" Margin="0,2,0,0"/>
+                                  </StackPanel>
+                                </DataTemplate>
+                              </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                          </StackPanel>
+                        </ScrollViewer>
+                      </Border>
+                      <Border Style="{StaticResource Panel}" ClipToBounds="True">
+                        <DataGrid x:Name="MgDependGrid" ItemsSource="{Binding DependRows}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" SelectionMode="Single" CanUserSortColumns="False" CanUserReorderColumns="False" RowStyle="{StaticResource MgRow}" AutomationProperties.Name="What depends on the server, in three states" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                          <DataGrid.Columns>
+                            <DataGridTemplateColumn Header="Object" Width="2*" MinWidth="150">
+                              <DataGridTemplateColumn.CellTemplate><DataTemplate><StackPanel Margin="0,6,10,6"><TextBlock Text="{Binding Label}" FontWeight="SemiBold" TextWrapping="Wrap"/><TextBlock Text="{Binding KindText}" Style="{StaticResource Small}"/><TextBlock x:Name="Marks" Text="{Binding Marks}" Style="{StaticResource Small}" Foreground="{DynamicResource B.Text}"/></StackPanel>
+                                <DataTemplate.Triggers><DataTrigger Binding="{Binding Marks}" Value=""><Setter TargetName="Marks" Property="Visibility" Value="Collapsed"/></DataTrigger></DataTemplate.Triggers></DataTemplate></DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTextColumn Header="Now" Binding="{Binding Now}" Width="2*" ElementStyle="{StaticResource MgWrap}"/>
+                            <DataGridTextColumn Header="During cutover" Binding="{Binding During}" Width="2*" ElementStyle="{StaticResource MgWrap}"/>
+                            <DataGridTextColumn Header="After" Binding="{Binding After}" Width="2*" ElementStyle="{StaticResource MgWrap}"/>
+                            <DataGridTextColumn Header="Evidence" Binding="{Binding EvidenceText}" Width="104" ElementStyle="{StaticResource MgWrap}"/>
+                          </DataGrid.Columns>
+                        </DataGrid>
+                      </Border>
+                    </DockPanel>
+
+                    <!-- ===== Step 4: the runbook ===== -->
+                    <DockPanel x:Name="MgRunbook" Visibility="Collapsed">
+                      <Border DockPanel.Dock="Top" Style="{StaticResource Panel}" ClipToBounds="True">
+                        <StackPanel>
+                          <ItemsControl x:Name="MgPhases" Focusable="False" IsTabStop="False" KeyboardNavigation.TabNavigation="Once" KeyboardNavigation.DirectionalNavigation="Cycle" AutomationProperties.Name="The phases of the runbook">
+                            <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Rows="1"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                              <DataTemplate>
+                                <RadioButton x:Name="Ph" Style="{StaticResource MgStep}" GroupName="MgPhase" Tag="{Binding Number}" AutomationProperties.Name="{Binding Say}">
+                                  <StackPanel>
+                                    <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                    <DockPanel>
+                                      <TextBlock x:Name="AllDone" DockPanel.Dock="Left" Style="{StaticResource Glyph}" Text="&#xE73E;" FontSize="11" Foreground="{DynamicResource B.GoodFore}" Margin="0,2,5,0" Visibility="Collapsed"/>
+                                      <TextBlock Text="{Binding CountText}" Style="{StaticResource Small}"/>
+                                    </DockPanel>
+                                  </StackPanel>
+                                </RadioButton>
+                                <DataTemplate.Triggers><DataTrigger Binding="{Binding AllDone}" Value="True"><Setter TargetName="AllDone" Property="Visibility" Value="Visible"/></DataTrigger></DataTemplate.Triggers>
+                              </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                          </ItemsControl>
+                          <DockPanel Margin="16,8,16,10">
+                            <TextBlock x:Name="TxtMgProgress" DockPanel.Dock="Right" Style="{StaticResource Small}" Foreground="{DynamicResource B.Text}" Margin="16,0,0,0" VerticalAlignment="Top" TextWrapping="NoWrap" AutomationProperties.LiveSetting="Polite"/>
+                            <StackPanel>
+                              <TextBlock x:Name="TxtMgPhaseWhat" TextWrapping="Wrap"/>
+                              <TextBlock x:Name="TxtMgRunNote" Style="{StaticResource Small}" Margin="0,2,0,0" Text="Read every command before you run it yourself, where and as whom the step says. This page copies one step at a time and runs nothing; a tick is your own mark and proves nothing."/>
+                            </StackPanel>
+                          </DockPanel>
+                        </StackPanel>
+                      </Border>
+                      <Grid Margin="0,12,0,0">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="2*" MinWidth="250" MaxWidth="400"/><ColumnDefinition Width="12"/><ColumnDefinition Width="3*"/></Grid.ColumnDefinitions>
+                        <Border Style="{StaticResource Panel}" ClipToBounds="True">
+                          <Grid>
+                            <ListBox x:Name="MgSteps" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.CanContentScroll="False" AutomationProperties.Name="The steps of this phase">
+                              <ListBox.ItemContainerStyle>
+                                <Style TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">
+                                  <Setter Property="AutomationProperties.Name" Value="{Binding Say}"/>
+                                  <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                                </Style>
+                              </ListBox.ItemContainerStyle>
+                              <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                  <DockPanel Margin="2,6">
+                                    <TextBlock x:Name="Tick" DockPanel.Dock="Right" Style="{StaticResource Glyph}" Text="{Binding DoneGlyph}" FontSize="14" Foreground="{DynamicResource B.Muted}" Margin="8,2,0,0" VerticalAlignment="Top" ToolTip="{Binding DoneText}"/>
+                                    <TextBlock DockPanel.Dock="Left" Text="{Binding Number}" Width="24" FontWeight="SemiBold" VerticalAlignment="Top"/>
+                                    <StackPanel>
+                                      <TextBlock Text="{Binding What}" TextWrapping="Wrap"/>
+                                      <Border x:Name="Fill" Style="{StaticResource MgFill}" HorizontalAlignment="Left" Margin="0,4,0,0"><TextBlock Text="{Binding FillText}" FontSize="12" Foreground="{DynamicResource B.Text}"/></Border>
+                                    </StackPanel>
+                                  </DockPanel>
+                                  <DataTemplate.Triggers>
+                                    <DataTrigger Binding="{Binding HasFill}" Value="False"><Setter TargetName="Fill" Property="Visibility" Value="Collapsed"/></DataTrigger>
+                                    <DataTrigger Binding="{Binding Done}" Value="True"><Setter TargetName="Tick" Property="Foreground" Value="{DynamicResource B.GoodFore}"/></DataTrigger>
+                                  </DataTemplate.Triggers>
+                                </DataTemplate>
+                              </ListBox.ItemTemplate>
+                            </ListBox>
+                            <TextBlock x:Name="TxtMgNoSteps" Text="This plan has no step in this phase." Style="{StaticResource Muted}" TextAlignment="Center" VerticalAlignment="Center" Margin="24" Visibility="Collapsed"/>
+                          </Grid>
+                        </Border>
+                        <Border Grid.Column="2" Style="{StaticResource Panel}" ClipToBounds="True">
+                          <DockPanel x:Name="MgStepPane">
+                            <Border DockPanel.Dock="Bottom" BorderBrush="{DynamicResource B.Divider}" BorderThickness="0,1,0,0" Padding="16,8">
+                              <DockPanel>
+                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                  <Button x:Name="BtnMgPrev" Style="{StaticResource SubtleButton}" Padding="10,0" AutomationProperties.Name="Previous step" ToolTip="The step before this one"><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource CmdGlyph}" Text="&#xE76B;" FontSize="12"/><TextBlock Text="Previous"/></StackPanel></Button>
+                                  <Button x:Name="BtnMgNext" Style="{StaticResource SubtleButton}" Padding="10,0" Margin="4,0,0,0" AutomationProperties.Name="Next step" ToolTip="The step after this one"><StackPanel Orientation="Horizontal"><TextBlock Text="Next" Margin="0,0,6,0"/><TextBlock Style="{StaticResource Glyph}" Text="&#xE76C;" FontSize="12" VerticalAlignment="Center"/></StackPanel></Button>
+                                </StackPanel>
+                                <CheckBox x:Name="ChkMgDone" Content="I have done this step" AutomationProperties.Name="I have done this step" ToolTip="Your own mark: it is kept with this run and changes nothing else"/>
+                              </DockPanel>
+                            </Border>
+                            <ScrollViewer x:Name="MgStepScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False" AutomationProperties.Name="The step on show">
+                              <StackPanel Margin="20,16,20,16">
+                                <DockPanel>
+                                  <TextBlock DockPanel.Dock="Right" Text="{Binding Id}" Style="{StaticResource MgId}" Margin="12,0,0,0" ToolTip="The product's own number of this step: the exported plan uses the same one."/>
+                                  <TextBlock Style="{StaticResource Label}" TextWrapping="Wrap"><Run Text="{Binding Head, Mode=OneWay}"/><Run Text="  &#x00B7;  "/><Run Text="{Binding PhaseTitle, Mode=OneWay}"/></TextBlock>
+                                </DockPanel>
+                                <TextBlock x:Name="TxtMgStepWhat" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,4,0,0" AutomationProperties.LiveSetting="Polite"/>
+                                <Grid Margin="0,12,0,0">
+                                  <Grid.ColumnDefinitions><ColumnDefinition Width="72"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                  <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                                  <TextBlock Text="Where" Style="{StaticResource Label}" Margin="0,2,0,0"/>
+                                  <TextBlock Grid.Column="1" Text="{Binding Machine}" TextWrapping="Wrap"/>
+                                  <TextBlock Grid.Row="1" Text="As" Style="{StaticResource Label}" Margin="0,8,0,0"/>
+                                  <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding AccountText}" TextWrapping="Wrap" Margin="0,6,0,0"/>
+                                  <TextBlock Grid.Row="2" Text="Rights" Style="{StaticResource Label}" Margin="0,8,0,0"/>
+                                  <ItemsControl Grid.Row="2" Grid.Column="1" ItemsSource="{Binding Rights}" Focusable="False" IsTabStop="False" Margin="0,6,0,0">
+                                    <ItemsControl.ItemTemplate><DataTemplate><StackPanel Margin="0,0,0,4"><TextBlock Text="{Binding Text}" TextWrapping="Wrap"/><TextBlock Text="{Binding LeastText}" Style="{StaticResource Small}"/></StackPanel></DataTemplate></ItemsControl.ItemTemplate>
+                                  </ItemsControl>
+                                </Grid>
+                                <TextBlock Text="Why" Style="{StaticResource MgPart}"/>
+                                <TextBlock x:Name="TxtMgStepWhy" TextWrapping="Wrap"/>
+                                <DockPanel Margin="0,14,0,3">
+                                  <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                    <Button x:Name="BtnMgCopyCommand" Style="{StaticResource SubtleButton}" Padding="10,0" AutomationProperties.Name="Copy the command of this step" ToolTip="Copy the command of this one step. Nothing is run."><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource CmdGlyph}" Text="&#xE8C8;"/><TextBlock Text="Copy command"/></StackPanel></Button>
+                                    <Button x:Name="BtnMgCopyStep" Style="{StaticResource SubtleButton}" Padding="10,0" Margin="4,0,0,0" AutomationProperties.Name="Copy this whole step as text" ToolTip="Copy this one step with its reason, check and way back. Nothing is run."><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource CmdGlyph}" Text="&#xE8C8;"/><TextBlock Text="Copy step"/></StackPanel></Button>
+                                  </StackPanel>
+                                  <TextBlock Text="Command" Style="{StaticResource Label}" VerticalAlignment="Bottom"/>
+                                </DockPanel>
+                                <Border x:Name="MgCommandBox" Background="{DynamicResource B.Hover}" BorderBrush="{DynamicResource B.Border}" BorderThickness="1" CornerRadius="4" Padding="12,9">
+                                  <TextBlock x:Name="TxtMgCommand" Style="{StaticResource Mono}" Foreground="{DynamicResource B.Text}" AutomationProperties.Name="The command of this step"/>
+                                </Border>
+                                <StackPanel x:Name="MgFillPanel" Margin="0,8,0,0">
+                                  <DockPanel>
+                                    <TextBlock DockPanel.Dock="Left" Style="{StaticResource Glyph}" Text="&#xE7BA;" FontSize="14" Foreground="{DynamicResource B.WarnFore}" Margin="0,2,8,0" VerticalAlignment="Top"/>
+                                    <TextBlock Text="Fill in before you run it (each is marked in the text of this step):" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                  </DockPanel>
+                                  <ItemsControl x:Name="MgFillList" ItemsSource="{Binding Fill}" Focusable="False" IsTabStop="False" Margin="22,6,0,0" AutomationProperties.Name="Values to fill in">
+                                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate><DataTemplate><Border Style="{StaticResource MgFill}"><TextBlock Text="{Binding}" Style="{StaticResource Mono}" FontWeight="Bold" Foreground="{DynamicResource B.Text}"/></Border></DataTemplate></ItemsControl.ItemTemplate>
+                                  </ItemsControl>
+                                </StackPanel>
+                                <TextBlock Text="Expected result" Style="{StaticResource MgPart}"/>
+                                <TextBlock x:Name="TxtMgStepExpected" TextWrapping="Wrap"/>
+                                <TextBlock Text="How to check" Style="{StaticResource MgPart}"/>
+                                <TextBlock x:Name="TxtMgStepCheck" TextWrapping="Wrap"/>
+                                <TextBlock Text="Way back" Style="{StaticResource MgPart}"/>
+                                <TextBlock x:Name="TxtMgStepRollback" TextWrapping="Wrap"/>
+                                <ItemsControl x:Name="MgLearn4" Focusable="False" IsTabStop="False" ItemTemplate="{StaticResource MgLearnCard}" Margin="0,18,-12,0" AutomationProperties.Name="Good to know for the runbook"/>
+                              </StackPanel>
+                            </ScrollViewer>
+                          </DockPanel>
+                        </Border>
+                      </Grid>
+                    </DockPanel>
+
+                    <!-- ===== Step 5: prove it (before and after) ===== -->
+                    <ScrollViewer x:Name="MgProve" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False" Visibility="Collapsed" AutomationProperties.Name="Prove it">
+                      <StackPanel Margin="0,0,6,0">
+                        <Border Style="{StaticResource Card}" Margin="0,0,0,12">
+                          <StackPanel>
+                            <TextBlock Text="Before and after" Style="{StaticResource H2}"/>
+                            <TextBlock TextWrapping="Wrap" Margin="0,4,0,10" Text="After the move, run the health check again and come back here. Choose the run you made before the move: the page compares the CA in both runs and says what stayed the same, what moved and what stopped answering. Both runs are only read."/>
+                            <WrapPanel>
+                              <StackPanel Margin="0,0,12,8">
+                                <TextBlock Text="The run made before the move" Style="{StaticResource Label}" Margin="0,0,0,4"/>
+                                <ComboBox x:Name="CmbMgBefore" Width="360" AutomationProperties.Name="The run made before the move" ToolTip="The earlier runs kept in the output folder, newest first"/>
+                              </StackPanel>
+                              <Button x:Name="BtnMgCompare" Style="{StaticResource PrimaryButton}" Padding="16,0" Margin="0,0,8,8" VerticalAlignment="Bottom" IsEnabled="False" Content="Compare" AutomationProperties.Name="Compare the chosen run with the run on show"/>
+                              <Button x:Name="BtnMgBeforeFile" Padding="12,0" Margin="0,0,8,8" VerticalAlignment="Bottom" AutomationProperties.Name="Choose another results file as the run before the move" ToolTip="Choose a results.json that is kept somewhere else">
+                                <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource CmdGlyph}" Text="&#xE8E5;"/><TextBlock Text="Choose a file"/></StackPanel>
+                              </Button>
+                            </WrapPanel>
+                            <TextBlock x:Name="TxtMgBeforeHint" Style="{StaticResource Small}" AutomationProperties.LiveSetting="Polite"/>
+                          </StackPanel>
+                        </Border>
+                        <Border x:Name="MgCompareCard" Style="{StaticResource Card}" Margin="0,0,0,12" Visibility="Collapsed">
+                          <StackPanel>
+                            <Border x:Name="MgCompareHead" Style="{StaticResource ToneBlock}" Padding="14,10" AutomationProperties.LiveSetting="Polite">
+                              <DockPanel>
+                                <TextBlock DockPanel.Dock="Left" Style="{StaticResource ToneGlyph}" Text="{Binding Glyph}" FontSize="16" Margin="0,2,12,0" VerticalAlignment="Top"/>
+                                <StackPanel>
+                                  <TextBlock x:Name="TxtMgCompareTitle" Text="{Binding Title}" FontWeight="SemiBold" FontSize="16" TextWrapping="Wrap"/>
+                                  <TextBlock Text="{Binding Runs}" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                                  <TextBlock Text="{Binding Text}" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                                  <TextBlock x:Name="TxtMgCompareNext" Text="{Binding Next}" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                                </StackPanel>
+                              </DockPanel>
+                            </Border>
+                            <DockPanel x:Name="MgCompareBar" Margin="0,10,0,0">
+                              <TextBlock x:Name="TxtMgCompareShowing" DockPanel.Dock="Right" Style="{StaticResource Small}" VerticalAlignment="Center" Margin="12,0,0,0"/>
+                              <CheckBox x:Name="ChkMgOnlyChanged" Style="{StaticResource Switch}" Content="Only what changed" AutomationProperties.Name="Show only what changed" ToolTip="Leave out what is the same or answers as before"/>
+                            </DockPanel>
+                            <TextBlock x:Name="TxtMgCompareNone" TextWrapping="Wrap" Margin="0,8,0,0" Visibility="Collapsed"/>
+                            <ItemsControl x:Name="MgCompareRows" Focusable="False" IsTabStop="False" Margin="0,4,0,0" AutomationProperties.Name="What stayed the same and what changed">
+                              <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                  <Border BorderBrush="{DynamicResource B.Divider}" BorderThickness="0,1,0,0" Padding="0,8" AutomationProperties.Name="{Binding Say}">
+                                    <Grid>
+                                      <Grid.ColumnDefinitions><ColumnDefinition Width="168"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                      <ContentControl Content="{Binding Pill}" ContentTemplate="{StaticResource PillTemplate}" Focusable="False" VerticalAlignment="Top" HorizontalAlignment="Left"/>
+                                      <StackPanel Grid.Column="1">
+                                        <TextBlock TextWrapping="Wrap" Margin="0,3,0,0"><Run Text="{Binding Area, Mode=OneWay}" Foreground="{DynamicResource B.Muted}"/><Run Text=": "/><Run Text="{Binding Check, Mode=OneWay}" FontWeight="SemiBold"/></TextBlock>
+                                        <TextBlock x:Name="Vals" Style="{StaticResource Mono}" Margin="0,3,0,0"><Run Text="Before: " FontFamily="Segoe UI" Foreground="{DynamicResource B.Muted}"/><Run Text="{Binding Before, Mode=OneWay}"/><LineBreak/><Run Text="After:  " FontFamily="Segoe UI" Foreground="{DynamicResource B.Muted}"/><Run Text="{Binding After, Mode=OneWay}"/></TextBlock>
+                                        <TextBlock x:Name="Detail" Text="{Binding Detail}" TextWrapping="Wrap" Margin="0,3,0,0"/>
+                                      </StackPanel>
+                                    </Grid>
+                                  </Border>
+                                  <DataTemplate.Triggers><DataTrigger Binding="{Binding HasDetail}" Value="False"><Setter TargetName="Detail" Property="Visibility" Value="Collapsed"/></DataTrigger></DataTemplate.Triggers>
+                                </DataTemplate>
+                              </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                          </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource Card}" Margin="0,0,0,12">
+                          <StackPanel>
+                            <TextBlock Text="Keep the plan" Style="{StaticResource H2}"/>
+                            <TextBlock TextWrapping="Wrap" Margin="0,4,0,0" Text="Export the plan writes it as Markdown, HTML and JSON into this run's output folder, with the comparison when one is on show. The files are for reading and for your change record: every step is text, and no script is made."/>
+                            <TextBlock x:Name="TxtMgExported" Style="{StaticResource Small}" Foreground="{DynamicResource B.Text}" Margin="0,8,0,0" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite"/>
+                            <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                              <Button x:Name="BtnMgExport2" Padding="12,0" IsEnabled="False" AutomationProperties.Name="Export the plan" ToolTip="Write the plan on show as Markdown, HTML and JSON into this run's output folder"><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource CmdGlyph}" Text="&#xEDE1;"/><TextBlock Text="Export the plan"/></StackPanel></Button>
+                              <Button x:Name="BtnMgCopyFolder" Style="{StaticResource SubtleButton}" Padding="10,0" Margin="8,0,0,0" Visibility="Collapsed" Content="Copy the folder's path" AutomationProperties.Name="Copy the path of the folder the plan was exported to"/>
+                            </StackPanel>
+                          </StackPanel>
+                        </Border>
+                        <ItemsControl x:Name="MgLearn5" Focusable="False" IsTabStop="False" ItemTemplate="{StaticResource MgLearnCard}" Margin="0,0,-12,0" AutomationProperties.Name="Good to know"/>
+                      </StackPanel>
+                    </ScrollViewer>
+                  </Grid>
+                </DockPanel>
               </Grid>
             </DockPanel>
           </TabItem>

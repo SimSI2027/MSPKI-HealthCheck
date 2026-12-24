@@ -348,6 +348,10 @@ function Get-MspkiGuiSnapshotExpectedPage {
     if ($n -eq 36) { return 'TabHistory' }
     if ($n -eq 37) { return 'TabLearn' }
     if ($n -eq 38 -or $n -eq 95 -or $n -eq 96) { return 'TabQuantum' }
+    # MIG-GUI: the planner's page (62 to 66, 97) and the Migration view of the Discovery map (67, 97a).
+    if ($n -ge 62 -and $n -le 66) { return 'TabMigration' }
+    if ($n -eq 67 -or $Name -like '97a-*') { return 'TabMap' }
+    if ($n -eq 97) { return 'TabMigration' }
     if ($n -ge 45 -and $n -le 49) { return 'TabPki' }
     if ($n -ge 70 -and $n -le 79) { return 'TabObjects' }
     if ($n -ge 80 -and $n -le 89) { return 'TabServices' }
@@ -358,6 +362,44 @@ function Get-MspkiGuiSnapshotExpectedPage {
     if ($n -eq 94) { return 'TabSummary' }
     if ($n -ge 90) { return 'TabFindings' }
     return ''
+}
+
+function Get-MspkiGuiSnapshotMigrationPlace {
+    <#
+    .SYNOPSIS
+    The places of the planner that a frame or an audit visits, in order: the five steps of the "Plan a migration" page and the Migration
+    view of the Discovery map.
+    #>
+    [CmdletBinding()]
+    param()
+    return @('TabMigration-Choose', 'TabMigration-Answer', 'TabMigration-Depends', 'TabMigration-Runbook', 'TabMigration-Prove', 'TabMap-Migration')
+}
+
+function Show-MspkiGuiSnapshotMigrationPlace {
+    <#
+    .SYNOPSIS
+    Developer snapshots and tests: shows one place of the planner (Get-MspkiGuiSnapshotMigrationPlace) with a plan on show, the way a
+    reader gets there: the page is opened, a server is chosen (-Server, else the first of the run) and the plan is made when none is on
+    show. 'Reset' gives the Discovery map its own view back. Returns $true when the place is on show ($false: this run has no server
+    to plan for, so only the first place exists).
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)][string]$Place, [string]$Server = '')
+    $ui = $script:MspkiGui.Ui
+    $idle = { [void](Wait-MspkiGuiMapIdle); Wait-MspkiGuiIdle -Rounds 2 }
+    if ($Place -eq 'Reset') { if ([bool]$ui.RbMapMigration.IsChecked) { $ui.RbMapCanvas.IsChecked = $true; & $idle }; return $true }
+    $m = Get-MspkiGuiMigrationState
+    if ($ui.Tabs.SelectedItem -ne $ui.TabMigration) { $ui.Tabs.SelectedItem = $ui.TabMigration }
+    Update-MspkiGuiMigrationPage; & $idle
+    if ($null -eq $m.View -or ($Server -and [string]$m.View.SubjectId -ne $Server)) {
+        $pick = $(if ($Server) { $Server } elseif (@($m.Servers).Count -gt 0) { [string]$m.Servers[0].Id } else { '' })
+        if ($pick -and (Select-MspkiGuiMigrationServer -Id $pick)) { [void](Request-MspkiGuiMigrationPlan); & $idle }
+    }
+    if ($Place -eq 'TabMigration-Choose') { Set-MspkiGuiMigrationStep -Step Choose; & $idle; return ($ui.MgBody.Visibility -eq 'Visible') }
+    if ($null -eq $m.View) { return $false }
+    if ($Place -eq 'TabMap-Migration') { Open-MspkiGuiMigrationMap; & $idle; return ($ui.MapMigBody.Visibility -eq 'Visible') }
+    Set-MspkiGuiMigrationStep -Step ($Place -replace '^TabMigration-', ''); & $idle
+    return $true
 }
 
 function Invoke-MspkiGuiSnapshot {
@@ -1010,6 +1052,34 @@ function Invoke-MspkiGuiSnapshot {
                 $qrBar = @($g.Quantum.View.Timeline.Rows | Where-Object { $_.Id })
                 if ($qrBar.Count -gt 0 -and (Open-MspkiGuiQuantumCertificate -Thumbprint ([string]$qrBar[0].Id))) { Wait-MspkiGuiIdle -Rounds 3; & $shot '38i-quantum-certificate-sheet'; [void](Close-MspkiGuiSheet) }
             }
+            # MIG-GUI: the "Plan a migration" page, step by step, with a plan for the first server of the run, and the Migration view of
+            # the Discovery map in its three states and with an object open. Nothing is run and nothing is written.
+            if (Show-MspkiGuiSnapshotMigrationPlace -Place 'TabMigration-Choose') {
+                & $shot '62-migration-choose'
+                if (Show-MspkiGuiSnapshotMigrationPlace -Place 'TabMigration-Answer') {
+                    $ui.MgAnswer.ScrollToTop(); Wait-MspkiGuiIdle -Rounds 2
+                    & $shot '63-migration-answer'
+                    $ui.MgAnswer.ScrollToVerticalOffset([math]::Max(0.0, $ui.MgNeedCard.TranslatePoint((New-Object System.Windows.Point(0, 0)), $ui.MgAnswer).Y + $ui.MgAnswer.VerticalOffset - 4)); Wait-MspkiGuiIdle -Rounds 3
+                    & $shot '63a-migration-answer-need'
+                    $ui.MgAnswer.ScrollToVerticalOffset([math]::Max(0.0, $ui.MgRulesCard.TranslatePoint((New-Object System.Windows.Point(0, 0)), $ui.MgAnswer).Y + $ui.MgAnswer.VerticalOffset - 4)); Wait-MspkiGuiIdle -Rounds 3
+                    & $shot '63b-migration-answer-findings'
+                    $ui.MgAnswer.ScrollToTop()
+                    [void](Show-MspkiGuiSnapshotMigrationPlace -Place 'TabMigration-Depends'); & $shot '64-migration-depends'
+                    [void](Show-MspkiGuiSnapshotMigrationPlace -Place 'TabMigration-Runbook'); & $shot '65-migration-runbook'
+                    $mgFill = @($g.Migration.View.Runbook.Steps | Where-Object { $_.HasFill -and $_.HasCommand })[0]
+                    if ($null -ne $mgFill -and (Open-MspkiGuiMigrationStep -Number ([int]$mgFill.Number))) { Wait-MspkiGuiIdle -Rounds 3; & $shot '65a-migration-runbook-fill-in' }
+                    [void](Show-MspkiGuiSnapshotMigrationPlace -Place 'TabMigration-Prove'); & $shot '66-migration-prove'
+                    if (Show-MspkiGuiSnapshotMigrationPlace -Place 'TabMap-Migration') {
+                        Set-MspkiGuiMigrationMapState -State Now; Wait-MspkiGuiIdle -Rounds 3; & $shot '67-migration-map-now'
+                        Set-MspkiGuiMigrationMapState -State During; Wait-MspkiGuiIdle -Rounds 3; & $shot '67a-migration-map-during'
+                        Set-MspkiGuiMigrationMapState -State After; Wait-MspkiGuiIdle -Rounds 3; & $shot '67b-migration-map-after'
+                        $mgNode = @($ui.MapMigNodes.Items)[0]
+                        if ($null -ne $mgNode) { Set-MspkiGuiMigrationMapState -State During; Select-MspkiGuiMigrationNode -Id ([string]$mgNode.Id); Wait-MspkiGuiIdle -Rounds 3; & $shot '67c-migration-map-object'; Select-MspkiGuiMigrationNode -Id '' }
+                        Set-MspkiGuiMigrationMapState -State Now
+                    }
+                    [void](Show-MspkiGuiSnapshotMigrationPlace -Place 'Reset')
+                }
+            }
             # High contrast (GX5): the window with the SystemColors palette as this computer has it now (a real high-contrast theme
             # changes those colours); the findings page shows the most kinds of element.
             Set-MspkiGuiPalette -Window $Window -Theme HighContrast
@@ -1046,6 +1116,14 @@ function Invoke-MspkiGuiSnapshot {
                 $pt = $ui.QrInventoryPanel.TranslatePoint((New-Object System.Windows.Point(0, 0)), $ui.QrBody); $ui.QrScroll.ScrollToVerticalOffset([math]::Max(0.0, $pt.Y - 4)); Wait-MspkiGuiIdle -Rounds 3
                 & $shot '96-high-contrast-quantum-inventory'
                 $ui.QrScroll.ScrollToTop()
+            }
+            # MIG-GUI: the planner with the same palette: the answer, the runbook and the Migration view during the cutover (every mark
+            # is a shape and a word as well as a colour).
+            if (Show-MspkiGuiSnapshotMigrationPlace -Place 'TabMigration-Answer') {
+                & $shot '97-high-contrast-migration'
+                [void](Show-MspkiGuiSnapshotMigrationPlace -Place 'TabMigration-Runbook'); & $shot '97-high-contrast-migration-runbook'
+                if (Show-MspkiGuiSnapshotMigrationPlace -Place 'TabMap-Migration') { Set-MspkiGuiMigrationMapState -State During; Wait-MspkiGuiIdle -Rounds 3; & $shot '97a-high-contrast-migration-map'; Set-MspkiGuiMigrationMapState -State Now }
+                [void](Show-MspkiGuiSnapshotMigrationPlace -Place 'Reset')
             }
             # GUI-9 (C3B-05): a selected row with the colours of each contrast theme Windows 11 ships (this computer's own system
             # colours, above, are not a contrast theme unless one is switched on): the Findings table and the Hierarchy list.

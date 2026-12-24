@@ -170,6 +170,9 @@ BeforeAll {
                 if ($i -eq 1 -and $ui.FindingsGrid.Items.Count -gt 0) { $ui.FindingsGrid.SelectedIndex = 0; & $settle }
                 & $audit ('{0} {1}' -f $palette, [string]$ui.Tabs.SelectedItem.Name)
             }
+            # MIG-GUI: the planner, with a plan on show: the five steps of its page and the Migration view of the map.
+            foreach ($pl in Get-MspkiGuiSnapshotMigrationPlace) { if (Show-MspkiGuiSnapshotMigrationPlace -Place $pl) { & $settle; & $audit ('{0} {1}' -f $palette, $pl) } }
+            [void](Show-MspkiGuiSnapshotMigrationPlace -Place 'Reset')
             Select-MspkiGuiTab -Index 9; & $settle
             foreach ($mode in 'Templates', 'Addresses', 'Issued', 'Watch', 'Local') { Set-MspkiGuiPkiView -Mode $mode; & $settle; & $audit ('{0} TabPki-{1}' -f $palette, $mode) }
             Set-MspkiGuiPkiView -Mode Hierarchy; & $settle
@@ -217,19 +220,20 @@ BeforeAll {
 
 Describe 'GUI-8 Priority 3: the whole window, every page, three palettes' {
     It 'looked at every page and every view in each palette, and measured the text there' {
-        # Eleven pages, five more views of "CAs and templates", the command palette and three sheets: 20 places in the light palette,
+        # Eleven pages, five more views of "CAs and templates", the command palette, three sheets, and (MIG-GUI) the five steps of "Plan a
+        # migration" with a plan on show and the Migration view of the map: 26 places in the light palette,
         # in the dark one and in each high-contrast colour set (Windows' own when it is in a contrast theme, else the four it ships).
         $script:R.HighSets | Should -BeIn @(1, 4)
-        $script:R.Places | Should -Be (20 * (2 + $script:R.HighSets)) -Because $script:R.Names
+        $script:R.Places | Should -Be (26 * (2 + $script:R.HighSets)) -Because $script:R.Names
         $script:R.Text | Should -BeGreaterThan 3000
         # Text whose background the audit cannot name (a gradient) stays a small part.
         $script:R.Skipped | Should -BeLessThan ($script:R.Text * 0.05)
     }
-    It 'C3C-06: every place was measured in the palette it is listed under, all 80 contrast-theme places too' {
+    It 'C3C-06: every place was measured in the palette it is listed under, all 104 contrast-theme places too' {
         (@($script:R.Drift) -join "`n") | Should -Be ''
         $sets = @($script:R.PerSet)
         $sets.Count | Should -Be (2 + $script:R.HighSets)
-        foreach ($s in $sets) { $s.Held | Should -Be 20 -Because ('{0} ({1} on {2}) holds its colours in all its places' -f $s.Name, $s.Text, $s.Back) }
+        foreach ($s in $sets) { $s.Held | Should -Be 26 -Because ('{0} ({1} on {2}) holds its colours in all its places' -f $s.Name, $s.Text, $s.Back) }
         # The contrast themes are different colour sets, and none of them is the dark palette.
         @($sets | ForEach-Object { $_.Back + $_.Text } | Sort-Object -Unique).Count | Should -Be $sets.Count
     }

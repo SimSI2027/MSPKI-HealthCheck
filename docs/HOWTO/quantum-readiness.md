@@ -8,7 +8,7 @@ It is **planning information**. It never changes the PKI score or the exit code,
 changed to build it: it reads what the run already read, plus one directory search for the operating systems of the PKI hosts.
 
 You read it on the window's **Quantum Readiness page**, in `report.html` and in the two export files; they all say the same. The page is the
-tenth page in the navigation pane and has no Ctrl+number key: select it there, follow its line on the Overview, or press Ctrl+K and type
+tenth page in the navigation pane: press Ctrl+Shift+Q, select it there, follow its line on the Overview, or press Ctrl+K and type
 "quantum".
 
 Names used here are generic (`docs/NAMING.md`): the forest `corp.example.test`, a classical hierarchy under `Example-Root-CA` and a

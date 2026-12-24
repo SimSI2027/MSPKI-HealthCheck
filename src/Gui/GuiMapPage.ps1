@@ -30,7 +30,7 @@ function Start-MspkiGuiMapWorker {
         $rs.Open()
         $ps = [powershell]::Create()
         $ps.Runspace = $rs
-        [void]$ps.AddScript('param($Folder, $ModulePath) foreach ($f in @(''GuiModel.ps1'', ''GuiView.ps1'', ''GuiMap.ps1'', ''GuiLifecycle.ps1'', ''GuiMission.ps1'', ''GuiHistory.ps1'', ''GuiPalette.ps1'', ''GuiPki.ps1'', ''GuiFix.ps1'', ''GuiEntity.ps1'')) { . (Join-Path $Folder $f) }; $global:MspkiMapCache = @{}; $global:MspkiModulePath = $ModulePath').AddArgument($script:MspkiGuiFolder).AddArgument([string]$g.ModulePath)
+        [void]$ps.AddScript('param($Folder, $ModulePath) foreach ($f in @(''GuiModel.ps1'', ''GuiView.ps1'', ''GuiMap.ps1'', ''GuiLifecycle.ps1'', ''GuiMission.ps1'', ''GuiHistory.ps1'', ''GuiPalette.ps1'', ''GuiPki.ps1'', ''GuiFix.ps1'', ''GuiEntity.ps1'', ''GuiState.ps1'', ''GuiMigration.ps1'')) { . (Join-Path $Folder $f) }; $global:MspkiMapCache = @{}; $global:MspkiModulePath = $ModulePath').AddArgument($script:MspkiGuiFolder).AddArgument([string]$g.ModulePath)
         $g.MapWorker = $rs
         $g.MapJob = @{ PS = $ps; Async = $ps.BeginInvoke(); Request = @{ Kind = 'Init'; Gen = -1 }; Started = [DateTime]::Now }
         $g.MapTimer.Start()
@@ -55,7 +55,7 @@ function Request-MspkiGuiMapJob {
     request of each kind wins; the result is drawn when it arrives (results of an older generation are dropped).
     #>
     [CmdletBinding()]
-    param([Parameter(Mandatory = $true)][ValidateSet('Overview', 'Page', 'Timeline', 'History', 'HistoryCompare', 'Pki', 'Issued', 'IssuedView', 'Open', 'Fix', 'Stage', 'Report')][string]$Kind, [double]$Width = 0, [hashtable]$Options = @{})
+    param([Parameter(Mandatory = $true)][ValidateSet('Overview', 'Page', 'Timeline', 'History', 'HistoryCompare', 'Pki', 'Issued', 'IssuedView', 'Open', 'Fix', 'Stage', 'Report', 'MigList', 'MigPlan', 'MigView', 'MigImport', 'MigCompare', 'MigExport')][string]$Kind, [double]$Width = 0, [hashtable]$Options = @{})
     $g = $script:MspkiGui
     $req = @{ Kind = $Kind; Gen = [int]$g.MapGen; Width = $Width; Options = $Options; Asked = [DateTime]::Now }
     $g.MapQueue[$Kind] = $req
@@ -76,7 +76,7 @@ function Start-MspkiGuiMapNextJob {
     $g = $script:MspkiGui
     if ($null -ne $g.MapJob) { return }
     $req = $null
-    foreach ($k in @('Open', 'Report', 'Stage', 'Overview', 'Page', 'Pki', 'Fix', 'Timeline', 'HistoryCompare', 'History', 'Issued', 'IssuedView')) { if ($g.MapQueue.ContainsKey($k)) { $req = $g.MapQueue[$k]; $g.MapQueue.Remove($k); break } }
+    foreach ($k in @('Open', 'Report', 'Stage', 'Overview', 'Page', 'Pki', 'Fix', 'Timeline', 'HistoryCompare', 'History', 'Issued', 'IssuedView', 'MigList', 'MigImport', 'MigPlan', 'MigView', 'MigCompare', 'MigExport')) { if ($g.MapQueue.ContainsKey($k)) { $req = $g.MapQueue[$k]; $g.MapQueue.Remove($k); break } }
     if ($null -eq $req) { return }
     $ps = [powershell]::Create()
     $ps.Runspace = $g.MapWorker
@@ -101,7 +101,7 @@ function Receive-MspkiGuiMapJob {
         try { $out = @($j.PS.EndInvoke($j.Async)); if ($j.PS.Streams.Error.Count -gt 0) { $err = $j.PS.Streams.Error[0] } } catch { $err = $_ }
         try { $j.PS.Dispose() } catch { $null = $_ }
         if ($j.Request.Kind -ne 'Init') {
-            if (($null -ne $err -or $null -eq $out -or $out.Count -eq 0) -and $j.Request.Kind -in @('History', 'HistoryCompare', 'Issued', 'IssuedView', 'Open', 'Report')) {
+            if (($null -ne $err -or $null -eq $out -or $out.Count -eq 0) -and ($j.Request.Kind -in @('History', 'HistoryCompare', 'Issued', 'IssuedView', 'Open', 'Report') -or [string]$j.Request.Kind -like 'Mig*')) {
                 # Reading earlier runs is never done on the window's thread: the page says what went wrong instead.
                 $why = $(if ($null -ne $err) { [string]$err } else { 'The background reader returned nothing.' })
                 Complete-MspkiGuiMapJob -Result ([pscustomobject]@{ Kind = $j.Request.Kind; Gen = $j.Request.Gen; Error = $why }) -Request $j.Request
@@ -129,6 +129,9 @@ function Complete-MspkiGuiMapJob {
     if ($Request.Kind -eq 'Report') { Complete-MspkiGuiReportJob -Result $Result -Request $Request; return }
     # A5-23: what a result of the worker puts on the page gets its terms explained too (Explain mode on: one pass, when the window is idle).
     Request-MspkiGuiExplainUpdate
+    # MIG-GUI: the planner's answers (the servers of the run, a plan, an import, a comparison, the export). They are judged by the planner's
+    # own request numbers, not by the map's generation: showing results moves that generation on after the planner's page has asked.
+    if ([string]$Request.Kind -like 'Mig*') { Complete-MspkiGuiMigrationJob -Result $Result; return }
     if ([int]$Result.Gen -ne [int]$g.MapGen) {
         # FIX-7 (VERIFY-1 V1-06): the Overview's answer for the show still waiting for it is not lost when the map generation moved on
         # meanwhile: it is asked for again. Without this the show never finished and "Working out the results..." stayed.
@@ -888,9 +891,11 @@ function Invoke-MspkiGuiMapKey {
 }
 
 function Set-MspkiGuiMapViewMode {
-    # Map (the canvas) or Tree (the accessible text alternative); both share the details pane.
+    # Map (the canvas) or Tree (the accessible text alternative); both share the details pane. The third view, Migration (MIG-GUI), has
+    # its own panel and steps aside here (Show-MspkiGuiMigrationMapView shows it).
     param([ValidateSet('Map', 'Tree')][string]$Mode)
     $ui = $script:MspkiGui.Ui
+    if ($null -ne $ui.MapMigPanel -and $ui.MapMigPanel.Visibility -eq 'Visible') { $ui.MapMigPanel.Visibility = 'Collapsed'; try { Update-MspkiGuiMapPaneSpace } catch { $null = $_ } }
     $ui.MapCanvasPanel.Visibility = $(if ($Mode -eq 'Map') { 'Visible' } else { 'Collapsed' })
     $ui.MapTreePanel.Visibility = $(if ($Mode -eq 'Tree') { 'Visible' } else { 'Collapsed' })
     $g = $script:MspkiGui
@@ -953,6 +958,8 @@ function Reset-MspkiGuiMapPage {
     $ui.TxtMapPageStats.Text = ''
     Set-MspkiGuiMapBusy -Busy $false
     Show-MspkiGuiMapPageEmpty
+    # MIG-GUI: the Migration view stays on show when it is the view chosen (it is emptied by the planner's own reset).
+    if ($null -ne $ui.RbMapMigration -and $ui.RbMapMigration.IsChecked) { return }
     Set-MspkiGuiMapViewMode -Mode $(if ($ui.RbMapTree.IsChecked) { 'Tree' } else { 'Map' })
 }
 
@@ -1135,6 +1142,8 @@ function Update-MspkiGuiMapPaneSpace {
     param()
     $ui = $script:MspkiGui.Ui
     if ($null -eq $ui.MapPaneCol) { return }
+    # MIG-GUI: the Migration view has its own pane; the page's details pane stays closed while that view is on show.
+    if ($null -ne $ui.MapMigPanel -and $ui.MapMigPanel.Visibility -eq 'Visible') { $ui.MapPanePanel.Visibility = 'Collapsed'; $ui.MapSplitter.Visibility = 'Collapsed'; return }
     $c = $ui.MapHost.Content
     $empty = ($null -eq $c -or [string]$c.Kind -eq 'None')
     if ($empty) {

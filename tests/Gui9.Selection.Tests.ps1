@@ -160,6 +160,9 @@ BeforeAll {
                 Select-MspkiGuiTab -Index $i; & $settle
                 & $place $t ([string]$ui.Tabs.SelectedItem.Name) $focus
             }
+            # MIG-GUI: the planner, with a plan on show: the five steps of its page and the Migration view of the map.
+            foreach ($pl in Get-MspkiGuiSnapshotMigrationPlace) { if (Show-MspkiGuiSnapshotMigrationPlace -Place $pl) { & $settle; & $place $t $pl $focus } }
+            [void](Show-MspkiGuiSnapshotMigrationPlace -Place 'Reset')
             # The map's text alternative: a tree, whose rows hold their children.
             Select-MspkiGuiTab -Index 2; & $settle
             Set-MspkiGuiMapViewMode -Mode Tree; & $settle

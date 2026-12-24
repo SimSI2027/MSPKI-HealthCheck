@@ -525,7 +525,7 @@ function Set-MspkiGuiPageMargin {
     if ($null -ne $Tight) { $g.PageTight = [bool]$Tight }
     if ($null -ne $Short) { $g.PageShort = [bool]$Short }
     $tightNow = [bool]$g.PageTight; $shortNow = [bool]$g.PageShort
-    foreach ($tab in @($ui.TabSummary, $ui.TabFindings, $ui.TabMap, $ui.TabTimeline, $ui.TabObjects, $ui.TabServices, $ui.TabHistory, $ui.TabLog, $ui.TabLearn, $ui.TabPki, $ui.TabQuantum)) {
+    foreach ($tab in @($ui.TabSummary, $ui.TabFindings, $ui.TabMap, $ui.TabTimeline, $ui.TabObjects, $ui.TabServices, $ui.TabHistory, $ui.TabLog, $ui.TabLearn, $ui.TabPki, $ui.TabQuantum, $ui.TabMigration)) {
         if ($null -eq $tab) { continue }
         $c = $tab.Content
         if (-not ($c -is [System.Windows.FrameworkElement])) { continue }

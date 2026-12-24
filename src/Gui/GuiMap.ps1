@@ -1254,6 +1254,9 @@ function Invoke-MspkiGuiMapJob {
         }
         return (Invoke-MspkiGuiPkiJob -Request $Request -Cache $Cache)
     }
+    # MIG-GUI: the planner (GuiMigration.ps1): the servers of a run, a plan and its view, an import, a comparison, the export. The engine's
+    # own functions do the work; the function imports the module itself and never throws.
+    if ([string]$Request.Kind -like 'Mig*') { return (Invoke-MspkiGuiMigrationJob -Request $Request) }
     # FIX-5 B5: the heavy, pure part of the Findings, discovery tree and Objects pages after a deferred show (GuiView.ps1).
     if ($Request.Kind -eq 'Stage') {
         # FIX-3B (C3B-20): the Overview needs the engine too (Get-MspkiRunCoverage), and it is the first job of a window. Without the module the

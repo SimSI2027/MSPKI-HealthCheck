@@ -78,8 +78,9 @@ Each run writes a new folder under `out\` (section 8). **Ctrl+O** opens an earli
 
 ## 4. The window, page by page
 
-The window has eleven pages; the navigation pane lists them in this order. Ctrl+1 to Ctrl+9 open the first nine, and F1 opens Learn. The
-tenth page, Quantum Readiness, has no Ctrl+number key.
+The window has twelve pages; the navigation pane lists them in this order. Ctrl+1 to Ctrl+9 open the first nine, and F1 opens Learn. The
+two planning pages have a letter, because Ctrl+0 fits the map: Ctrl+Shift+Q opens Quantum Readiness (the tenth page) and Ctrl+Shift+M
+opens Plan a migration. Each key is also in the page's tooltip and in the command palette (Ctrl+K).
 
 - **Overview (Ctrl+1).** One headline sentence; the health score (0 to 100) with what holds it down, or "Partial score" when some checks
   could not run; one bar per area (CA hierarchy, Revocation, Publication, Enrollment security, Enrollment services, Directory) that opens
@@ -91,7 +92,7 @@ tenth page, Quantum Readiness, has no Ctrl+number key.
 - **CAs and templates (Ctrl+3).** Section 7.
 - **Discovery map (Ctrl+4).** The forest, the CAs, their certificates, the addresses they publish and the hosts that serve them, as the
   run found them. Zoom, search, "Only problems", replay, PNG export; the same objects as a tree for screen readers. **M** on a selected
-  object shows it on the map.
+  object shows it on the map. The **Migration** view draws the plan of a move (section 11).
 - **Timeline (Ctrl+5).** What runs out when, counted from the time of the run: CA certificates per generation, CRLs with the copy served at
   each address, and the chain of a certificate with the result of each AIA and CDP address.
 - **Objects (Ctrl+6).** Everything the run found, by type: what it is, where it exists, where it is expected but missing, and what it is
@@ -101,8 +102,8 @@ tenth page, Quantum Readiness, has no Ctrl+number key.
   the expected answer of a working Kerberos or certificate endpoint, and the tool does not sign in to test further.
 - **History (Ctrl+8).** The runs saved in the output folder, the score over time, and **What changed** between two runs (**Compare**).
 - **Run log (Ctrl+9).** The run step by step, with a filter.
-- **Quantum Readiness (the navigation pane, its line on the Overview, or Ctrl+K and "quantum").** Planning for post-quantum cryptography.
-  Section 10.
+- **Quantum Readiness (Ctrl+Shift+Q; also its line on the Overview).** Planning for post-quantum cryptography. Section 10.
+- **Plan a migration (Ctrl+Shift+M).** A plan for replacing one PKI server. It plans and never acts. Section 11.
 - **Learn (F1).** The PKI words of the window in plain language. **Explain** underlines the terms on any page; **Ctrl+K** finds any
   page, command, CA, template, finding or fix script by name.
 
@@ -222,12 +223,13 @@ adds a server the run did not already suspect.
 The run folder also holds `results.json` (everything, for the window and for tools), `findings.csv`, `template-matrix.csv`,
 `endpoints.csv`, `local-certificates.csv`, `decommission-readiness.csv`, `QuantumInventory.csv` and `QuantumInventory.json`,
 `issued-certificates.csv` (with the option), the CA certificates
-the run read as public `.cer` files, `executive-summary.html` (when made in the window) and `run.log`. All of them except the `.cer`
+the run read as public `.cer` files, `executive-summary.html` (when made in the window), a migration plan (when asked for, section 11)
+and `run.log`. All of them except the `.cer`
 files name the full version of the tool that made the run, for example 0.1.0-test2; in a CSV file it is the last column, `ToolVersion`.
 
 **Exit codes** (command line): 0 passed, 2 informational, 3 warnings, 4 failures, 5 incomplete, 6 incomplete because of permissions;
-when several apply the order is 4, 6, 5, 3, 2, 0. Watch-list results, Quantum Readiness and the note that an OCSP responder answered
-from its cache never change the exit code or the score.
+when several apply the order is 4, 6, 5, 3, 2, 0. Watch-list results, Quantum Readiness, a migration plan and the note that an OCSP
+responder answered from its cache never change the exit code or the score.
 
 ## 9. Decommission readiness
 
@@ -259,7 +261,7 @@ changes nothing.
 
 ### Where to find it
 
-In the window: the **Quantum Readiness page**, the tenth page in the navigation pane. The Overview has one line that links to it. The page
+In the window: the **Quantum Readiness page**, the tenth page in the navigation pane (Ctrl+Shift+Q). The Overview has one line that links to it. The page
 shows the stage with its conditions and the next step, the timeline, the hierarchies, the inventory (with search, filters and CSV and JSON
 export), what to plan, and what the run read.
 
@@ -328,7 +330,104 @@ It needs no more than a normal domain user. What was not read is said as "not fu
 
 The full guide, with every finding and the export columns, is `docs/HOWTO/quantum-readiness.md` in the project repository.
 
-## 11. When something looks wrong
+## 11. Plan a migration
+
+Sooner or later a CA has to move: the server is old, its Windows version runs out of support, or the hardware goes. The **Plan a
+migration** page (Ctrl+Shift+M) makes a plan for replacing one PKI server from what a run read. It **plans and never acts**: it runs no
+command, contacts nothing, changes nothing, and never changes the health score or the exit code. Every step is something you read, copy
+and run yourself, with the rights the step names.
+
+The page has five steps, in a rail across its top. You can go to any step at any time; steps 2 to 5 have something to show once a plan
+is made.
+
+### Step 1: choose a server
+
+Every PKI server the run found is one card: a CA server, an offline root CA, or a server that holds other PKI roles (an Online Responder,
+NDES, web enrolment). A card shows the CA, the roles and the Windows version when the run read them, and **a reason to move it** only
+when the run knows one (for example an older Windows release, or several jobs on one server). Choose a card with the mouse, or with the arrow keys and
+the space bar.
+
+The **new server** is optional: its name and its Windows version make the commands and the checks more exact. Leave them empty and the plan
+keeps a marked placeholder. **Make the plan** builds the plan; nothing is contacted.
+
+**An offline root.** The run cannot reach an offline root, so it knows little about it. Run the product once on the root itself, as a local
+administrator, and carry the `results.json` of that run to this computer. On the card "Evidence from the offline root itself", choose that file. The
+page checks that the file is complete, was written by this product and fits this run, and then says **File accepted**, with the computer
+and the date of the file, or **File refused**, with the reason and the next step. A file older than 30 days is used as a hint only.
+Be aware of the limit, which the page states wherever a file is brought in: a file forged with care cannot be told from a genuine one, so
+use a file you made yourself or one from a person you trust.
+
+### Step 2: the answer
+
+- **The verdict**, in words, with its counts: prerequisites (things to do first), risks, and what is not known. "Blocked" is said only
+  when the move cannot start and no known remedy exists.
+- **Complexity**, with the things that make it so.
+- **Before you start, you'll need**: every right the steps need, where, the least-privilege alternative and its source, and every machine.
+- **What this run did not read**: each value with the exact right and server that unlock it. This is not a fault. The answer is marked
+  **partial**, and the plan keeps a marked placeholder where the value belongs. Run the check with those rights to fill it in.
+- **The findings of the plan**, by result, each with what was found and what to do.
+
+### Step 3: what depends on it
+
+Every object the move touches (the CA, its key and database, the addresses in certificates already issued, templates, services on other
+servers, the clients) with what it is **now**, **during the cutover** and **after**, and how sure the run is of it (confirmed, inferred,
+not known, needs rights). **Show it on the map** opens the Migration view.
+
+### The Migration view of the Discovery map
+
+On the Discovery map, **Migration** (beside Map and Tree) draws the plan: the same objects at the same places in three states, **Now,
+During cutover and After**. Moving between the states shows what stops, what moves and what must keep answering. A number in a circle is
+the order in the cutover; an octagon and the word "Blocker" mark what stops the move; a double outline marks what must keep answering
+while both servers exist; a dashed outline marks what is stopped, planned or being set up. Each mark is also a word, so nothing depends
+on colour. With Windows animations off, nothing moves. Select an object to see its three states, its evidence and the steps that touch
+it; select a step in the list beside the map to light the objects it touches. Ctrl+0 fits the plan, Ctrl+plus and Ctrl+minus zoom.
+
+### Step 4: the runbook
+
+Seven phases, shown as numbered stages: Prepare, Pre-stage the target, Coexistence, Cutover, Validate, Rollback (what to do at each point
+if the move must be undone) and Decommission. Each step shows:
+
+| Field | What it tells you |
+|---|---|
+| Where | The machine you do it on |
+| As | The account |
+| Rights | The least rights the step needs, and a lower-privilege alternative where one exists |
+| Why | What the step is for |
+| Command | The text to run, when the step has one. Values you must fill in are bold, underlined and listed under the command |
+| Expected result | What you should see |
+| How to check | A read-only way to confirm it |
+| Way back | How to undo this step, or the point you can return to |
+
+**Copy command** and **Copy step** copy **one step at a time**; there is no "copy all" and no button that runs anything. Read the step,
+then run it yourself where the step says. **I have done this step** is your own mark: it is kept with the run (in `gui-state.json` in the
+run folder) and comes back when you open the plan again. It changes nothing else.
+
+### Step 5: prove it
+
+After the move, run the health check again. Then choose the run you made **before** the move (the page lists the earlier runs in the output
+folder, or choose a file) and **Compare**: the page lists what is as expected, what is not as expected, and what is not known. **Only what
+changed** hides the rest. **Export the plan** writes `migration-plan.md`, `migration-plan.html` and `migration-plan.json` (and the
+comparison, when one is on show) into a new folder inside the run's folder.
+
+### A results file opened from disk
+
+A plan made from a results file opened from disk is for reading: **Copy** and **Export** are off, and one line says why. Run the check in
+this window to work with the plan.
+
+### From the command line
+
+`.\Invoke-MspkiHealthCheck.ps1 -MigrationPlan <server or CA name>` writes the same plan as `migration-plan.md`, `migration-plan.html` and
+`migration-plan.json` in the run folder. `-MigrationTarget` and `-MigrationTargetOS` name the planned new server, `-MigrationBefore`
+compares with a `results.json` saved before the move, and `-MigrationOfflineRootEvidence` brings in the file made on an offline root. The
+migration plan never changes the score or the exit code.
+
+### Rights and limits
+
+The plan needs no more than a normal domain user to be made, and it says what it could not read. It tests addresses only from the computer
+it runs on: whether clients in other networks reach the new server is a checklist item (run the product on a client of each network). It
+never asks for Domain Admins or Enterprise Admins as such: each step names the least right that is enough.
+
+## 12. When something looks wrong
 
 - A finding you believe is wrong: open its evidence. It says exactly what was asked, where, and what came back. If the tool is wrong,
   report it (TESTING.md "What to report") without real names.

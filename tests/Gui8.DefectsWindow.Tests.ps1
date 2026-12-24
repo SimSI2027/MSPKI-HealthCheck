@@ -131,6 +131,9 @@ BeforeAll {
                 Select-MspkiGuiTab -Index $i; & $settle
                 & $audit ('{0} {1}' -f $tag, [string]$ui.Tabs.SelectedItem.Name)
             }
+            # MIG-GUI: the planner, with a plan on show: the five steps of its page and the Migration view of the map.
+            foreach ($pl in Get-MspkiGuiSnapshotMigrationPlace) { if (Show-MspkiGuiSnapshotMigrationPlace -Place $pl) { & $settle; & $audit ('{0} {1}' -f $tag, $pl) } }
+            [void](Show-MspkiGuiSnapshotMigrationPlace -Place 'Reset')
             Select-MspkiGuiTab -Index 9; & $settle
             foreach ($mode in 'Hierarchy', 'Templates', 'Addresses', 'Issued', 'Watch', 'Local') { Set-MspkiGuiPkiView -Mode $mode; & $settle; & $audit ('{0} TabPki-{1}' -f $tag, $mode) }
             Set-MspkiGuiPkiView -Mode Hierarchy; & $settle
