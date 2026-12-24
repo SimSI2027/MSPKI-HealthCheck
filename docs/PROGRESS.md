@@ -2001,10 +2001,15 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
   are untouched. Engine rules, verdict logic, runbook content, catalog and score were not changed.
 - Decisions recorded: the servers are read in the background when results are shown and the page builds its cards when it is opened (first opening on a new result
   91 ms, limit 120; about 6 ms after that; the first show of a result is not held longer than before); the planner's answers carry their own request numbers; "fit" shows a tall plan at the width and scrolls down (whole only at 80 % or more); a selected object's order badge is outlined.
-- Tests: `tests/MigGui.View.Tests.ps1` (49), `tests/MigGui.Window.Tests.ps1` (65), the planner's places in the rubric, cut-text, selection and speed audits, the frame tool
+- Tests: `tests/MigGui.View.Tests.ps1` (49), `tests/MigGui.Window.Tests.ps1` (68), the planner's places in the rubric, cut-text, selection and speed audits, the frame tool
   in `tests/Fix3.ReviewSet.Tests.ps1`, the documents in `tests/Docs.Tests.ps1`. Defects the tests found first are listed in `docs/MIG-GUI.md` section 4.
 - Found by reading the frames and repaired, red then green: "Make the plan" was two screens below the fold with ten servers (now a bar under the list); every
   card of a server was as tall as the tallest (now each row by itself). The release zip ships README's new image (`docs/img/mig-gui/answer.png`).
 - The history check got one exact, case-sensitive exception: four bytes of compressed pixel data in a demo-world frame read like a host name (not a name; the file is
   in pushed history, which is never rewritten).
+- Full suites: the first (`2d61cd3`) had 23 failures of 6042: 17 release tests because the suite was started without git on the path (the session's own slip), and
+  six real defects of this session (listed in `docs/MIG-GUI.md` section 4), each repaired and green. The second, on the last code commit (`388c2e0`), git on the path:
+  6043 run, 6039 passed, 0 failed, 4 skipped, 47 min 24 s; leftover check clean. Only documents and two redrawn demo-world frames follow it.
+- Final runs (read-only, both accounts): exit 3 each, 277 findings (standard account) and 284 (administrator), every finding equal to this session's baseline runs by
+  key, status, status code, severity and confidence. Nothing in the lab was changed. Review frames: 374 in 22 sets, none failed, drawn from `388c2e0` (not committed).
 - Next: an independent check of the page; open points: ROADMAP, "MIG-GUI follow-ups" (MG-1 to MG-6).
