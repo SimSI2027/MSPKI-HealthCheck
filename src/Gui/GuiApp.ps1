@@ -2762,6 +2762,9 @@ function Initialize-MspkiGuiApplication {
         # Developer snapshots (GuiSnapshot.ps1): set before anything is rendered, so no frame shows this session's identity (audit 4 M-2).
         [switch]$SnapshotMode
     )
+    # The window compares and writes text the same way on every computer, whatever its language settings (src\Model\Culture.ps1). The process ends
+    # with the window, so nothing is restored.
+    & (Get-Module -Name MspkiHealthCheck) { [void](Set-MspkiFixedCulture) }
     $w = New-MspkiGuiWindow -XamlPath $XamlPath
     $script:MspkiGui = @{
         Window = $w.Window; Ui = $w.Ui; ModulePath = $ModulePath; OutputRoot = $OutputPath; SnapshotMode = [bool]$SnapshotMode

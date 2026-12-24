@@ -113,12 +113,16 @@ function Export-MspkiReportFromResults {
         [Parameter(Mandatory = $true)][string]$ResultsPath,
         [Parameter(Mandatory = $true)][string]$OutputFolder
     )
-    $text = [System.IO.File]::ReadAllText([System.IO.Path]::GetFullPath($ResultsPath), [System.Text.Encoding]::UTF8)
-    $j = ConvertFrom-MspkiResultsDocument -Document (ConvertFrom-MspkiJson -Text $text)
-    $folder = Use-MspkiOutputFolder -Path $OutputFolder
-    $findings = @($j.Findings)
-    # D28 (FIX-7 V1-01): a results file is a read-only report: whatever it says was confirmed, no fix script is printed.
-    $r = Write-MspkiRunReport -Folder $folder -RunInfo $j.RunInfo -Inventory $j.Inventory -Findings $findings -ExitCode ([int]$j.ExitCode) -SavedReport
+    $userCulture = Set-MspkiFixedCulture   # the same report on every computer (src\Model\Culture.ps1)
+    try {
+        $text = [System.IO.File]::ReadAllText([System.IO.Path]::GetFullPath($ResultsPath), [System.Text.Encoding]::UTF8)
+        $j = ConvertFrom-MspkiResultsDocument -Document (ConvertFrom-MspkiJson -Text $text)
+        $folder = Use-MspkiOutputFolder -Path $OutputFolder
+        $findings = @($j.Findings)
+        # D28 (FIX-7 V1-01): a results file is a read-only report: whatever it says was confirmed, no fix script is printed.
+        $r = Write-MspkiRunReport -Folder $folder -RunInfo $j.RunInfo -Inventory $j.Inventory -Findings $findings -ExitCode ([int]$j.ExitCode) -SavedReport
+    }
+    finally { Restore-MspkiCulture -Before $userCulture }
     if ($r.Errors.Count -gt 0) { throw ('Report writing failed: {0}' -f (@($r.Errors | ForEach-Object { $_.Message }) -join '; ')) }
     return [pscustomobject][ordered]@{ OutputFolder = $folder; HtmlPath = $r.HtmlPath; CsvPath = $r.CsvPath; ExitCode = [int]$j.ExitCode; Findings = $findings.Count }
 }

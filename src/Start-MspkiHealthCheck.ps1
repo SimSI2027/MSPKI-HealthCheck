@@ -91,6 +91,8 @@ function Start-MspkiHealthCheck {
     # The tool needs Full Language mode (audit 2 M13); stop before anything is written.
     $languageMode = Get-MspkiLanguageModeStatus
     if (-not $languageMode.IsFull) { throw $languageMode.Message }
+    # The user's language settings must not change the result (Culture.ps1). Restored at the end of the run.
+    $userCulture = Set-MspkiFixedCulture
     Set-MspkiRunControl -Control $Control
     $thresholds = Get-MspkiThreshold -Override @{
         RootCaWarningDays = $RootCaWarningDays; RootCaCriticalDays = $RootCaCriticalDays
@@ -573,6 +575,7 @@ function Start-MspkiHealthCheck {
         }
     }
     Set-MspkiRunControl -Control $null
+    Restore-MspkiCulture -Before $userCulture
     return [pscustomobject][ordered]@{
         OutputFolder = $folder
         ResultsPath  = $resultsPath

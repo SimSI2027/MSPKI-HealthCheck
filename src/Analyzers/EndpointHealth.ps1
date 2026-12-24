@@ -584,7 +584,7 @@ function Test-MspkiLeadEndpoint {
     $out.Crl = $crl
     Add-MspkiCryptoSighting -Touchpoint 'CDP' -Address $Url -RelatedCA ((@($Lead.RelatedCAs) | Where-Object { $_ }) -join ', ') -Crl $crl
     $layers['ContentStatus'] = 'Pass'
-    [void]$ev.Add(('CRL: issuer {0}, number {1}, {2}, next update {3}' -f $crl.Issuer, $crl.CrlNumber, $(if ($crl.IsDelta) { 'delta' } else { 'base' }), $crl.NextUpdate))
+    [void]$ev.Add(('CRL: issuer {0}, number {1}, {2}, next update {3}' -f $crl.Issuer, $crl.CrlNumber, $(if ($crl.IsDelta) { 'delta' } else { 'base' }), $(if ($crl.NextUpdate -is [datetime]) { $crl.NextUpdate.ToString('yyyy-MM-ddTHH:mm:ssZ') } else { '(none)' })))
     [void]$out.Findings.Add((New-MspkiEndpointFinding -Lead $Lead -Url $Url -Status 'Pass' -Code 'OK' -Layers $layers -Evidence @($ev) `
         -Confidence 'Confirmed' -Message ('The location returns a {0} {1} from {2}.' -f $(if ($crl.IsDelta) { 'delta' } else { 'base' }), 'CRL', $crl.Issuer)))
     if ($null -ne $http) { Add-MspkiPublicationLabelFinding -Out $out -Lead $Lead -Url $Url -ContentType ([string]$http.ContentType) -Bytes $bytes }
