@@ -21,7 +21,7 @@ function Get-MspkiMigrationKnowledge {
         $dir = Join-Path (Split-Path -Parent $PSScriptRoot) 'Knowledge'
         $k = Import-PowerShellDataFile -LiteralPath (Join-Path $dir 'Migration.psd1')
         $r = Import-PowerShellDataFile -LiteralPath (Join-Path $dir 'MigrationRunbook.psd1')
-        $k['Steps'] = @($r.Steps)
+        $k['Steps'] = @($r.Steps); $k['RoleRemoval'] = $r.RoleRemoval
         $script:MspkiMigrationKnowledgeCache = $k
     }
     return $script:MspkiMigrationKnowledgeCache
@@ -536,12 +536,12 @@ function Test-MspkiMigrationRule {
     elseif (@($addr | Where-Object { $_.Class -eq 'Unresolved' }).Count) {
         & $mk 'MR-01' 'Addresses' 'NotKnown' 'Some addresses could not be resolved in this run, so whether they lead to this host is not known.' @($addr | Where-Object { $_.Class -eq 'Unresolved' } | ForEach-Object { '{0}: {1}' -f $_.Url, $_.ClassDetail }) 'Unresolved'
     }
-    else { & $mk 'MR-01' 'Addresses' 'Info' 'No address on this server names the host: none of them must be kept alive for the old name.' @($addr | ForEach-Object { '{0}: {1}' -f $_.Url, (Get-MspkiMigrationWord -Kind Address -Value $_.Class) }) 'Confirmed' }
+    else { & $mk 'MR-01' 'Addresses' 'Info' 'No address inside certificates (CRL, CA certificate, OCSP) names this server: none of them must be kept alive for the old name.' @($addr | ForEach-Object { '{0}: {1}' -f $_.Url, (Get-MspkiMigrationWord -Kind Address -Value $_.Class) }) 'Confirmed' }
     # MR-02: aliases that point at this host.
     $al = @($addr | Where-Object { $_.Class -eq 'Alias' })
     if ($off) { & $mk 'MR-02' 'Addresses' 'NotApplicable' 'An offline root has no host for an alias to point at.' @() 'NotApplicable' }
     elseif ($al.Count) { & $mk 'MR-02' 'Addresses' 'Prerequisite' ('{0} address(es) use an alias that points at this host: move the alias at cutover (low risk).' -f $al.Count) @($al | ForEach-Object { '{0}: {1}' -f $_.Url, $_.ClassDetail }) $(if (@($al | Where-Object { $_.ClassState -ne 'Confirmed' }).Count) { 'Inferred' } else { 'Confirmed' }) }
-    else { & $mk 'MR-02' 'Addresses' 'Info' 'No address on this server uses an alias of this host.' @() 'Confirmed' }
+    else { & $mk 'MR-02' 'Addresses' 'Info' 'No address inside certificates (CRL, CA certificate, OCSP) uses an alias of this server.' @() 'Confirmed' }
     # MIG-2: a server with no CA gets the address rules and the role rules only (Test-MspkiMigrationRoleRule).
     if (-not $RoleOnly) {
     # MR-06: modules that are not the Microsoft default.
@@ -656,6 +656,7 @@ function Get-MspkiMigrationVerdict {
     $r09 = & $rule 'MR-09'; if ($r09.Result -eq 'Risk') { [void]$drivers.Add([pscustomobject]@{ Driver = 'Enrolment web services that other forests may use'; Weight = 1; Rule = 'MR-09' }) }
     $r10 = & $rule 'MR-10'; if ($r10.Result -eq 'Prerequisite') { [void]$drivers.Add([pscustomobject]@{ Driver = 'NDES (service account, SPN, RA certificates, Intune connectors)'; Weight = 2; Rule = 'MR-10' }) }
     $r11 = & $rule 'MR-11'; if ($r11.Result -eq 'Prerequisite') { [void]$drivers.Add([pscustomobject]@{ Driver = $(if (@($r11.Evidence).Count -gt 1) { 'Online Responder serving several CAs' } else { 'Online Responder' }); Weight = $(if (@($r11.Evidence).Count -gt 1) { 2 } else { 1 }); Rule = 'MR-11' }) }
+    $r21 = & $rule 'MR-21'; if ($null -ne $r21 -and $r21.Result -eq 'Prerequisite') { [void]$drivers.Add([pscustomobject]@{ Driver = 'Services on other servers that work with this CA'; Weight = 1; Rule = 'MR-21' }) }
     $r15 = & $rule 'MR-15'; if ($r15.Result -eq 'Prerequisite') { [void]$drivers.Add([pscustomobject]@{ Driver = 'Publishing paths (shares and folder permissions)'; Weight = 1; Rule = 'MR-15' }) }
     $r13 = & $rule 'MR-13'; if ($r13.Result -eq 'Prerequisite') { [void]$drivers.Add([pscustomobject]@{ Driver = 'Large database (10 GB or more)'; Weight = 1; Rule = 'MR-13' }) } elseif ($r13.Result -eq 'NotKnown') { [void]$unknown.Add('Database size (not read)') }
     $r14 = & $rule 'MR-14'; if ($r14.Result -in @('Risk', 'Blocker') -or ($r14.Result -eq 'Prerequisite' -and [string]$r14.Message -match 'already expired')) { [void]$drivers.Add([pscustomobject]@{ Driver = 'Offline root CRL window under 30 days'; Weight = 2; Rule = 'MR-14' }) } elseif ($r14.Result -eq 'Prerequisite') { [void]$drivers.Add([pscustomobject]@{ Driver = 'Offline root: the move has a CRL deadline'; Weight = 1; Rule = 'MR-14' }) }

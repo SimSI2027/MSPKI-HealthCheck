@@ -105,6 +105,7 @@ Each rule has: what it checks, evidence used, result (blocker, prerequisite, ris
 | MR-18 | Templates published only on this CA: enrolment for them stops during cutover (risk, with the window length). |
 | MR-19 | Client network paths to the new address: an always-shown checklist item; the product tests paths only from the computer it runs on (D68). |
 | MR-20 | Consumers outside the PKI: the checklist, always shown, never claimed complete. |
+| MR-21 | Services on other servers that work with this CA (CES, NDES, Web Enrolment, Online Responder): each keeps the CA's server name in its own settings (section 21). |
 
 ## 9. Verdict and complexity
 
@@ -309,3 +310,19 @@ the requirement Microsoft documents, with its source. Where Microsoft documents 
   without a CA has its own way back, R-21.
 - **Files (C4-08 to C4-11).** `docs/MIG-3.md`. The "before" file: `Compare-MspkiMigrationBeforeFile` never throws; the plan is always written and says in
   one line whether the comparison was made.
+
+## 21. Services on other servers, and plans that fit a server without a CA (LAB-7, second half, 2026-12-23)
+
+The planner was run on every PKI server of the lab (ten plans) and each plan was compared with the servers themselves.
+
+- **MR-21.** A CES application keeps the CA's server name in its `web.config` (`CAConfig`), NDES in its registry (`MSCEP\CAInfo`), a revocation
+  configuration of the Online Responder in `CAConfig` (all three read on the lab servers). When the CA moves to a server with another name, these
+  services stop, at once (CES, NDES) or when the signing certificate runs out (OCSP). They are found from the graph's `enrollsVia` relations and
+  from the OCSP addresses the CA prints. Prerequisite when there are any, Info when the run found none, Not applicable for an offline root. Never a
+  blocker. Evidence is Inferred when only an OCSP address points there: the configurations of another server are not read.
+- **Steps.** P-24 (write the settings down), X-29 (CES, once per address), X-34 and D-07 (delegation of the CES account), X-30 (NDES), X-31 (Online
+  Responder), X-35 (Web Enrolment), R-07 (back to the old server). `Rule:MR-21/<Case>`; the machine is the service's own server.
+- **A server without a CA.** The plan names the CA its services work with and the authentication type of each address; X-32 and R-08 move the name in
+  the CEP and CES addresses; P-25 and X-33 carry the three NDES template names over; D-20 names only the roles that are there. Texts about a CA key,
+  a CA name or CA settings are left out.
+- **Not tried live:** the steps X-29 to X-35 themselves. No CA was moved in the lab.

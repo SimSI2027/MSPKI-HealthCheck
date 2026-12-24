@@ -13,6 +13,16 @@ function ConvertTo-MspkiMigrationMdText([string]$Text) {
     return $t
 }
 
+function Get-MspkiMigrationEmptyText {
+    # The sentence that stands in place of an empty part of a written plan.
+    param([Parameter(Mandatory = $true)][ValidateSet('Facts', 'Addresses', 'Phase')][string]$Part)
+    switch ($Part) {
+        'Facts' { return 'No CA runs on this server, so there are no CA settings to list.' }
+        'Addresses' { return 'No address inside certificates (CRL, CA certificate, OCSP) was found for this server.' }
+        'Phase' { return 'Nothing to do in this phase.' }
+    }
+}
+
 function ConvertTo-MspkiMigrationMarkdown {
     <#
     .SYNOPSIS
@@ -60,7 +70,8 @@ function ConvertTo-MspkiMigrationMarkdown {
         & $ln ''
         & $ln '### Facts'
         & $ln ''
-        & $ln '| Fact | Value | State | Source, right or reason |'; & $ln '|---|---|---|---|'
+        # LAB-7: a server without a CA has no CA settings, and often no address inside certificates: one sentence instead of an empty table.
+        if (-not @($p.Facts).Count) { & $ln (Get-MspkiMigrationEmptyText -Part 'Facts') } else { & $ln '| Fact | Value | State | Source, right or reason |'; & $ln '|---|---|---|---|' }
         foreach ($f in @($p.Facts)) {
             $vt = Get-MspkiMigrationFactText -Fact $f
             & $ln ('| {0} | {1} | {2} | {3} |' -f (& $m $f.Name), (& $m $vt), (& $wd Evidence $f.State), (& $m $(if ($f.State -eq 'Inaccessible') { 'Needs ' + $f.Right } elseif ($f.Reason) { $f.Reason } else { $f.Source })))
@@ -68,7 +79,7 @@ function ConvertTo-MspkiMigrationMarkdown {
         & $ln ''
         & $ln '### Addresses'
         & $ln ''
-        & $ln '| Kind | Address | How it depends on this server | Live until |'; & $ln '|---|---|---|---|'
+        if (-not @($p.Addresses).Count) { & $ln (Get-MspkiMigrationEmptyText -Part 'Addresses') } else { & $ln '| Kind | Address | How it depends on this server | Live until |'; & $ln '|---|---|---|---|' }
         foreach ($a in @($p.Addresses)) { & $ln ('| {0} | {1} | {2}: {3} | {4} |' -f $a.Kind, (& $m $a.Url), (& $wd Address $a.Class), (& $m $a.ClassDetail), $(if ($a.LatestExpiry) { $a.LatestExpiry.Substring(0, 10) + ' (' + (& $wd Until $a.LatestExpiryState) + ')' } else { 'not known' })) }
         & $ln ''
         & $ln '### Runbook'
@@ -77,6 +88,7 @@ function ConvertTo-MspkiMigrationMarkdown {
         foreach ($ph in @($p.Runbook.Phases)) {
             & $ln ''
             & $ln ('#### {0}: {1}' -f $ph.Title, $ph.What)
+            if (-not @($ph.Steps).Count) { & $ln ''; & $ln (Get-MspkiMigrationEmptyText -Part 'Phase') }
             foreach ($num in @($ph.Steps)) {
                 $s = @($p.Runbook.Steps | Where-Object { $_.Number -eq $num })[0]
                 & $ln ''
@@ -139,13 +151,16 @@ function ConvertTo-MspkiMigrationHtml {
         & $a ('</table><p>Machines: {0}.</p>' -f (& $e ((@($p.Runbook.BeforeYouStart.Machines)) -join '; ')))
         & $a '<h3>Rules</h3><table><tr><th>Rule</th><th>Result</th><th>Message</th><th>Evidence state</th><th>Assigned to</th></tr>'
         foreach ($r in @($p.Rules)) { & $a ('<tr><td>{0} {1}</td><td>{2}</td><td>{3}</td><td>{4}</td><td></td></tr>' -f (& $e $r.Rule), (& $e $r.Title), (& $e (& $wd Result $r.Result)), (& $e $r.Message), (& $e (& $wd Evidence $r.EvidenceState))) }
-        & $a '</table><h3>Facts</h3><table><tr><th>Fact</th><th>Value</th><th>State</th><th>Source, right or reason</th></tr>'
+        & $a '</table><h3>Facts</h3>'
+        if (-not @($p.Facts).Count) { & $a ('<p>{0}</p><table>' -f (& $e (Get-MspkiMigrationEmptyText -Part 'Facts'))) } else { & $a '<table><tr><th>Fact</th><th>Value</th><th>State</th><th>Source, right or reason</th></tr>' }
         foreach ($f in @($p.Facts)) { & $a ('<tr><td>{0}</td><td>{1}</td><td>{2}</td><td>{3}</td></tr>' -f (& $e $f.Name), (& $e (Get-MspkiMigrationFactText -Fact $f)), (& $e (& $wd Evidence $f.State)), (& $e $(if ($f.State -eq 'Inaccessible') { 'Needs ' + $f.Right } elseif ($f.Reason) { $f.Reason } else { $f.Source }))) }
-        & $a '</table><h3>Addresses</h3><table><tr><th>Kind</th><th>Address</th><th>How it depends on this server</th><th>Live until</th></tr>'
+        & $a '</table><h3>Addresses</h3>'
+        if (-not @($p.Addresses).Count) { & $a ('<p>{0}</p><table>' -f (& $e (Get-MspkiMigrationEmptyText -Part 'Addresses'))) } else { & $a '<table><tr><th>Kind</th><th>Address</th><th>How it depends on this server</th><th>Live until</th></tr>' }
         foreach ($x in @($p.Addresses)) { & $a ('<tr><td>{0}</td><td>{1}</td><td>{2}: {3}</td><td>{4}</td></tr>' -f (& $e $x.Kind), (& $e $x.Url), (& $e (& $wd Address $x.Class)), (& $e $x.ClassDetail), (& $e $(if ($x.LatestExpiry) { $x.LatestExpiry.Substring(0, 10) + ' (' + (& $wd Until $x.LatestExpiryState) + ')' } else { 'not known' }))) }
         & $a ('</table><h3>Runbook</h3><p class="muted">{0}</p>' -f (& $e $p.Runbook.Note))
         foreach ($ph in @($p.Runbook.Phases)) {
             & $a ('<h4>{0}: {1}</h4>' -f (& $e $ph.Title), (& $e $ph.What))
+            if (-not @($ph.Steps).Count) { & $a ('<p>{0}</p>' -f (& $e (Get-MspkiMigrationEmptyText -Part 'Phase'))) }
             foreach ($num in @($ph.Steps)) {
                 $s = @($p.Runbook.Steps | Where-Object { $_.Number -eq $num })[0]
                 & $a ('<div class="step"><p class="v">{0}. {1} <span class="muted">({2})</span></p><p>Machine: {3}<br>Account: {4} ({5})' -f $s.Number, (& $e $s.What), (& $e $s.Id), (& $e $s.MachineText), (& $e $s.Account), (& $e $s.Context))

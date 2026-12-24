@@ -7,16 +7,23 @@
 # choose stays <IN CAPITALS> (design section 5).
 # {if:X-06|text|other text} is the first text in a plan that has step X-06, the other text in a plan that has not (FIX-4 of 2026-12-14, C4-12): a
 # text names only steps of its own plan.
-# Machine: Source, Target, Management, Dns, Client. Right: a key of Rights in src/Knowledge/Migration.psd1. When: Always, Enterprise,
-# Offline, Online (not an offline root), or Rule:MR-nn (the step is in the plan only when that rule applies).
+# Machine: Source, Target, Management, Dns, Client, or (LAB-7) a server beside the move whose service works with the CA: CesHost, NdesHost,
+# OcspHost, WebHost, Dependents (all of them). Right: a key of Rights in src/Knowledge/Migration.psd1. When: Always, Enterprise,
+# Offline, Online (not an offline root), Rule:MR-nn or Rule:MR-nn/<Case> (only when that rule applies), or Role:<role>[/<role>].
 @{
+    # LAB-7: how each role is removed from a server without a CA (step D-20 names only the roles that are there).
+    RoleRemoval = @{
+        WebEnrollment = 'Uninstall-AdcsWebEnrollment'; OCSP = 'Uninstall-AdcsOnlineResponder'; CES = 'Uninstall-AdcsEnrollmentWebService -AllEnrollmentServices'
+        CEP = 'Uninstall-AdcsEnrollmentPolicyWebService -AllPolicyServers'; NDES = 'Uninstall-AdcsNetworkDeviceEnrollmentService'
+        WebPublishing = 'by hand: remove the web folder and the share that the CAs write to'
+    }
     Steps = @(
         # ---- Prepare
         @{ Id = 'P-01'; Scope = 'Any'; Phase = 'Prepare'; When = 'Always'; Machine = 'Management'; Right = @('AnyUser'); Context = 'Not elevated'; Touches = @('Subject')
             What = 'Save a "before" run of this health check.'
-            Why = 'The comparison after the move needs it: CA identity, addresses, CRLs, directory objects. Run it as an administrator of the CA host for the full picture; a normal user gets everything except the CA-side settings.'
+            Why = 'The comparison after the move needs it: CA identity, addresses, CRLs, directory objects. Run it as an administrator of {if:S-04|the CA host|the server you replace} for the full picture; a normal user gets everything except the settings that only an administrator can read.'
             Command = '.\Invoke-MspkiHealthCheck.ps1 -OutputPath .\migration-before -NoOpen'
-            Expected = 'A results.json that lists {CAName}.'; Check = 'Open the report: {CAName} is listed with its addresses.'; Rollback = 'Nothing has changed yet.' }
+            Expected = 'A results.json that lists {PlanSubject}.'; Check = 'Open the report: {PlanSubject} is listed with its addresses.'; Rollback = 'Nothing has changed yet.' }
         @{ Id = 'P-02'; Phase = 'Prepare'; When = 'Online'; Machine = 'Source'; Right = @('LocalAdminSource'); Context = 'Elevated'; Touches = @('CA')
             What = 'Write down the CA''s configuration.'
             Why = 'The registry settings carry the validity and CRL periods, the publication addresses with their tokens and the modules; the target must get the same.'
@@ -87,15 +94,25 @@
             Why = 'NDES moves with its service account; the SPN and the connectors follow the new host name (MR-10).'
             Command = 'setspn -L "{NdesAccountsFirst}"'
             Expected = 'The SPNs of the account, with HTTP/{SourceHost} among them.'; Check = 'The list of connectors and profiles is agreed with the device-management owner.'; Rollback = 'Nothing has changed yet.' }
+        @{ Id = 'P-25'; Scope = 'Role'; Phase = 'Prepare'; When = 'Role:NDES'; Machine = 'Source'; Right = @('LocalAdminSource'); Context = 'Elevated'; Touches = @('Role:NDES')
+            What = 'Write down the template names that NDES uses: EncryptionTemplate, GeneralPurposeTemplate and SignatureTemplate.'
+            Why = 'They are set by hand in the registry and do not move with the role; a new NDES starts with the default template of Windows.'
+            Command = 'reg query HKLM\SOFTWARE\Microsoft\Cryptography\MSCEP'
+            Expected = 'The three values with the template names in use.'; Check = 'Each name is a template that the CA publishes.'; Rollback = 'Nothing has changed yet.' }
+        @{ Id = 'P-24'; Phase = 'Prepare'; When = 'Rule:MR-21'; Machine = 'Dependents'; Right = @('LocalAdminService'); Context = 'Elevated'; Touches = @('Dependents')
+            What = 'Write down how the services on other servers are set up, and agree the change with their owners: {DepList}.'
+            Why = 'Each of them keeps the CA''s server name in its own settings (MR-21); they are set to the new server right after the CA runs there. Note the service account and the TLS certificate of each as well.'
+            Command = '{if:X-29|On the CES server: Select-String -Path "$env:windir\SystemData\CES\*\web.config" -Pattern CAConfig ; |}{if:X-30|on the NDES server: reg query HKLM\SOFTWARE\Microsoft\Cryptography\MSCEP /s ; |}{if:X-31|on the Online Responder: Online Responder Management, Revocation Configuration ; |}{if:X-35|on the Web Enrolment server: note which CA its pages use ; |}'
+            Expected = 'Each service names the CA as {Config}.'; Check = 'Each owner knows the cutover window.'; Rollback = 'Nothing has changed yet.' }
         # ---- Pre-stage the target
         @{ Id = 'S-01'; Scope = 'Any'; Phase = 'PreStage'; When = 'Always'; Machine = 'Target'; Right = @('LocalAdminTarget'); Context = 'Elevated'; Touches = @('Target')
             What = 'Build the target server: {TargetHost} with {TargetOS}.'
-            Why = 'The target''s Windows must support the CA''s key and signature algorithm (MR-16): {AlgorithmSummary}.'
+            Why = '{if:S-04|The target''s Windows must support the CA''s key and signature algorithm (MR-16): {AlgorithmSummary}.|The roles of this server need a Windows Server version that Microsoft supports.}'
             Command = ''
             Expected = 'Windows installed and patched; the clock is right.'; Check = 'winver; w32tm /query /status'; Rollback = 'Nothing on the source has changed.' }
         @{ Id = 'S-02'; Scope = 'Any'; Phase = 'PreStage'; When = 'Enterprise'; Machine = 'Target'; Right = @('DomainJoin'); Context = 'Elevated'; Touches = @('Target')
             What = 'Join the target to the domain {Domain}.'
-            Why = 'An enterprise CA needs a domain member.'
+            Why = '{if:S-04|An enterprise CA needs a domain member.|These roles work with the directory and with domain accounts, so they need a domain member.}'
             Command = 'Add-Computer -DomainName "{Domain}" -Restart'
             Expected = 'The target restarts as a domain member.'; Check = 'nltest /sc_verify:{Domain}'; Rollback = 'Nothing on the source has changed.' }
         @{ Id = 'S-03'; Phase = 'PreStage'; When = 'Offline'; Machine = 'Target'; Right = @('OfflineRootAdmin'); Context = 'Elevated'; Touches = @('Target')
@@ -233,7 +250,7 @@
         @{ Id = 'X-20'; Scope = 'Role'; Phase = 'Cutover'; When = 'Role:WebEnrollment'; Machine = 'Target'; Right = @('LocalAdminTarget'); Context = 'Elevated'; Touches = @('Role:WebEnrollment')
             What = 'Install and configure Web Enrolment on the target.'
             Why = 'Web Enrolment is configured against a CA; on the CA''s own server, after the CA runs there (https://learn.microsoft.com/en-us/powershell/module/adcsdeployment/install-adcswebenrollment).'
-            Command = 'Install-WindowsFeature ADCS-Web-Enrollment ; Install-AdcsWebEnrollment -CAConfig "<CA CONFIGURATION STRING>"'
+            Command = 'Install-WindowsFeature ADCS-Web-Enrollment ; Install-AdcsWebEnrollment -CAConfig "{RoleConfig}"'
             Expected = 'The configuration ends without an error.'; Check = 'https://{TargetHost}/certsrv/ asks for sign-in.'; Rollback = 'Uninstall-AdcsWebEnrollment on the target.' }
         @{ Id = 'X-21'; Scope = 'Role'; Phase = 'Cutover'; When = 'Role:OCSP'; Machine = 'Target'; Right = @('LocalAdminTarget'); Context = 'Elevated'; Touches = @('Role:OCSP')
             What = 'Install the Online Responder on the target and create each revocation configuration again: {OcspConfigs}.'
@@ -246,9 +263,9 @@
             Command = 'In the Certificate Templates console: open the template, Security, add the target''s computer account with Read, Enroll and Autoenroll.'
             Expected = 'The target is listed on each signing template.'; Check = 'The revocation configurations on the target show a signing certificate.'; Rollback = 'Remove the permission.' }
         @{ Id = 'X-23'; Scope = 'Role'; Phase = 'Cutover'; When = 'Role:CES'; Machine = 'Target'; Right = @('LocalAdminTarget', 'EnrollServicesInstall'); Context = 'Elevated'; Touches = @('Role:CES')
-            What = 'Install the enrolment web service (CES) on the target with the same authentication types as now: {CesCepUrls}.'
+            What = 'Install the enrolment web service (CES) on the target with the same authentication types as now, once per address ({CesModes}): {CesCepUrls}.'
             Why = 'CES runs as its application-pool identity or a service account; each authentication type is one CES application. The CA''s Enrollment Services object lists each CES address: if the addresses keep their name (an alias moved{if:X-10| in step X-10|}, or the old name kept{if:X-16| in step X-16|}) the list stays; otherwise update it (https://learn.microsoft.com/en-us/powershell/module/adcsdeployment/install-adcsenrollmentwebservice).'
-            Command = 'Install-WindowsFeature ADCS-Enroll-Web-Svc ; Install-AdcsEnrollmentWebService -CAConfig "<CA CONFIGURATION STRING>" -AuthenticationType <AUTHENTICATION TYPE> -SSLCertThumbprint <TLS CERTIFICATE THUMBPRINT> -ServiceAccountName <SERVICE ACCOUNT> -ServiceAccountPassword (Read-Host -AsSecureString -Prompt "Service account password")'
+            Command = 'Install-WindowsFeature ADCS-Enroll-Web-Svc ; Install-AdcsEnrollmentWebService -CAConfig "{RoleConfig}" -AuthenticationType <AUTHENTICATION TYPE> -SSLCertThumbprint <TLS CERTIFICATE THUMBPRINT> -ServiceAccountName <SERVICE ACCOUNT> -ServiceAccountPassword (Read-Host -AsSecureString -Prompt "Service account password")'
             Expected = 'One CES application per authentication type, as on the source.'; Check = 'Each CES address answers on the target (the health check lists it as answering).'; Rollback = 'Uninstall-AdcsEnrollmentWebService on the target.' }
         @{ Id = 'X-24'; Scope = 'Role'; Phase = 'Cutover'; When = 'Role:CEP'; Machine = 'Target'; Right = @('LocalAdminTarget'); Context = 'Elevated'; Touches = @('Role:CEP')
             What = 'Install the enrolment policy web service (CEP) on the target with the same authentication types as now.'
@@ -258,7 +275,7 @@
         @{ Id = 'X-25'; Scope = 'Role'; Phase = 'Cutover'; When = 'Role:NDES'; Machine = 'Target'; Right = @('LocalAdminTarget', 'NdesInstall'); Context = 'Elevated'; Touches = @('Role:NDES')
             What = 'Install NDES on the target with the same service account {NdesAccountsFirst}, and put that account in the target''s local group IIS_IUSRS.'
             Why = 'NDES runs as its service account, which must be in IIS_IUSRS (MR-10). New RA certificates are enrolled for the target during the configuration. For a group managed service account, give no password (https://learn.microsoft.com/en-us/powershell/module/adcsdeployment/install-adcsnetworkdeviceenrollmentservice).'
-            Command = 'Install-WindowsFeature ADCS-Device-Enrollment ; Add-LocalGroupMember -Group IIS_IUSRS -Member "{NdesAccountsFirst}" ; Install-AdcsNetworkDeviceEnrollmentService -CAConfig "<CA CONFIGURATION STRING>" -ServiceAccountName "<DOMAIN>\{NdesAccountsFirst}" -ServiceAccountPassword (Read-Host -AsSecureString -Prompt "Service account password")'
+            Command = 'Install-WindowsFeature ADCS-Device-Enrollment ; Add-LocalGroupMember -Group IIS_IUSRS -Member "{NdesAccountsFirst}" ; Install-AdcsNetworkDeviceEnrollmentService -CAConfig "{RoleConfig}" -ServiceAccountName "<DOMAIN>\{NdesAccountsFirst}" -ServiceAccountPassword (Read-Host -AsSecureString -Prompt "Service account password")'
             Expected = 'The configuration ends without an error and two new RA certificates are in the target''s machine store.'; Check = 'https://{TargetHost}/certsrv/mscep/mscep.dll?operation=GetCACaps answers in a browser.'; Rollback = 'Uninstall-AdcsNetworkDeviceEnrollmentService on the target.' }
         @{ Id = 'X-26'; Scope = 'Role'; Phase = 'Cutover'; When = 'Role:NDES'; Machine = 'Management'; Right = @('SpnWrite'); Context = 'Not elevated'; Touches = @('Role:NDES')
             What = 'Give the service account the HTTP SPN of the target: HTTP/{TargetHost}.'
@@ -267,14 +284,49 @@
             Expected = 'The account lists HTTP/{TargetHost}.'; Check = 'setspn -L "{NdesAccountsFirst}"'; Rollback = 'R-20.' }
         @{ Id = 'X-27'; Scope = 'Role'; Phase = 'Cutover'; When = 'Role:WebPublishing'; Machine = 'Target'; Right = @('LocalAdminTarget'); Context = 'Elevated'; Touches = @('Role:WebPublishing')
             What = 'Serve the same web paths for CRLs and CA certificates on the target: {WebPaths}; create the same shares as on the source ({ShareList}) with Modify for each publishing CA''s computer account.'
-            Why = 'Addresses in certificates name these paths (MR-01, MR-02); the CAs publish into the folder through the share (MR-15). Folder permissions are not read by this tool: copy them from the source.'
-            Command = 'New-WebVirtualDirectory -Site "Default Web Site" -Name <PATH> -PhysicalPath "<FOLDER>" ; New-SmbShare -Name <SHARE> -Path "<FOLDER>" -ChangeAccess "<DOMAIN>\<CA COMPUTER>$" ; icacls "<FOLDER>" /grant "<DOMAIN>\<CA COMPUTER>$:(OI)(CI)M"'
+            Why = 'Addresses in certificates name these paths (MR-01, MR-02); the CAs publish into the folder through the share (MR-15). Folder permissions are not read by this tool: copy them from the source. The file name of a delta CRL ends with a plus sign: IIS answers 404 for it unless the folder allows double escaping (compare the web.config of the folder on the source).'
+            Command = 'New-WebVirtualDirectory -Site "Default Web Site" -Name <PATH> -PhysicalPath "<FOLDER>" ; New-SmbShare -Name <SHARE> -Path "<FOLDER>" -ChangeAccess "<DOMAIN>\<CA COMPUTER>$" ; icacls "<FOLDER>" /grant "<DOMAIN>\<CA COMPUTER>$:(OI)(CI)M" ; for delta CRLs: Set-WebConfigurationProperty -PSPath "IIS:\Sites\Default Web Site\<PATH>" -Filter system.webServer/security/requestFiltering -Name allowDoubleEscaping -Value $true'
             Expected = 'Each path answers on the target; each CA can write to its share.'; Check = 'After the next CRL publication: each CRL address answers with the new CRL.'; Rollback = '{if:R-02|R-02|R-21} (the source serves them again).' }
         @{ Id = 'X-28'; Scope = 'CA'; Phase = 'Cutover'; When = 'Rule:MR-15'; Machine = 'Management'; Right = @('LocalAdminShareHost'); Context = 'Elevated'; Touches = @('CRL')
             What = 'Give the target CA''s computer account the same rights on the publishing shares as the source''s: {ShareList}.'
             Why = 'The CA writes its CRLs and certificate there as its computer account (MR-15); share and folder (NTFS) permissions both apply.'
             Command = 'On the share''s server: Grant-SmbShareAccess -Name <SHARE> -AccountName "<DOMAIN>\<TARGET COMPUTER>$" -AccessRight Change ; icacls "<FOLDER>" /grant "<DOMAIN>\<TARGET COMPUTER>$:(OI)(CI)M"'
             Expected = 'The target''s account is listed on the share and the folder.'; Check = 'Step X-13''s CRL reaches every share.'; Rollback = 'Revoke-SmbShareAccess and icacls /remove for that account.' }
+        @{ Id = 'X-33'; Scope = 'Role'; Phase = 'Cutover'; When = 'Role:NDES'; Machine = 'Target'; Right = @('LocalAdminTarget'); Context = 'Elevated'; Touches = @('Role:NDES')
+            What = 'Set the template names from step P-25 on the target, then restart IIS there.'
+            Why = 'Until these three values name your template, NDES asks the CA for the default one (IPSECIntermediateOffline), and devices get no certificate or the wrong one (https://learn.microsoft.com/en-us/windows/security/identity-protection/hello-for-business/hello-hybrid-aadj-sso-cert).'
+            Command = 'reg add HKLM\SOFTWARE\Microsoft\Cryptography\MSCEP /v EncryptionTemplate /t REG_SZ /d <TEMPLATE NAME> /f ; the same for GeneralPurposeTemplate and SignatureTemplate ; iisreset'
+            Expected = 'The three values are the same as on the source.'; Check = 'A test device gets a certificate from the right template.'; Rollback = 'Nothing to undo: the source still has its own settings.' }
+        @{ Id = 'X-32'; Scope = 'Role'; Phase = 'Cutover'; When = 'Role:CES/CEP'; Machine = 'Dns'; Right = @('DnsZone'); Context = 'Not elevated'; Touches = @('Role:CES', 'Role:CEP'); AfterRoles = $true
+            What = 'Make the name in the service addresses lead to the target: {ServiceNames}.'
+            Why = 'Clients keep these addresses: a CES address is in the CA''s Enrollment Services object, a CEP address in the clients'' policy settings. When the name stays and leads to the target, no client has to change. If the name is the source''s own computer name, do this only after the source is off. The TLS certificate on the target must hold this name, and the account that runs the service must own the SPN HTTP/<this name>.'
+            Command = 'In DNS Manager: change the record of {ServiceNames} so that it leads to {TargetHost}.'
+            Expected = 'The name resolves to the target.'; Check = 'Resolve-DnsName for each name, then the health check: each address answers.'; Rollback = 'R-08.' }
+        @{ Id = 'X-29'; Phase = 'Cutover'; When = 'Rule:MR-21/CES'; Machine = 'CesHost'; Right = @('LocalAdminService', 'EnrollServicesInstall'); Context = 'Elevated'; Touches = @('Dependent:CES')
+            What = 'On {DepCESHosts}: configure the enrolment web service (CES) again for the CA on its new server, once per address ({DepCesModes}).'
+            Why = 'Each CES application keeps the CA''s server name in its own settings (the value CAConfig in its web.config); without this step it asks the server that is now off (https://learn.microsoft.com/en-us/powershell/module/adcsdeployment/install-adcsenrollmentwebservice). The addresses stay the same, because they hold the CA''s name and not its server.'
+            Command = 'Uninstall-AdcsEnrollmentWebService -CAConfig "{Config}" -AuthenticationType <AUTHENTICATION TYPE> ; Install-AdcsEnrollmentWebService -CAConfig "{NewConfig}" -AuthenticationType <AUTHENTICATION TYPE> -SSLCertThumbprint <TLS CERTIFICATE THUMBPRINT> -ServiceAccountName <SERVICE ACCOUNT> -ServiceAccountPassword (Read-Host -AsSecureString -Prompt "Service account password")'
+            Expected = 'One CES application per address, as before.'; Check = 'The web.config of each application names {NewConfig}, and a client enrols through each address.'; Rollback = 'R-07.' }
+        @{ Id = 'X-34'; Phase = 'Cutover'; When = 'Rule:MR-21/Delegation'; Machine = 'Management'; Right = @('DelegationWrite'); Context = 'Not elevated'; Touches = @('Dependent:CES')
+            What = 'Let the CES service account act for clients at the CA''s new server: add HOST/{TargetHost} and RPCSS/{TargetHost} to its delegation list.'
+            Why = 'CES passes each request to the CA in the client''s name, and Kerberos allows that only for the servers on this list (https://learn.microsoft.com/en-us/windows-server/identity/ad-cs/certificate-enrollment-certificate-key-based-renewal). The entries of the old server go in step D-07.'
+            Command = 'In Active Directory Users and Computers: the service account, Delegation tab, Add, the computer {TargetHost}, the services HOST and rpcss.'
+            Expected = 'Both services of the new server are on the list.'; Check = 'A user enrols through the CES address that uses Windows sign-in.'; Rollback = 'Remove the two entries.' }
+        @{ Id = 'X-30'; Phase = 'Cutover'; When = 'Rule:MR-21/NDES'; Machine = 'NdesHost'; Right = @('LocalAdminService', 'NdesInstall'); Context = 'Elevated'; Touches = @('Dependent:NDES')
+            What = 'On {DepNDESHosts}: configure NDES again for the CA on its new server, then set its template names again from step P-24.'
+            Why = 'NDES keeps the CA''s server name in its registry (MSCEP\CAInfo, value Configuration); without this step every device request goes to the server that is now off (https://learn.microsoft.com/en-us/powershell/module/adcsdeployment/install-adcsnetworkdeviceenrollmentservice). The configuration enrols new RA certificates, so device profiles that hold the old ones have to be checked.'
+            Command = 'Uninstall-AdcsNetworkDeviceEnrollmentService ; Install-AdcsNetworkDeviceEnrollmentService -CAConfig "{NewConfig}" -ServiceAccountName <SERVICE ACCOUNT> -ServiceAccountPassword (Read-Host -AsSecureString -Prompt "Service account password") ; reg add HKLM\SOFTWARE\Microsoft\Cryptography\MSCEP /v EncryptionTemplate /t REG_SZ /d <TEMPLATE NAME> /f (and GeneralPurposeTemplate, SignatureTemplate) ; iisreset'
+            Expected = 'CAInfo names {NewConfig}, and the three template names are the old ones.'; Check = 'A test device gets a certificate.'; Rollback = 'R-07.' }
+        @{ Id = 'X-31'; Phase = 'Cutover'; When = 'Rule:MR-21/OCSP'; Machine = 'OcspHost'; Right = @('LocalAdminService'); Context = 'Elevated'; Touches = @('Dependent:OCSP')
+            What = 'On {DepOCSPHosts}: in Online Responder Management, check that the revocation configuration of {CAName} names the CA on its new server; if it does not, create it again with the same CRL addresses.'
+            Why = 'A configuration that enrols its own signing certificate holds the CA''s server name. Nothing fails at once: the responder answers until its signing certificate runs out, with the usual template within two weeks, and then stops. This run did not read the configurations of that server.'
+            Command = 'Online Responder Management: Revocation Configuration, Edit Properties, Signing ; if needed Add Revocation Configuration, then remove the old one'
+            Expected = 'The configuration shows "Working", and its signing certificate can be renewed from {NewConfig}.'; Check = 'certutil -url <A CERTIFICATE OF THAT CA> (OCSP, Retrieve) answers "Verified".'; Rollback = 'R-07.' }
+        @{ Id = 'X-35'; Phase = 'Cutover'; When = 'Rule:MR-21/WebEnrollment'; Machine = 'WebHost'; Right = @('LocalAdminService'); Context = 'Elevated'; Touches = @('Dependent:WebEnrollment')
+            What = 'On {DepWebEnrollmentHosts}: configure Web Enrolment again for the CA on its new server.'
+            Why = 'The pages send every request to the CA server they were configured with (https://learn.microsoft.com/en-us/powershell/module/adcsdeployment/install-adcswebenrollment).'
+            Command = 'Uninstall-AdcsWebEnrollment ; Install-AdcsWebEnrollment -CAConfig "{NewConfig}"'
+            Expected = 'The configuration ends without an error.'; Check = 'A test request through the pages is issued.'; Rollback = 'R-07.' }
         # ---- Validate
         @{ Id = 'V-01'; Phase = 'Validate'; When = 'Online'; Machine = 'Client'; Right = @('AnyUser'); Context = 'Not elevated'; Touches = @('Templates')
             What = 'Request a test certificate from the new CA, from a template it publishes ({OnlyHereTemplates}).'
@@ -299,7 +351,7 @@
         @{ Id = 'V-21'; Scope = 'CA'; Phase = 'Validate'; When = 'Rule:MR-05'; Machine = 'Management'; Right = @('CaManager'); Context = 'Not elevated'; Touches = @('Database')
             What = 'Recover one archived test key from the CA on the target.'
             Why = 'Archived keys travel in the database (MR-05): prove one can be recovered before the source is decommissioned.'
-            Command = 'certutil -config "<CA CONFIGURATION STRING>" -getkey <SERIAL NUMBER> "<OUTPUT FILE>" ; then a key recovery agent runs certutil -recoverkey "<OUTPUT FILE>" "<PFX FILE>" and is prompted for a password'
+            Command = 'certutil -config "{NewConfig}" -getkey <SERIAL NUMBER> "<OUTPUT FILE>" ; then a key recovery agent runs certutil -recoverkey "<OUTPUT FILE>" "<PFX FILE>" and is prompted for a password'
             Expected = 'The recovery blob is written and the agent can decrypt it.'; Check = 'The recovered key matches the test certificate.'; Rollback = 'R-02 if recovery fails.' }
         # ---- Rollback
         @{ Id = 'R-01'; Phase = 'Rollback'; When = 'Always'; Machine = 'Source'; Right = @('LocalAdminSource'); Context = 'Elevated'; Touches = @('Source', 'CA')
@@ -342,6 +394,16 @@
             Why = 'Undoes step X-26 when the source takes over again.'
             Command = 'setspn -D HTTP/{TargetHost} "{NdesAccountsFirst}"'
             Expected = 'The account no longer lists HTTP/{TargetHost}.'; Check = 'setspn -L "{NdesAccountsFirst}"'; Rollback = '' }
+        @{ Id = 'R-07'; Phase = 'Rollback'; When = 'Rule:MR-21'; Machine = 'Dependents'; Right = @('LocalAdminService'); Context = 'Elevated'; Touches = @('Dependents')
+            What = 'With step R-02: set the services on other servers back to the old CA server: {DepList}.'
+            Why = 'They were set to the target, which is off now. Not needed for a service that was not changed yet.'
+            Command = 'Do {if:X-29|step X-29 |}{if:X-30|step X-30 |}{if:X-31|step X-31 |}{if:X-35|step X-35 |}again with "{Config}" in place of "{NewConfig}"'
+            Expected = 'Each service names {Config} again.'; Check = 'A client enrols through each of them.'; Rollback = '' }
+        @{ Id = 'R-08'; Scope = 'Role'; Phase = 'Rollback'; When = 'Role:CES/CEP'; Machine = 'Dns'; Right = @('DnsZone'); Context = 'Not elevated'; Touches = @('Role:CES', 'Role:CEP')
+            What = 'Make the name in the service addresses lead to the source again: {ServiceNames}.'
+            Why = 'Undoes step X-32.'
+            Command = 'In DNS Manager: change the record of {ServiceNames} back.'
+            Expected = 'The name resolves to the source again.'; Check = 'Resolve-DnsName for each name.'; Rollback = '' }
         # ---- Decommission
         @{ Id = 'D-01'; Scope = 'Any'; Phase = 'Decommission'; When = 'Always'; Machine = 'Management'; Right = @('AnyUser'); Context = 'Not elevated'; Touches = @('Source')
             What = 'Keep the source off and intact until validation has passed and for the agreed time.'
@@ -374,10 +436,15 @@
             Why = 'No certificate that names it is still valid after that date (MR-01). Check the CA database first if the date is an upper bound.'
             Command = 'Remove-NetIPAddress -IPAddress {CoexAddresses}'
             Expected = 'The target no longer answers at the old address.'; Check = 'Get-NetIPAddress -IPAddress {CoexAddresses} (none).'; Rollback = 'Add it again (step X-17).' }
+        @{ Id = 'D-07'; Phase = 'Decommission'; When = 'Rule:MR-21/Delegation'; Machine = 'Management'; Right = @('DelegationWrite'); Context = 'Not elevated'; Touches = @('Dependent:CES')
+            What = 'Remove the old CA server from the delegation list of the CES service account: HOST/{SourceHost} and RPCSS/{SourceHost}.'
+            Why = 'The account must not be able to act for users at a server that no longer exists: a new computer with that name would inherit the trust.'
+            Command = 'In Active Directory Users and Computers: the service account, Delegation tab, select the entries of {SourceHost}, Remove.'
+            Expected = 'Only the new CA server is on the list.'; Check = 'A user still enrols through each CES address.'; Rollback = 'Add the two entries again.' }
         @{ Id = 'D-20'; Scope = 'Role'; Phase = 'Decommission'; When = 'Role:Any/NoCA'; Machine = 'Source'; Right = @('LocalAdminSource'); Context = 'Elevated'; Touches = @('Role:Any', 'Source')
             What = 'Remove the role services from the source, which holds no CA: {RoleList}.'
             Why = 'After validation, nothing may still answer from the old server by mistake (https://learn.microsoft.com/en-us/powershell/module/adcsdeployment/uninstall-adcswebenrollment and the pages of the other cmdlets). If its name or address now belongs to the target, do this with the source on no network, or wipe it instead.'
-            Command = 'Uninstall-AdcsWebEnrollment ; Uninstall-AdcsOnlineResponder ; Uninstall-AdcsEnrollmentWebService -AllEnrollmentServices ; Uninstall-AdcsEnrollmentPolicyWebService -AllPolicyServers ; Uninstall-AdcsNetworkDeviceEnrollmentService (each only for a role listed)'
+            Command = '{RoleRemoval}'
             Expected = 'No PKI role service on the source.'; Check = 'Get-WindowsFeature ADCS-* on the source: none installed.'; Rollback = 'Install the role again from the steps above.' }
         @{ Id = 'D-21'; Scope = 'Role'; Phase = 'Decommission'; When = 'Role:NDES'; Machine = 'Management'; Right = @('SpnWrite'); Context = 'Not elevated'; Touches = @('Role:NDES')
             What = 'Remove the old HTTP SPN from the NDES service account: HTTP/{SourceHost}.'

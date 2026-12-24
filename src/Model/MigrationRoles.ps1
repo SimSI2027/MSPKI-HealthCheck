@@ -90,6 +90,86 @@ function Get-MspkiMigrationRoleIndex {
     return $idx
 }
 
+function Get-MspkiMigrationDependent {
+    <#
+    .SYNOPSIS
+    LAB-7 (MR-21): the services on OTHER servers that work with a CA of this server and keep its server name in their own settings: CES
+    (the value CAConfig of each application), NDES (its registry, MSCEP\CAInfo), Web Enrolment, and an Online Responder that the CA's
+    certificates name. From the entity graph's "enrollsVia" relations and the OCSP addresses the CA prints. Pure.
+
+    .OUTPUTS
+    { Role; Host; CA; Urls; Modes; Delegation; State; Evidence }
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)]$Results, [Parameter(Mandatory = $true)]$Subject)
+    $inv = Get-MspkiMigrationProp $Results 'Inventory'; $graph = Get-MspkiMigrationProp $Results 'Graph'
+    $h = ([string]$Subject.Host).ToLowerInvariant(); $out = [ordered]@{}
+    if (-not $h) { return @() }
+    $hidx = Get-MspkiMigrationHostIndex -Graph $graph
+    $add = { param([string]$role, $to, [string]$ca, [string]$url, [string]$state, [string]$mode, [bool]$delegation, [string]$why)
+        if ($null -eq $to -or -not $to.Host -or $to.Host -eq $h) { return }
+        $k = ($role + '|' + $to.Host + '|' + $ca).ToLowerInvariant()
+        if (-not $out.Contains($k)) { $out[$k] = [pscustomobject][ordered]@{ Role = $role; Host = $to.Host; CA = $ca; Urls = New-Object System.Collections.ArrayList; Modes = New-Object System.Collections.ArrayList; Delegation = $false; State = $state; Evidence = New-Object System.Collections.ArrayList } }
+        $e = $out[$k]
+        if ($url -and -not $e.Urls.Contains($url)) { [void]$e.Urls.Add($url) }
+        if ($mode -and -not $e.Modes.Contains($mode)) { [void]$e.Modes.Add($mode) }
+        if ($delegation) { $e.Delegation = $true }
+        if ($why -and -not $e.Evidence.Contains($why)) { [void]$e.Evidence.Add($why) }
+    }
+    $svc = @{}; foreach ($e in @(Get-MspkiMigrationProp $graph 'Entities' | Where-Object { $_ -and [string]$_.Type -eq 'Service' })) { $svc[[string]$e.Id] = $e }
+    foreach ($caName in @($Subject.CAs)) {
+        $ca = @(Get-MspkiMigrationProp $inv 'EnterpriseCAs' | Where-Object { $_ -and [string]$_.Name -ieq [string]$caName })[0]
+        if ($null -eq $ca) { continue }
+        $caIds = @(('ca:' + [string](Get-MspkiMigrationProp $ca 'Config')).ToLowerInvariant(), ('ca:' + [string]$caName).ToLowerInvariant())
+        $set = @{}; foreach ($s in @(Get-MspkiMigrationProp $ca 'EnrollmentServers' | Where-Object { $_ -and [string](Get-MspkiMigrationProp $_ 'Url') })) { $set[([string]$s.Url).ToLowerInvariant()] = $s }
+        foreach ($r in @(Get-MspkiMigrationProp $graph 'Relations' | Where-Object { $_ -and [string]$_.Type -eq 'enrollsVia' -and $caIds -contains ([string]$_.To).ToLowerInvariant() })) {
+            if (-not $svc.ContainsKey([string]$r.From)) { continue }
+            $p = Get-MspkiMigrationProp $svc[[string]$r.From] 'Properties'; $kind = [string](Get-MspkiMigrationProp $p 'Kind')
+            if ($kind -notin @('CES', 'NDES', 'WebEnrollment')) { continue }
+            $url = [string](Get-MspkiMigrationProp $p 'Url'); $hn = [string](Get-MspkiMigrationProp $p 'HostName'); if (-not $hn -and $url) { try { $hn = ([Uri]$url).Host } catch { $hn = '' } }
+            $mode = ''; $deleg = $false
+            if ($kind -eq 'CES' -and $set.ContainsKey($url.ToLowerInvariant())) {
+                $s = $set[$url.ToLowerInvariant()]
+                $mode = Get-MspkiMigrationCesMode -Server $s
+                $deleg = ([string](Get-MspkiMigrationProp $s 'AuthName') -in @('Kerberos', 'Certificate') -and -not [bool](Get-MspkiMigrationProp $s 'RenewalOnly'))
+            }
+            & $add $kind (Get-MspkiMigrationHostOf -Name $hn -HostIndex $hidx) ([string]$caName) $url 'Confirmed' $mode $deleg ('{0} at {1} works with {2}' -f (Get-MspkiMigrationWord -Kind Role -Value $kind), $(if ($url) { $url } else { $hn }), $caName)
+        }
+        foreach ($l in @(Get-MspkiMigrationProp $inv 'Leads' | Where-Object { $_ -and [string]$_.Kind -eq 'OCSP' -and @($_.Sources) -contains ('CA:' + $caName + ':CertAiaOcspUrls') })) {
+            $hn = [string](Get-MspkiMigrationProp $l 'Host'); if (-not $hn) { try { $hn = ([Uri][string]$l.Url).Host } catch { $hn = '' } }
+            & $add 'OCSP' (Get-MspkiMigrationHostOf -Name $hn -HostIndex $hidx) ([string]$caName) ([string]$l.Url) 'Inferred' '' $false ('{0} at {1} answers for the certificates of {2} (its revocation configurations are not read in a plan for this server)' -f (Get-MspkiMigrationWord -Kind Role -Value 'OCSP'), [string]$l.Url, $caName)
+        }
+    }
+    return @($out.Values)
+}
+
+function Get-MspkiMigrationUsedCa {
+    # The CAs that the enrolment services on ONE server work with (entity graph, "enrollsVia"), with their configuration strings; for CES also
+    # the authentication type of each address (from the CA's Enrollment Services object). LAB-7. Pure.
+    param([Parameter(Mandatory = $true)]$Results, [AllowEmptyString()][string]$HostName = '')
+    if (-not $HostName) { return @() }
+    $inv = Get-MspkiMigrationProp $Results 'Inventory'; $graph = Get-MspkiMigrationProp $Results 'Graph'; $hidx = Get-MspkiMigrationHostIndex -Graph $graph
+    $mine = @{}
+    foreach ($e in @(Get-MspkiMigrationProp $graph 'Entities' | Where-Object { $_ -and [string]$_.Type -eq 'Service' })) {
+        $p = Get-MspkiMigrationProp $e 'Properties'; $hn = [string](Get-MspkiMigrationProp $p 'HostName'); if (-not $hn) { try { $hn = ([Uri][string](Get-MspkiMigrationProp $p 'Url')).Host } catch { $hn = '' } }
+        $to = Get-MspkiMigrationHostOf -Name $hn -HostIndex $hidx; if ($null -ne $to -and $to.Host -eq $HostName) { $mine[[string]$e.Id] = $true }
+    }
+    $ids = @(Get-MspkiMigrationProp $graph 'Relations' | Where-Object { $_ -and [string]$_.Type -eq 'enrollsVia' -and $mine.ContainsKey([string]$_.From) } | ForEach-Object { ([string]$_.To).ToLowerInvariant() } | Select-Object -Unique)
+    return @(Get-MspkiMigrationProp $inv 'EnterpriseCAs' | Where-Object { $_ -and $ids -contains ('ca:' + [string](Get-MspkiMigrationProp $_ 'Config')).ToLowerInvariant() } | Sort-Object { [string]$_.Name } | ForEach-Object {
+            $modes = @(Get-MspkiMigrationProp $_ 'EnrollmentServers' | Where-Object { $_ } | ForEach-Object {
+                    $s = $_; try { $hn = ([Uri][string]$s.Url).Host } catch { $hn = '' }; $to = Get-MspkiMigrationHostOf -Name $hn -HostIndex $hidx
+                    if ($null -ne $to -and $to.Host -eq $HostName) { Get-MspkiMigrationCesMode -Server $s } } | Select-Object -Unique)
+            [pscustomobject][ordered]@{ Name = [string]$_.Name; Config = [string]$_.Config; CesModes = $modes } })
+}
+
+function Get-MspkiMigrationCesMode {
+    # The words that install one CES address again: its authentication type, and the two switches of a renewal-only address.
+    param([Parameter(Mandatory = $true)]$Server)
+    $t = [string](Get-MspkiMigrationProp $Server 'AuthName')
+    if ([bool](Get-MspkiMigrationProp $Server 'RenewalOnly')) { $t += ' with -RenewalOnly' + $(if ([bool](Get-MspkiMigrationProp $Server 'KeyBasedRenewal')) { ' -AllowKeyBasedRenewal' } else { '' }) }
+    return $t
+}
+
 function Get-MspkiMigrationRoleFacts {
     <#
     .SYNOPSIS
@@ -196,6 +276,8 @@ function Get-MspkiMigrationRoleFacts {
     }
     return [pscustomobject][ordered]@{
         Host = $h; AlsoKnownAs = @($(if ($null -ne $entry) { @($entry.AlsoKnownAs) } else { @() })); Roles = @($roles); RoleNames = @($roles | ForEach-Object { $_.Role })
+        Dependents = @(Get-MspkiMigrationDependent -Results $Results -Subject $Subject)
+        UsedCAs = @(Get-MspkiMigrationUsedCa -Results $Results -HostName $h)
         Ocsp = $ocsp; Ndes = $ndes; Iis = $iis; Addresses = @($addresses | Sort-Object Kind, Url); Shares = @($shares); Right = $right
         Intune = (Get-MspkiMigrationProp $inv 'IntuneConnector')
     }
@@ -242,6 +324,17 @@ function Test-MspkiMigrationRoleRule {
         else { & $mk 'MR-05' 'Database' 'Info' 'No key recovery agent certificate: no archived keys to test.' @() 'Confirmed' }
         if ($off) { & $mk 'MR-12' 'Directory' 'NotApplicable' 'An offline root has no Enrollment Services object.' @() 'NotApplicable' }
         else { & $mk 'MR-12' 'Directory' 'Info' 'The Enrollment Services object takes the target''s host name when the CA is installed there (step X-06); the old host''s leftovers in the directory are removed in step D-03 (the health check lists them as stale references).' @('Host now: ' + $RoleFacts.Host) 'Confirmed' }
+    }
+    # MR-21 (LAB-7): services on other servers that keep this CA's server name in their own settings.
+    if ($null -ne $CaFacts) {
+        $dep = @($RoleFacts.Dependents | Where-Object { $_ -and [string]$_.CA -ieq [string]$CaFacts.CA })
+        if ([bool]$CaFacts.Offline) { & $mk 'MR-21' 'Roles' 'NotApplicable' 'No service works with an offline root by its server name.' @() 'NotApplicable' }
+        elseif ($dep.Count) {
+            $line = @($dep | ForEach-Object { '{0} on {1}' -f $names[[string]$_.Role], $_.Host })
+            & $mk 'MR-21' 'Roles' 'Prerequisite' ('{0} service(s) on other servers work with this CA and keep its server name in their own settings: {1}. When the CA runs on a server with another name, each of them has to be set to the new name ({2}), or it stops working at the cutover or soon after.' -f $dep.Count, ($line -join '; '), ((@($dep | ForEach-Object { 'step ' + @{ CES = 'X-29'; NDES = 'X-30'; OCSP = 'X-31'; WebEnrollment = 'X-35' }[[string]$_.Role] } | Select-Object -Unique)) -join ', ')) @($dep | ForEach-Object { @($_.Evidence) }) $(if (@($dep | Where-Object { $_.State -ne 'Confirmed' }).Count) { 'Inferred' } else { 'Confirmed' })
+            $out[$out.Count - 1].Cases = @(@($dep | ForEach-Object { [string]$_.Role }) + @($(if (@($dep | Where-Object { $_.Delegation }).Count) { 'Delegation' })) | Where-Object { $_ } | Sort-Object -Unique)
+        }
+        else { & $mk 'MR-21' 'Roles' 'Info' 'This run found no service on another server that works with this CA. Services it cannot see (a script, a connector, a service that did not answer) are on the consumer checklist.' @() 'Inferred' }
     }
     if ($null -ne $CaFacts -and [bool]$CaFacts.Offline) {
         foreach ($id in 'MR-08', 'MR-09', 'MR-10', 'MR-11', 'MR-15') { & $mk $id $(if ($id -eq 'MR-15') { 'Publishing' } else { 'Roles' }) 'NotApplicable' 'An offline root runs no other role and publishes nothing over the network itself.' @() 'NotApplicable' }
