@@ -1988,4 +1988,5 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
 - 140 test certificates on three CAs; counts equal `certutil` after the time-zone repair. Eight fix scripts repaired nine faults live; three times a script said that it could not, and why.
 - "The root CA is off when the sub CA starts": measured step by step, a new check for both kinds of root, and the lasting repair proven (a long base CRL, no delta CRL).
 - The lab is back as before (state and directory container equal); the final runs equal the first ones apart from CRL numbers and the new root check.
+- Full suite on the last code: 5906 run, 5902 passed, 0 failed, 4 skipped; leftover check clean.
 - Next: MIG-GUI (the planner's page) and the next window session; open points: ROADMAP, "LAB-7 second half follow-ups".

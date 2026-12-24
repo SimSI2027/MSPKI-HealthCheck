@@ -294,5 +294,11 @@ The directory container of the PKI is equal to the export from the beginning (14
 themselves (`CRLAttemptRepublish`, 2 before, 0 now). The final runs of both accounts equal the first ones, apart from CRL numbers and one new warning: the check of section 7, about the legacy root,
 which is true and stays as a teaching fault.
 
+**Full suite.** On the last commit with code (`94aa4d1`, with the documents after it): 5,906 run, 5,902 passed, 0 failed, 4 skipped, 43 minutes 32 seconds; leftover check clean. The try before it had 17
+failures and 23 skipped tests, because it was started without `git` on the path; all 17 were the tests of the release zip, which need it.
+
+**Mistakes of this session.** `7e5f6ae` was pushed while a hygiene test was red (corrected in `382c38e`), and `9e812eb` without the tests of the demo generator (corrected in `fe163d3`). The walk of section 8
+opened one browser tab, which was closed again.
+
 **Approvals.** The owner approved, during the session, switching CA servers off and on and removing and adding roles, on the condition that everything works again afterwards. Switching a service or a
 server off was needed; removing a role was not. The two offline roots, the one of the pilot included, are off, as they should be.
