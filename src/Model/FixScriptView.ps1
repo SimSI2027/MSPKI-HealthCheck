@@ -204,7 +204,7 @@ function Get-MspkiFixScriptView {
         $riskPill = '{0} risk' -f $riskLevel
         $riskTone = $(switch ($riskLevel) { 'Low' { 'Neutral' } 'Medium' { 'Warn' } default { 'Bad' } })
         if ($isRemoval) {
-            $riskWhy = ('A removal cannot be taken back by the tool: to undo it, the removed data is published again by hand from the backup the script writes. Rated in the lab as {0}. {1}' -f $riskLevel, $riskWhy).Trim()
+            $riskWhy = ('A removal cannot be taken back by the tool: to undo it, the removed data is published again by hand from the backup the script writes. Its risk is rated {0}. {1}' -f $riskLevel, $riskWhy).Trim()
             $riskLevel = 'High'; $riskPill = 'Removal: High risk'; $riskTone = 'Bad'
         }
         $restart = [string]$e['RestartImpact']

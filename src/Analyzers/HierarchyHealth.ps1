@@ -733,7 +733,7 @@ function Test-MspkiOcspResponderUse {
     # line this computer received; checked in the lab against an independent client. The web server's own log recorded 200 for the same
     # requests, because the responder's handler fails after the log status is set: the log is not what the client got.
     $failing = ([int]$Http.HttpStatus -ge 500)
-    if ($failing) { $ev += ('HTTP {0} is the status line this computer received. The web server''s own log can show 200 for the same request (seen in the lab with an Online Responder that has no revocation configuration); what the client receives is what counts.' -f $Http.HttpStatus) }
+    if ($failing) { $ev += ('HTTP {0} is the status line this computer received. The web server''s own log can show 200 for the same request (seen with an Online Responder that has no revocation configuration); what the client receives is what counts.' -f $Http.HttpStatus) }
     $p = @{ Category = 'OCSP'; Role = 'OCSPEndpoint'; Target = $HostName; Endpoint = $Http.Url; Sources = @('HTTP:StandardPath', 'Analysis:OcspUse'); Evidence = $ev }
     if ($refs.Count -gt 0 -and [int]$Http.HttpStatus -eq 503) {
         # FIX-2 C3 (F2-02): a responder that certificates name but whose address answers 503 is down for every client (its application pool

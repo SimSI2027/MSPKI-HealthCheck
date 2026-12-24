@@ -69,3 +69,15 @@ Describe 'Weak cryptography: the first cause is about the thing the finding name
         $f.Diagnosis.Causes[0].Id | Should -Be $Id
     }
 }
+
+Describe 'Texts for users' {
+    It 'never speak of "the lab": the reader does not know it ("proven in a lab" is explained in the glossary)' {
+        $bad = New-Object System.Collections.ArrayList
+        foreach ($f in Get-ChildItem (Join-Path $script:RepoRoot 'src') -Recurse -Include *.ps1, *.psd1 | Where-Object { $_.Name -notlike 'FixScripts.*' }) {
+            $t = $null; $e = $null
+            [void][System.Management.Automation.Language.Parser]::ParseFile($f.FullName, [ref]$t, [ref]$e)
+            foreach ($k in $t) { if ($k -is [System.Management.Automation.Language.StringToken] -and [string]$k.Value -match '(?i)\b(in|on) the lab\b|\bthe lab (case|run)\b|\(lab:|\bseen in a lab\b') { [void]$bad.Add(('{0}:{1}' -f $f.Name, $k.Extent.StartLineNumber)) } }
+        }
+        ($bad -join ', ') | Should -BeNullOrEmpty
+    }
+}

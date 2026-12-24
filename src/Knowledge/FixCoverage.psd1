@@ -40,7 +40,7 @@
         CES_CEP_SIGNIN_REQUIRED = @{ Coverage = 'NothingToRepair'; Why = 'Found and answering; not tested further by design.' }
         CES_CEP_SIGNIN_EXPECTED = @{ Coverage = 'NothingToRepair'; Why = 'The normal answer of a working Kerberos or client-certificate endpoint.' }
         CES_SPN_MISSING = @{ Coverage = 'Guided'; Why = 'A proven script for this problem is being revised; use the guided steps until it is offered again.' }
-        CES_SPN_DUPLICATE = @{ Coverage = 'NothingYet'; Why = 'RP-29 handles a duplicate (-RemoveFrom) but could not be proven: the directory refuses a second owner of an SPN (SPN uniqueness), so the fault could not be injected in the lab.' }
+        CES_SPN_DUPLICATE = @{ Coverage = 'NothingYet'; Why = 'RP-29 handles a duplicate (-RemoveFrom) but could not be proven: the directory refuses a second owner of an SPN (SPN uniqueness), so the fault could not be made to test it.' }
         CES_ACCOUNT_DISABLED = @{ Coverage = 'Guided'; Why = 'A proven script for this problem is being revised; use the guided steps until it is offered again.' }
         CES_DELEGATION_MISSING = @{ Coverage = 'Guided'; Why = 'A proven script for this problem is being revised; use the guided steps until it is offered again.' }
         CES_ACCOUNT_NO_CA_READ = @{ Coverage = 'NothingYet'; Why = 'A script that changes the CA security is possible (read, add one Read entry, write back, recycle the CES pool) but is not built and proven.' }
