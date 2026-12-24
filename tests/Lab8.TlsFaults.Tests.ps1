@@ -92,6 +92,14 @@ Describe 'The policy service (CEP) on a host that no request can reach' {
     }
 }
 
+Describe 'An enrollment address whose server shows no certificate at all' {
+    It 'has "no usable certificate" as its first cause, not "untrusted, expired or another name"' {
+        $f = @(& $script:probe (& $script:tls 'TLS_HANDSHAKE_FAIL' -Subject '' -Issuer '' -NotAfter '' -Names @()))
+        $f[0].Status | Should -Be 'Fail'
+        $f[0].Diagnosis.Causes[0].Id | Should -Be 'no-certificate'
+    }
+}
+
 Describe 'An enrollment address whose web certificate this computer does not trust' {
     It 'a self-signed certificate is named as one, and stays a Warning, now with a severity' {
         $f = @(& $script:probe (& $script:tls 'TLS_UNTRUSTED_ROOT' -Issuer 'CN=enroll.corp.example.test' -Chain @('UntrustedRoot')))

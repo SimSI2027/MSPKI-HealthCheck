@@ -509,6 +509,10 @@
                    Confirm = @('On the server (owner, view only): Get-WebAppPoolState WSEnrollmentServer, WSEnrollmentPolicyServer; the System log shows WAS events 5021 or 5057/5059 when the identity is invalid and the pool was disabled.')
                    Fix = @('Start the application pool. If it stops again, correct the identity''s password in IIS (Application Pools > Advanced Settings > Identity) or enable the account, then start it.')
                    Signals = @(@{ When = 'StatusCode=HTTP_500|HTTP 50[0-9]'; Weight = 35; Because = 'the address answered 5xx: a web server is there and the application behind it fails' }) }
+                @{ Id = 'no-certificate'; Cause = 'The HTTPS port of the server has no usable certificate: the binding has none selected, or the selected one was deleted or lost its private key. The server then ends every connection before it shows a certificate.'
+                   Confirm = @('On the server (view only): netsh http show sslcert, and compare the certificate hash with the certificates in Cert:\LocalMachine\My.', 'IIS Manager > the site > Bindings > https (view): is a certificate selected?')
+                   Fix = @('Select a valid certificate that names the host in the https binding of the site.')
+                   Signals = @(@{ When = 'before it presents a certificate'; Weight = 60; Because = 'the server ended the connection without showing any certificate' }) }
             ) }
 
         'WEB_ENROLLMENT_UNUSABLE' = @{
