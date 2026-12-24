@@ -402,15 +402,15 @@ function Get-MspkiQuantumStageCriteria {
     }
 
     # --- Stage 4: certificates in use, presented by a watched address or a PKI service, or (PQC-2, PQ1-2) still valid and issued by a CA to a
-    # requester other than this computer and the running account. A post-quantum certificate in this computer's own store, or issued to this
-    # computer or the running account, shows that enrollment works, which is pilot work, not use outside the pilot. "Not met" needs both
+    # requester other than this computer, the running account and the servers of this PKI. A post-quantum certificate in this computer's own
+    # store, or issued to one of these, shows that enrollment works, which is pilot work, not use outside the pilot. "Not met" needs both
     # places read: without the issued certificates this run cannot know that there is none. ---
-    $t4 = 'Post-quantum or composite certificates in use outside the pilot (presented by a watched address or a PKI service, or still valid and issued by a CA to a requester other than this computer and the running account)'
+    $t4 = 'Post-quantum or composite certificates in use outside the pilot (presented by a watched address or a PKI service, or still valid and issued by a CA to a requester other than this computer, the running account and the servers of this PKI)'
     $seen = @($Rows | Where-Object { $_.Touchpoint -in @('WatchList', 'TLS') })
     $inUse = @($seen | Where-Object { & $isPq $_.Class }).Count
     $local = @($Rows | Where-Object { $_.Touchpoint -eq 'ThisComputer' -and (& $isPq $_.Class) }).Count
     $icRead = $(if ($null -ne $Issued) { [int]$Issued.Read } else { 0 }); $icCut = @($(if ($null -ne $Issued -and $null -ne $Issued.PSObject.Properties['Short']) { $Issued.Short }) | Where-Object { $_ }); $icAll = ($null -ne $Issued -and [int]$Issued.CAs -gt 0 -and $icRead -eq [int]$Issued.CAs -and $icCut.Count -eq 0)
-    $icText = $(if ($icRead -gt 0) { '{0} valid post-quantum certificate(s) issued to other requesters, {1} to this computer or the running account (pilot evidence)' -f [int]$Issued.Others, [int]$Issued.Self } else { 'issued certificates were not read' })
+    $icText = $(if ($icRead -gt 0) { '{0} valid post-quantum certificate(s) issued to other requesters, {1} to this computer, the running account or a server of this PKI (pilot evidence)' -f [int]$Issued.Others, [int]$Issued.Self } else { 'issued certificates were not read' })
     if ($icRead -gt 0 -and $icRead -lt [int]$Issued.CAs) { $icText += '; the issued certificates of {0} of {1} CA(s) were not read' -f ([int]$Issued.CAs - $icRead), [int]$Issued.CAs }
     if ($icCut.Count -gt 0) { $icText += '; ' + ($icCut -join '; ') }
     $open4 = $(if ($seen.Count -eq 0) { $(if ($SkipNetwork) { $noNet } else { 'this run saw no certificate of a watched address or a PKI service' }) }

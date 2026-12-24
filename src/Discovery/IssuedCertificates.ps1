@@ -92,9 +92,10 @@ function Get-MspkiIssuedCertificateSummary {
     Summaries of the issued-certificate rows of one CA (IC-04): totals, revoked, expired, expiring within 30, 60 and 90 days (issued, not yet
     expired; cumulative), counts by template, the ten top requesters, and certificates from templates that no CA publishes now. Pure.
     PQC-2 (PQ1-2): ByAlgorithm (every certificate once, by key algorithm with its family, level and class, and how many are still valid)
-    and PostQuantumValid (valid post-quantum or composite certificates, split into those issued to this computer or the running account,
-    which are pilot evidence, and those issued to other requesters, with the ten top other requesters). SelfRequesters holds -like patterns
-    (Get-MspkiSelfRequesterPattern); without it nobody counts as pilot.
+    and PostQuantumValid (valid post-quantum or composite certificates, split into those issued to this computer, the running account or a
+    server of this PKI, which are pilot evidence (FromThisComputerOrAccount), and those issued to other requesters, with the ten top other
+    requesters). SelfRequesters holds -like patterns (Get-MspkiSelfRequesterPattern, Get-MspkiPkiServerRequesterPattern); without it nobody
+    counts as pilot.
     #>
     [CmdletBinding()]
     param([AllowEmptyCollection()][object[]]$Rows = @(), [DateTime]$Now = (Get-MspkiUtcNow), [AllowEmptyCollection()][string[]]$PublishedTemplates = @(),
@@ -289,6 +290,33 @@ function Get-MspkiSelfRequesterPattern {
     return @($me, ('*\{0}$' -f $env:COMPUTERNAME))
 }
 
+function Get-MspkiPkiServerRequesterPattern {
+    <#
+    .SYNOPSIS
+    The requester names of the PKI's own servers, as -like patterns ("*\<computer>$"): the CA hosts, the NDES hosts, and the computers behind this
+    PKI's own CRL, CA certificate, OCSP, CEP, CES and NDES addresses (the canonical name of an alias, from the DNS answers of this run).
+    A certificate that a PKI server asked for is pilot work wherever the product runs; without this, the same PKI looked further along
+    when it was checked from another computer. A certificate that a PKI service presents still counts as in use (it is seen on the wire).
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)]$Inventory, [int]$TimeoutSeconds = 5, [switch]$SkipNetwork)
+    $names = New-Object System.Collections.ArrayList
+    foreach ($ca in @($Inventory.EnterpriseCAs | Where-Object { $null -ne $_ -and $_.DnsHostName })) { [void]$names.Add([string]$ca.DnsHostName) }
+    if ($null -ne $Inventory.PSObject.Properties['NdesHosts']) {
+        foreach ($n in @($Inventory.NdesHosts | Where-Object { $_ })) { [void]$names.Add($(if ($n -is [string]) { $n } else { [string]$n.Host })) }
+    }
+    foreach ($l in @(Get-MspkiLead | Where-Object { $_.Scope -eq 'Local' -and $_.Host -and $_.Kind -in @('CDP', 'AIA', 'FreshestCRL', 'OCSP', 'CEP', 'CES', 'NDES') -and [string]$_.UrlType -ne 'Ldap' })) {
+        $h = ConvertTo-MspkiHostName ([string]$l.Host)
+        if (-not $SkipNetwork -and $h) {
+            $e = Resolve-MspkiDnsEntry -HostName $h -TimeoutMs ([Math]::Max(1000, $TimeoutSeconds * 1000))
+            if ($null -ne $e -and [string]$e.Status -eq 'Pass' -and [string]$e.CanonicalName) { $h = [string]$e.CanonicalName }
+        }
+        [void]$names.Add($h)
+    }
+    # A computer account is the first label of the host name and a dollar sign. An address (all digits and dots) names no account.
+    return @($names | Where-Object { $_ -and $_ -notmatch '^[\d.:]+$' } | ForEach-Object { '*\{0}$' -f ((ConvertTo-MspkiHostName $_) -split '\.')[0] } | Select-Object -Unique)
+}
+
 function Invoke-MspkiIssuedCertificateAnalysis {
     <#
     .SYNOPSIS
@@ -303,6 +331,9 @@ function Invoke-MspkiIssuedCertificateAnalysis {
     try { $pm = Get-MspkiPublishedTemplateMap -Inventory $inv; $published = @($pm.Keys | ForEach-Object { [string]$pm[$_].Name }) } catch { $published = @() }
     $cas = New-Object System.Collections.ArrayList
     $selfReq = @(); try { $selfReq = @(Get-MspkiSelfRequesterPattern | Where-Object { $_ }) } catch { $selfReq = @() }
+    try { $selfReq = @(@($selfReq) + @(Get-MspkiPkiServerRequesterPattern -Inventory $inv -TimeoutSeconds $TimeoutSeconds -SkipNetwork:$SkipNetwork) | Select-Object -Unique) }
+    catch [System.OperationCanceledException] { throw }
+    catch { Write-MspkiLog -Level Warning -Message ('The PKI servers'' own requests could not be told apart: {0}' -f $_.Exception.Message) }
     foreach ($ca in @($inv.EnterpriseCAs | Where-Object { $_ -and $_.Name })) {
         $r = Get-MspkiIssuedCertificateInventory -CA $ca -Inventory $inv -MaxRows $MaxRows -TimeoutSeconds $TimeoutSeconds -SkipNetwork:$SkipNetwork
         foreach ($f in @($r.Findings)) { [void]$findings.Add($f) }

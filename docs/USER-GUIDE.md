@@ -273,7 +273,7 @@ The run folder also has `QuantumInventory.csv` and `QuantumInventory.json`, one 
 | 1 | Know | The tool can name the key and signature algorithm of every CA certificate it found |
 | 2 | Prepare | At least one CA server can issue ML-DSA, at least one template can issue post-quantum certificates, and a capable CA publishes its certificate and CRL over HTTP |
 | 3 | Pilot | A post-quantum hierarchy has a complete, verified chain from a post-quantum root, its CRLs were fetched over HTTP in this run, and a post-quantum template is published on its issuing CA |
-| 4 | Transition | Post-quantum (or combined) certificates are in use outside the pilot: a PKI service or an address on your watch-list presents one, or (with the issued-certificate option) a CA issued a valid one to somebody other than this computer and your account |
+| 4 | Transition | Post-quantum (or combined) certificates are in use outside the pilot: a PKI service or an address on your watch-list presents one, or (with the issued-certificate option) a CA issued a valid one to somebody other than this computer, your account and the servers of this PKI |
 
 The page has one line under each name that says what it means. A stage counts only when **every stage before it** is met. When a later
 stage already shows something, the page says it as a sentence of its own, for example "1 post-quantum certificate is already in use.",

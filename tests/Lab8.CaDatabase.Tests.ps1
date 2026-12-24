@@ -86,3 +86,43 @@ Describe 'The counts of issued certificates add up' {
         $s.Issued | Should -Be ($s.Valid + $s.Expired)
     }
 }
+
+Describe 'The servers of this PKI are the pilot, wherever the product runs' {
+    # The same PKI looked one stage further along when it was checked from a CA host: the web server of the PKI had asked for the two post-quantum certificates,
+    # and only on that web server itself did they count as pilot work.
+    BeforeAll {
+        $script:Others = {
+            param([string[]]$Requesters, [switch]$SkipNetwork)
+            $n = 0; $rows = @(foreach ($q in $Requesters) { $n++; $r = & $script:dbRow $n '2026-12-01T00:00:00' '2099-01-01T00:00:00'; $r['Request.RequesterName'] = $q; $r['PublicKeyAlgorithm'] = '2.16.840.1.101.3.4.3.18'; $r['PublicKeyLength'] = 15616; $r })
+            $st = @{ View = (& $script:newFakeView $rows); Reader = (InModuleScope MspkiHealthCheck { $script:MspkiIssuedDbReader }) }
+            Mock -ModuleName MspkiHealthCheck Invoke-MspkiIssuedCertificatePage {
+                param($Config, $AfterId, $PageSize, $TimeoutSeconds)
+                [pscustomobject]@{ Completed = $true; TimedOut = $false; Errors = @(); ElapsedMs = 1; Result = (& $st.Reader $Config $AfterId $PageSize $st.View) }
+            }.GetNewClosure()
+            InModuleScope MspkiHealthCheck -Parameters @{ Skip = [bool]$SkipNetwork } {
+                param($Skip)
+                [void](Initialize-MspkiRun); Reset-MspkiLeadRegistry -LocalDomains @('corp.example.test')
+                [void](Add-MspkiLead -Url 'http://pki.corp.example.test/pki/Example-Sub-CA.crl' -Kind 'CDP' -Source 'test:source' -Origin 'test')
+                [void](Add-MspkiLead -Url 'http://pki.elsewhere.example/pki/Other.crl' -Kind 'CDP' -Source 'test:source' -Origin 'test')
+                foreach ($x in @(@('pki.corp.example.test', 'web02.corp.example.test'), @('pki.elsewhere.example', 'app07.elsewhere.example'))) {
+                    $e = New-MspkiProbeResult -Probe 'DNS' -Target $x[0]; $e.Status = 'Pass'; $e.StatusCode = 'OK'; $e.Addresses = @('192.0.2.12'); $e | Add-Member -NotePropertyName CanonicalName -NotePropertyValue $x[1] -Force
+                    Set-MspkiProbeCacheEntry -Key ('dnsentry|' + $x[0]) -Value $e
+                }
+                $inv = [pscustomobject]@{ EnterpriseCAs = @([pscustomobject]@{ Name = 'Example-Sub-CA'; DnsHostName = 'sub-ca01.corp.example.test'; Config = 'sub-ca01.corp.example.test\Example-Sub-CA'; Properties = [pscustomobject]@{ ConfigUsed = 'sub-ca01.corp.example.test\Example-Sub-CA' } }); Templates = @()
+                    NdesHosts = @([pscustomobject]@{ Host = 'ndes01.corp.example.test'; Classification = 'ConfirmedEndpoint'; Confirmed = $true }) }
+                (Invoke-MspkiIssuedCertificateAnalysis -Discovery ([pscustomobject]@{ Inventory = $inv }) -MaxRows 50).Summary.CAs[0].Summary.PostQuantumValid
+            }
+        }
+    }
+    It 'the web server behind the PKI address, the CA host and the NDES host count as pilot; an application server does not' {
+        $p = & $script:Others @('CORP\WEB02$', 'CORP\WEB02$', 'CORP\SUB-CA01$', 'CORP\NDES01$', 'CORP\APP09$')
+        $p.Count | Should -Be 5
+        $p.FromThisComputerOrAccount | Should -Be 4
+        @($p.OtherRequesters | ForEach-Object Requester) | Should -Be @('CORP\APP09$')
+    }
+    It 'a server of another environment that an address names is not a server of this PKI, and neither is a user or a longer name' {
+        $p = & $script:Others @('CORP\APP07$', 'CORP\web02', 'CORP\WEB021$')
+        $p.FromThisComputerOrAccount | Should -Be 0
+        $p.FromOthers | Should -Be 3
+    }
+}

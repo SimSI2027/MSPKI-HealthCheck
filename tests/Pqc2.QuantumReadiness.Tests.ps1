@@ -215,7 +215,7 @@ Describe 'PQC-2 PQ1-2: Quantum Readiness uses the issued counts (coverage, model
         $r.Model.Stage.Number | Should -Be 3
         $c4 = @(@($r.Model.Stages | Where-Object Number -eq 4)[0].Criteria)[0]
         $c4.Met | Should -BeFalse
-        $c4.Evidence | Should -Match '0 valid post-quantum certificate\(s\) issued to other requesters, 1 to this computer or the running account \(pilot evidence\)'
+        $c4.Evidence | Should -Match '0 valid post-quantum certificate\(s\) issued to other requesters, 1 to this computer, the running account or a server of this PKI \(pilot evidence\)'
         $ia = @($r.Model.IssuedAlgorithms)
         @($ia | Where-Object { $_.CA -eq 'Example-PQC-Sub-CA' -and $_.Algorithm -eq ('ML-DSA-65 {0} NIST category 3' -f [char]0x00B7) }).Count | Should -Be 1
     }

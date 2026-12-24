@@ -27,7 +27,7 @@ post-quantum pilot under `Example-PQC-Root-CA`.
 | 1 | Know | every CA certificate the run found has a key and signature algorithm the product can name |
 | 2 | Prepare | at least one CA platform can issue ML-DSA; at least one template can issue post-quantum certificates; a capable CA publishes its CA certificate and CRL over HTTP |
 | 3 | Pilot | a post-quantum hierarchy with a complete, verified chain from a post-quantum root; its CRLs fetched over HTTP in this run; a post-quantum template published on its issuing CA |
-| 4 | Transition | post-quantum or composite certificates in use outside the pilot: presented by an address on the watch-list or by a PKI service, or (with `-IncludeIssuedCertificates`) still valid and issued by a CA to a requester other than this computer and the running account |
+| 4 | Transition | post-quantum or composite certificates in use outside the pilot: presented by an address on the watch-list or by a PKI service, or (with `-IncludeIssuedCertificates`) still valid and issued by a CA to a requester other than this computer, the servers of this PKI and the running account |
 
 The page shows one plain line under each stage name. A stage counts only when every stage before it is met. What a later stage already
 shows is kept as a sentence of its own ("1 post-quantum certificate is already in use."), with the stage that holds the PKI back and why:
