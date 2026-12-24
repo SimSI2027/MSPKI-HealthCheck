@@ -79,3 +79,36 @@ Describe 'C3B-09: the fix-script frames' {
         $t | Should -Not -Match '\[''State''\] = ' -Because 'no entry state is staged: the catalog offers the entry itself'
     }
 }
+
+# MIG-GUI: the frames of "Plan a migration" and of the Migration view of the Discovery map, from a staged run of the window (a plan from a
+# file opened from disk is for reading only, so the review set alone could not show a step ready to copy).
+Describe 'MIG-GUI: the planner frames' {
+    BeforeAll {
+        $script:MigTool = Join-Path $script:RepoRoot 'tools\dev\Render-MspkiMigrationFrames.ps1'
+        $script:MigOut = Join-Path $script:RepoRoot ('out\mig-frames-test-{0}' -f $PID)
+        $script:MigText = & powershell.exe -NoProfile -STA -File $script:MigTool -Results (Join-Path $script:RepoRoot 'tests\fixtures\demo-results-v2.json') -Output $script:MigOut -Minimum 2>&1 | Out-String
+        $script:MigCode = $LASTEXITCODE
+        $script:MigNames = @(Get-ChildItem -LiteralPath $script:MigOut -Filter 'mig-*.png' | ForEach-Object { $_.BaseName })
+    }
+    AfterAll { if (Test-Path -LiteralPath $script:MigOut) { Remove-Item -LiteralPath $script:MigOut -Recurse -Force -Confirm:$false } }
+    It 'every promised frame is drawn: the five steps of the page and the three states of the map' {
+        $script:MigCode | Should -Be 0 -Because $script:MigText
+        foreach ($n in 'mig-10-choose', 'mig-11-choose-server-chosen', 'mig-20-answer', 'mig-21-answer-before-you-start', 'mig-22-answer-not-read', 'mig-23-answer-findings', 'mig-30-depends',
+            'mig-40-runbook', 'mig-43-runbook-step-done', 'mig-50-prove', 'mig-60-map-now', 'mig-61-map-during', 'mig-62-map-after', 'mig-64-map-object') {
+            $script:MigNames | Should -Contain $n
+        }
+        foreach ($p in @(Get-ChildItem -LiteralPath $script:MigOut -Filter 'mig-*.png')) { $p.Length | Should -BeGreaterThan 20000 -Because ('{0} is a drawn frame' -f $p.Name) }
+        [System.IO.File]::ReadAllText((Join-Path $script:MigOut 'migration-frames.txt')) | Should -Match 'results handed over as a run of the window'
+    }
+    It 'a frame that cannot be drawn fails the run and is named; the frames stay under out' {
+        $t = [System.IO.File]::ReadAllText($script:MigTool)
+        $t | Should -Match 'throw \(''Frames not drawn: \{0\}'''
+        $t | Should -Match 'The frames are written only under'
+        $t | Should -Not -Match 'Set-Clipboard|Write-MspkiMigrationExport|Export-MspkiGuiMigration' -Because 'the tool copies nothing and exports no plan'
+    }
+    It 'is never referenced by the product' {
+        foreach ($f in @(Get-ChildItem -Path (Join-Path $script:RepoRoot 'src') -Recurse -File) + @(Get-Item (Join-Path $script:RepoRoot 'Start-MspkiHealthCheckGui.ps1'), (Join-Path $script:RepoRoot 'Invoke-MspkiHealthCheck.ps1'))) {
+            [System.IO.File]::ReadAllText($f.FullName) | Should -Not -Match 'Render-MspkiMigrationFrames' -Because $f.Name
+        }
+    }
+}
