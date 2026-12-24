@@ -119,6 +119,8 @@ try {
     if (-not $pick) { throw 'This run has no PKI server to plan for.' }
     if (-not (Select-MspkiGuiMigrationServer -Id $pick)) { throw ('The server {0} is not one of this run.' -f $pick) }
     & $shot 'mig-11-choose-server-chosen'
+    # An offline root: the card for a results file made on the root itself stands under the list.
+    if ($ui.MgRootCard.Visibility -eq 'Visible') { $ui.MgRootCard.BringIntoView(); & $shot 'mig-12-choose-offline-root'; $ui.MgChooseScroll.ScrollToTop() }
     if (-not (Show-MspkiGuiSnapshotMigrationPlace -Place 'TabMigration-Answer' -Server $pick)) { throw 'The plan could not be made.' }
     $v = $m.View
     $notes.Add(('Plan for {0}: {1} ({2}); {3} steps; {4} objects on the map.' -f $(if ($Server) { 'the server named' } else { 'the first CA server of the run' }), [string]$v.Verdict.Words, [string]$v.Verdict.Counts, [int]$v.Runbook.Total, @($v.Map.Nodes).Count))

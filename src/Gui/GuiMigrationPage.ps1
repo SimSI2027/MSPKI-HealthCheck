@@ -246,6 +246,7 @@ function Show-MspkiGuiMigrationChoice {
     $m.Silent = $true
     try {
         $ui.MgServers.ItemsSource = @($m.Servers)
+        Set-MspkiGuiMigrationCardWidth
         $n = @($m.Servers).Count
         $ui.TxtMgChooseLead.Text = ('This run found {0} to plan for. Choose one: the plan covers every CA and role on it. A reason to move a server is shown only where the run itself read one.' -f (Format-MspkiGuiCount -Count $n -Singular 'PKI server'))
         $cards = Get-MspkiGuiMigrationProp $m.Knowledge 'Cards'
@@ -271,6 +272,21 @@ function Get-MspkiGuiMigrationSelected {
     $m = Get-MspkiGuiMigrationState
     if (-not $m.Selected) { return $null }
     return @($m.Servers | Where-Object { $_.Id -eq $m.Selected })[0]
+}
+
+function Set-MspkiGuiMigrationCardWidth {
+    # The cards of the servers stand two in a row where the page is wide enough for two readable columns (one under the other where it is
+    # not): each gets half of the list's width, or all of it. The list's panel wraps, so a row is as tall as its taller card and no taller.
+    $ui = $script:MspkiGui.Ui
+    $w = [double]$ui.MgServers.ActualWidth
+    if ($w -le 0) { return }
+    $p = $ui.MgServers
+    for ($i = 0; $i -lt 4 -and $null -ne $p -and $p -isnot [System.Windows.Controls.WrapPanel]; $i++) {
+        if ([System.Windows.Media.VisualTreeHelper]::GetChildrenCount($p) -eq 0) { $p = $null } else { $p = [System.Windows.Media.VisualTreeHelper]::GetChild($p, 0) }
+    }
+    if ($p -isnot [System.Windows.Controls.WrapPanel]) { return }
+    $one = [math]::Floor($(if ([double]$ui.MgBody.ActualWidth -ge 900) { $w / 2 } else { $w }))
+    if ([double]::IsNaN($p.ItemWidth) -or [math]::Abs($p.ItemWidth - $one) -ge 1) { $p.ItemWidth = $one }
 }
 
 function Select-MspkiGuiMigrationServer {
@@ -305,7 +321,10 @@ function Update-MspkiGuiMigrationPlanButton {
     if ($m.Busy -eq 'Import') { $ui.TxtMgPlanHint.Text = 'Reading the file...'; return }
     if ($null -eq $s) { $ui.TxtMgPlanHint.Text = 'Choose a server first.'; return }
     $has = ($null -ne $m.View -and [string]$m.View.SubjectId -eq [string]$s.Id)
-    $ui.TxtMgPlanHint.Text = $(if ($has) { 'The plan on show is for {0}. Make it again after you change the new server''s details.' -f $s.Name } else { 'A plan for {0}: it takes a moment, contacts nothing and changes nothing.' -f $s.Name })
+    $text = $(if ($has) { 'The plan on show is for {0}. Make it again after you change the new server''s details.' -f $s.Name } else { 'A plan for {0}: it takes a moment, contacts nothing and changes nothing.' -f $s.Name })
+    # The card for the root's own file stands under the list, which may be out of view: the line beside the button says that it is there.
+    if ($s.IsOfflineRoot -and -not ($null -ne $m.Evidence -and [string]$m.EvidenceFor -eq [string]$s.Id)) { $text += ' This is an offline root: further down this step you can first add a results file made on the root itself.' }
+    $ui.TxtMgPlanHint.Text = $text
 }
 
 function Request-MspkiGuiMigrationPlan {
@@ -427,8 +446,7 @@ function Set-MspkiGuiMigrationColumn {
     if ($w -le 0) { return }
     $cols = $(if ($w -ge 900) { 2 } else { 1 })
     if ($ui.MgAnswerCols.Columns -ne $cols) { $ui.MgAnswerCols.Columns = $cols }
-    $panel = Find-MspkiGuiQuantumPanel -List $ui.MgServers
-    if ($null -ne $panel -and $panel.Columns -ne $cols) { $panel.Columns = $cols }
+    Set-MspkiGuiMigrationCardWidth
     # Seven phases side by side: a narrow window sets their titles one size smaller, so no title breaks inside a word.
     $size = $(if ($w -lt 1000) { 13.0 } else { 14.0 })
     if ([System.Windows.Documents.TextElement]::GetFontSize($ui.MgPhases) -ne $size) { [System.Windows.Documents.TextElement]::SetFontSize($ui.MgPhases, $size) }
@@ -961,6 +979,7 @@ function Initialize-MspkiGuiMigrationPage {
             try { $id = [string]$e.OriginalSource.Tag; if ($id) { [void](Select-MspkiGuiMigrationServer -Id $id) } } catch { $null = $_ }
         })
     $ui.BtnMgPlan.Add_Click({ try { [void](Request-MspkiGuiMigrationPlan) } catch { $null = $_ } })
+    $ui.MgServers.Add_SizeChanged({ try { Set-MspkiGuiMigrationCardWidth } catch { $null = $_ } })
     $ui.BtnMgImport.Add_Click({ try { $p = Invoke-MspkiGuiMigrationFileDialog -Title 'Choose the results.json made on the offline root'; if ($p) { [void](Request-MspkiGuiMigrationImport -Path $p) } } catch { $null = $_ } })
     $ui.BtnMgImportClear.Add_Click({ try { $x = Get-MspkiGuiMigrationState; $x.Evidence = $null; $x.EvidenceFor = ''; Show-MspkiGuiMigrationImport; Update-MspkiGuiMigrationPlanButton; [void]$script:MspkiGui.Ui.BtnMgImport.Focus() } catch { $null = $_ } })
     $ui.TxtMgTargetHost.Add_TextChanged({ try { if (-not (Get-MspkiGuiMigrationState).Silent) { Update-MspkiGuiMigrationPlanButton } } catch { $null = $_ } })

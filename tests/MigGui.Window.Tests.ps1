@@ -172,6 +172,15 @@ BeforeAll {
             $r.CardReasonShown = @(& $all $ui.MgServers { param($v) $v -is [System.Windows.Controls.TextBlock] -and (& $words $v) -like '*A reason to move it*' }).Count
             $r.ServersWithReason = @($m.Servers | Where-Object { $_.HasReasons }).Count
             $r.PlanButtonBefore = [bool]$ui.BtnMgPlan.IsEnabled; $r.HintBefore = [string]$ui.TxtMgPlanHint.Text
+            # The cards stand two in a row; a row is as tall as its taller card, not as tall as the tallest card of the whole list.
+            $rows = @{}
+            foreach ($c in $cards) { $at = $c.TransformToAncestor($ui.MgServers).Transform((New-Object System.Windows.Point(0, 0))); $k = [string][int][math]::Round($at.Y); if (-not $rows.ContainsKey($k)) { $rows[$k] = New-Object System.Collections.ArrayList }; [void]$rows[$k].Add([pscustomobject]@{ X = [int][math]::Round($at.X); H = [int][math]::Round($c.ActualHeight); W = [int][math]::Round($c.ActualWidth) }) }
+            $r.CardRows = $rows.Count
+            $r.CardRowMost = [int](@($rows.Values | ForEach-Object { $_.Count }) | Measure-Object -Maximum).Maximum
+            $r.CardRowsUneven = @($rows.Values | Where-Object { @($_ | ForEach-Object { $_.H } | Sort-Object -Unique).Count -gt 1 }).Count
+            $r.CardHeights = (@($rows.Keys | Sort-Object { [int]$_ } | ForEach-Object { [string]@($rows[$_])[0].H }) -join ",")
+            $r.CardWidths = (@($cards | ForEach-Object { [int][math]::Round($_.ActualWidth) } | Sort-Object -Unique) -join ",")
+            $r.ServersWidth = [int]$ui.MgServers.ActualWidth
             $r.RootCardBefore = [string]$ui.MgRootCard.Visibility
             $r.TargetOsChoices = (@($ui.CmbMgTargetOs.Items) -join '|')
             $r.UnnamedChoose = (@(& $unnamed $ui.MgBody) -join ', ')
@@ -180,6 +189,12 @@ BeforeAll {
             $card = Find-MspkiGuiMigrationRadio -List $ui.MgServers -Tag 'server:ca01.corp.example.test'
             $card.IsChecked = $true; & $settle
             $r.Selected = [string]$m.Selected; $r.PlanButtonAfter = [bool]$ui.BtnMgPlan.IsEnabled; $r.HintAfter = [string]$ui.TxtMgPlanHint.Text
+            # The button that makes the plan never scrolls away with the cards (a run with ten servers has two screens of them).
+            $up = $ui.BtnMgPlan; $r.PlanButtonScrolls = $false
+            while ($null -ne $up -and -not [object]::ReferenceEquals($up, $ui.MgBody)) { $up = [System.Windows.Media.VisualTreeHelper]::GetParent($up); if ($up -is [System.Windows.Controls.ScrollViewer]) { $r.PlanButtonScrolls = $true } }
+            $at = $ui.BtnMgPlan.TransformToAncestor($ui.MgBody).Transform((New-Object System.Windows.Point(0, 0)))
+            $r.PlanButtonInView = ([bool]$ui.BtnMgPlan.IsVisible -and $at.Y -ge 0 -and ($at.Y + $ui.BtnMgPlan.ActualHeight) -le ($ui.MgBody.ActualHeight + 0.5))
+            $r.HintInView = ([bool]$ui.TxtMgPlanHint.IsVisible -and $ui.TxtMgPlanHint.TransformToAncestor($ui.MgBody).Transform((New-Object System.Windows.Point(0, 0))).Y -le $ui.MgBody.ActualHeight)
             $ui.TxtMgTargetHost.Text = 'ca11.corp.example.test'; $ui.CmbMgTargetOs.SelectedIndex = 1
             $r.TabsChoose = (@(& $tabFrom $ui.RbMgChoose 14) -join ',')
             & $click $ui.BtnMgPlan
@@ -408,6 +423,7 @@ BeforeAll {
             $ui.MgServers.UpdateLayout()
             (Find-MspkiGuiMigrationRadio -List $ui.MgServers -Tag ([string]$rootCard.Id)).IsChecked = $true; & $settle
             $r.RootCard = [string]$ui.MgRootCard.Visibility; $r.ImportLimit = [string]$ui.TxtMgImportLimit.Text; $r.ImportLimitShown = [bool]$ui.TxtMgImportLimit.IsVisible
+            $r.RootHint = [string]$ui.TxtMgPlanHint.Text
             $r.ImportResultBefore = [string]$ui.MgImportResult.Visibility
             $script:DialogFile = $foreignFile; & $click $ui.BtnMgImport
             $iv = $ui.MgImportResult.DataContext
@@ -531,6 +547,17 @@ Describe 'MIG-GUI step 1: choose a server' {
         @($t | Where-Object { $_ -eq 'RadioButton' }).Count | Should -Be 1 -Because 'the cards are one Tab stop; the arrow keys move between them'
         $t | Should -Contain 'TxtMgTargetHost'; $t | Should -Contain 'CmbMgTargetOs'; $t | Should -Contain 'BtnMgPlan'
         [array]::IndexOf($t, 'TxtMgTargetHost') | Should -BeLessThan ([array]::IndexOf($t, 'BtnMgPlan'))
+    }
+    It 'lays the cards two in a row, each row as tall as its taller card' {
+        $script:W.CardRowMost | Should -Be 2
+        $script:W.CardRows | Should -Be ([math]::Ceiling($script:W.Servers / 2))
+        $script:W.CardRowsUneven | Should -Be 0 -Because 'the two cards of a row have the same height'
+        @($script:W.CardHeights -split ',' | Sort-Object -Unique).Count | Should -BeGreaterThan 1 -Because ('a row of short cards is not as tall as the tallest card of the list (row heights: {0})' -f $script:W.CardHeights)
+        @($script:W.CardWidths -split ',').Count | Should -Be 1 -Because ('every card has the same width (widths: {0})' -f $script:W.CardWidths)
+    }
+    It 'keeps the button that makes the plan in view: it never scrolls away with the cards' {
+        $script:W.PlanButtonScrolls | Should -BeFalse -Because 'the button and its line stand under the list, not at the end of it'
+        $script:W.PlanButtonInView | Should -BeTrue; $script:W.HintInView | Should -BeTrue
     }
     It 'shows the learning cards' { $script:W.Learn1 | Should -Be 6 }
 }
@@ -725,6 +752,8 @@ Describe 'MIG-GUI: the offline root and its own results file' {
     It 'the import shows for an offline root, with the sentence about forged files' {
         $script:W.RootServers | Should -Be 2
         $script:W.RootCard | Should -Be 'Visible'
+        $script:W.RootHint | Should -Match 'offline root' -Because 'the line beside the button says that a file made on the root can be added, and where'
+        $script:W.RootHint | Should -Match 'further down'
         $script:W.ImportLimit | Should -BeExactly $script:Limit; $script:W.ImportLimitShown | Should -BeTrue
         $script:W.ImportResultBefore | Should -Be 'Collapsed'
     }

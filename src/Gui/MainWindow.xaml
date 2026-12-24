@@ -4586,12 +4586,16 @@
                     </Border>
 
                     <!-- ===== Step 1: choose a server ===== -->
-                    <ScrollViewer x:Name="MgChoose" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False" AutomationProperties.Name="Choose a server">
+                    <!-- Step 1. The list scrolls; the button that makes the plan stands under it and never scrolls away (a run with ten servers has
+                         two screens of cards). Document order = Tab order: the cards, the details of the new server, then the button. -->
+                    <Grid x:Name="MgChoose">
+                    <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                    <ScrollViewer x:Name="MgChooseScroll" Grid.Row="0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False" AutomationProperties.Name="Choose a server">
                       <StackPanel Margin="0,0,6,0">
                         <TextBlock Text="Which server do you want to replace?" Style="{StaticResource H2}" TextWrapping="Wrap"/>
                         <TextBlock x:Name="TxtMgChooseLead" Style="{StaticResource Small}" Margin="0,2,0,12" Text="These are the PKI servers this run found. Choose one: the plan covers every CA and role on it. A reason to move a server is shown only where the run itself read one."/>
                         <ItemsControl x:Name="MgServers" Focusable="False" IsTabStop="False" KeyboardNavigation.TabNavigation="Once" KeyboardNavigation.DirectionalNavigation="Cycle" AutomationProperties.Name="The PKI servers of this run" Margin="0,0,-12,0">
-                          <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="2"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                          <!-- Two cards in a row; a row is as tall as its taller card (the width of a card is set in code: half of the list). --><ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel Orientation="Horizontal"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                           <ItemsControl.ItemTemplate>
                             <DataTemplate>
                               <RadioButton Style="{StaticResource MgServer}" Tag="{Binding Id}" AutomationProperties.Name="{Binding AutomationName}">
@@ -4677,15 +4681,18 @@
                             </DockPanel>
                           </StackPanel>
                         </Border>
-                        <DockPanel Margin="0,0,0,12">
-                          <Button x:Name="BtnMgPlan" DockPanel.Dock="Left" Style="{StaticResource PrimaryButton}" Padding="18,0" IsEnabled="False" AutomationProperties.Name="Make the plan" ToolTip="Build the plan from what this run read. Nothing is contacted and nothing is changed."><!-- (icon in the button's own text colour, as on every filled button) -->
-                            <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Glyph}" Text="&#xE8AB;" FontSize="14" Margin="0,0,8,0"/><TextBlock Text="Make the plan"/></StackPanel>
-                          </Button>
-                          <TextBlock x:Name="TxtMgPlanHint" Style="{StaticResource Small}" VerticalAlignment="Center" Margin="12,0,0,0" Text="Choose a server first." AutomationProperties.LiveSetting="Polite"/>
-                        </DockPanel>
                         <ItemsControl x:Name="MgLearn1" Focusable="False" IsTabStop="False" ItemTemplate="{StaticResource MgLearnCard}" Margin="0,0,-12,0" AutomationProperties.Name="Good to know before you choose"/>
                       </StackPanel>
                     </ScrollViewer>
+                    <Border x:Name="MgPlanBar" Grid.Row="1" BorderBrush="{DynamicResource B.Divider}" BorderThickness="0,1,0,0" Padding="0,10,6,0" Margin="0,8,0,0">
+                    <DockPanel>
+                          <Button x:Name="BtnMgPlan" DockPanel.Dock="Left" Style="{StaticResource PrimaryButton}" Padding="18,0" IsEnabled="False" AutomationProperties.Name="Make the plan" ToolTip="Build the plan from what this run read. Nothing is contacted and nothing is changed."><!-- (icon in the button's own text colour, as on every filled button) -->
+                            <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Glyph}" Text="&#xE8AB;" FontSize="14" Margin="0,0,8,0"/><TextBlock Text="Make the plan"/></StackPanel>
+                          </Button>
+                          <TextBlock x:Name="TxtMgPlanHint" Style="{StaticResource Small}" VerticalAlignment="Center" Margin="12,0,0,0" Text="Choose a server first." TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+                        </DockPanel>
+                    </Border>
+                    </Grid>
 
                     <!-- ===== Step 2: the answer ===== -->
                     <ScrollViewer x:Name="MgAnswer" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False" Visibility="Collapsed" AutomationProperties.Name="The answer">
@@ -4715,7 +4722,7 @@
                           </DockPanel>
                         </Border>
                         <UniformGrid x:Name="MgAnswerCols" Columns="2" Margin="0,0,-12,0">
-                          <Border x:Name="MgComplexityCard" Style="{StaticResource Card}" Margin="0,0,12,12" DataContext="{Binding Complexity}" AutomationProperties.Name="{Binding Say}">
+                          <Border x:Name="MgComplexityCard" Style="{StaticResource Card}" Margin="0,0,12,12" VerticalAlignment="Top" DataContext="{Binding Complexity}" AutomationProperties.Name="{Binding Say}">
                             <StackPanel>
                               <TextBlock Text="How hard is it?" Style="{StaticResource Label}"/>
                               <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
@@ -4750,7 +4757,7 @@
                               </StackPanel>
                             </StackPanel>
                           </Border>
-                          <Border x:Name="MgNotReadCard" Style="{StaticResource Card}" Margin="0,0,12,12" DataContext="{Binding NotRead}">
+                          <Border x:Name="MgNotReadCard" Style="{StaticResource Card}" Margin="0,0,12,12" VerticalAlignment="Top" DataContext="{Binding NotRead}">
                             <StackPanel>
                               <TextBlock Text="What this run did not read" Style="{StaticResource Label}"/>
                               <StackPanel x:Name="MgNotReadSome">
