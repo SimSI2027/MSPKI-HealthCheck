@@ -9,6 +9,10 @@
   each CA has issued*, which now also reads the key algorithm and length). Stage 4 uses these counts; they are in the finding of that CA and
   in `QuantumInventory.json`.
 - One plain line under each of the four stage names on the Quantum Readiness page and in the report.
+- **What happens when the root CA is off**: for an online root with other CAs under it, a check says how long those CAs can do without the root (as
+  long as its CRL lasts), warns when that is less than 30 days, and explains why a CA then does not start any more, what helps at once and what
+  settings stop it from coming back.
+- Migration plan: the services on other servers that work with the CA, steps for a managed service account, and own texts for a server without a CA.
 
 ### Fixed
 - A read of issued certificates that was cut short (the row limit, or a cancelled run) is "partly read", with the CA, the number and the
@@ -38,6 +42,16 @@
 - RP-41 says which CAs it is for (the server was lost or wiped without uninstalling), handles earlier certificates of a renewed CA, and says what to do
   when it is the only certificate on the list.
 - "CAs and templates": filters, sorting and the CA choice are about twice as quick in a window that has been in use for a while.
+- A repair tried in a real PKI (55 faults planted one by one, both kinds of account): many findings now name the true cause first. A cut-off, empty,
+  foreign or old file on a web server; a name that leads to the wrong server; a blocked port against a stopped web server (the state of the server is
+  read when your account may); an expired, foreign or missing web certificate of the enrolment service; an NDES that names a missing template; a CA
+  that was simply stopped; an OCSP responder that started while its CA was off.
+- A web server that sends its answer drop by drop no longer holds a run for many minutes: one time limit covers the whole answer.
+- Issued certificates: dates are in UTC, and "expired" no longer counts revoked certificates; the numbers equal those of `certutil` on the CA.
+- The same result under every Windows language setting (with Turkish settings some findings were missing).
+- An output folder that is read-only, full, missing or very deep: one plain sentence, not a raw error. `-SkipNetwork` no longer makes a run "incomplete".
+- "Cancel" stops a run within seconds, also while the CRLs are judged. The score ring and the bars follow a theme change during a run.
+- Typing in the filter of Findings is three times as quick with thousands of findings. The Run log reads well with a screen reader.
 
 ### Changed
 - A Quantum Readiness stage counts only when every stage before it is met. One certificate no longer lifts a PKI to stage 4; that it is

@@ -284,6 +284,17 @@ function Invoke-MspkiHttpGet {
                 [void]$r.Hops.Add([pscustomobject]@{ Url = $current; HttpStatus = 0; Location = ''; Error = $r.Error })
                 break
             }
+            # A port that let no connection in earlier in this run is not waited for again: the answer would cost the whole time limit once more for
+            # every address on it. It is asked when a proxy makes the connection, or when this question may wait longer than that one did.
+            if (-not $opt.UseSystemProxy) {
+                $port = Get-MspkiProbeCacheEntry -Key ('tcp|{0}|{1}' -f (ConvertTo-MspkiHostName $currentUri.Host), $currentUri.Port)
+                if ($null -ne $port -and [string]$port.Status -eq 'Timeout' -and [double]$port.ElapsedMs -ge 0.9 * $TimeoutMs) {
+                    $r.Code = 'TIMEOUT'
+                    $r.Error = ('{0} This run had asked the port before; it is asked once.' -f [string]$port.Error)
+                    [void]$r.Hops.Add([pscustomobject]@{ Url = $current; HttpStatus = 0; Location = ''; Error = ('Timeout {0}' -f $r.Error) })
+                    break
+                }
+            }
             $resp = Invoke-MspkiHttpRequest -Url $current -TimeoutMs $TimeoutMs -MaxBytes $MaxBytes -ReadBody:(-not $DiscardBody) -UseSystemProxy:([bool]$opt.UseSystemProxy) -SystemProxy $sysProxy
             if (-not $resp.Answered) {
                 $status = [string]$resp.FailStatus

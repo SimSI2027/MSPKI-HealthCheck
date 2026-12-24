@@ -749,6 +749,80 @@ time). Fix scripts: `docs/REMEDIATION-PLAYBOOK.md`, BUILD-4 section.
 
 Learned: `Resolve-DnsName -Server` obeys an NRPT rule too, so RP-44 asks the domain's DNS server with one plain UDP query of its own.
 
+### 3.13 LAB-7, second half (2026-12-23 to 2026-12-24, unattended, owner-approved): the grand lab test
+
+Result of every scenario, for both accounts: `docs/LAB-8.md`. Each fault was planted alone, seen by two runs, restored, and the state of the lab was compared with the state before; then the
+faults were planted again in combinations with the repaired product. The web faults were made on a test bench: a virtual directory of its own on `root-ca01` with copies of a CRL and a CA
+certificate, reached through a test DNS name that a test certificate carries, so no real publication point was touched.
+
+| Id | Fault | Where |
+|---|---|---|
+| X-01 | the CRL copy on the web server is a few hours older than the one in the directory | `root-ca01` |
+| X-02 | the CRL copy on the web server is an older one, still valid | `root-ca01` |
+| X-03 | the CRL file on the web server is cut off in the middle | `root-ca01` |
+| X-04 | a web page is served instead of the CRL (status 200) | `root-ca01` |
+| X-05 | the CRL of another CA lies at the address | `root-ca01` |
+| X-06 | the CRL file on the web server is empty (0 bytes) | `root-ca01` |
+| X-07 | the CRL is served with the content type text/html (harmless) | `root-ca01` |
+| X-08 | the CRL file is missing on the web server (404) | `root-ca01` |
+| X-09 | the CRL folder asks for a sign-in (401) | `root-ca01` |
+| X-10 | the CRL folder requires HTTPS (403.4) | `root-ca01` |
+| X-11 | a broken web.config in the CRL folder (500) | `root-ca01` |
+| X-12 | the web server redirects the CRL address to HTTPS (302) | `root-ca01` |
+| X-13 | the web server refuses the plus sign of the delta CRL name (404.11) | `root-ca01` |
+| X-14 | the CA certificate address holds the certificate of another CA | `root-ca01` |
+| X-15 | the CA certificate file is missing on the web server (404) | `root-ca01` |
+| X-16 | the delta CRL file is missing on the web server (404) | `root-ca01` |
+| X-17 | the web server answers each request only after 12 seconds | `root-ca01` |
+| X-18 | the web server takes the connection and never answers | `root-ca01` |
+| X-19 | the web server says it is too busy (503) | `root-ca01` |
+| X-20 | the address redirects to itself for ever | `root-ca01` |
+| X-21 | the CRL arrives one byte at a time | `root-ca01` |
+| X-22 | the name of the web server is missing in DNS | DNS, test record |
+| X-23 | the name points to the wrong web server | DNS, test record |
+| X-24 | the name points to an address where no computer is | DNS, test record |
+| X-25 | the web certificate of the enrolment service has expired | `cepces01` |
+| X-26 | the web certificate of the enrolment service has another name | `cepces01` |
+| X-27 | the web certificate of the enrolment service is self-signed | `cepces01` |
+| X-28 | no certificate is bound to port 443 | `cepces01` |
+| X-29 | the OCSP responder service is stopped | `root-ca01` |
+| X-30 | the web pool of the OCSP responder is stopped | `root-ca01` |
+| X-31 | the web pool of the certificate enrolment web service is stopped | `cepces01` |
+| X-32 | the web server service of the enrolment host is stopped | `cepces01` |
+| X-33 | the web pool of NDES is stopped | `ndes01` |
+| X-34 | Certificate Services of the modern sub CA is stopped | `sub-ca02` |
+| X-35 | Certificate Services of the child domain sub CA is stopped | `sub-ca03` |
+| X-36 | the enrolment web pool runs as an account that does not exist | `cepces01` |
+| X-37 | the NDES service account is not in IIS_IUSRS | `ndes01` |
+| X-38 | NDES names a certificate template that does not exist | `ndes01` |
+| X-39 | the firewall rules of the modern sub CA are off | `sub-ca02` |
+| X-40 | the firewall blocks port 443 of the enrolment host | `cepces01` |
+| X-41 | Authenticated Users is missing in the group Certificate Service DCOM Access | `sub-ca02` |
+| X-42 | the CA takes extra names from the request (ESC6) | `sub-ca02` |
+| X-43 | the CA takes requests that are not encrypted (ESC11) | `sub-ca02` |
+| X-44 | the CA leaves out the account identifier in every certificate (ESC16) | `sub-ca02` |
+| X-45 | the CA audits nothing | `sub-ca02` |
+| X-46 | a group of ordinary users may manage the CA (ESC7) | `sub-ca02` |
+| X-47 | delta CRLs are switched off (a choice, not a fault) | `sub-ca02` |
+| X-48 | the CA cannot write to its publication share | `sub-ca01` |
+| X-49 | the CA writes no web address for its CRL into new certificates | `sub-ca02` |
+| X-50 | any user may enrol and choose the name (ESC1) | `sub-ca02`, test template |
+| X-51 | any user may enrol for any purpose (ESC2) | `sub-ca02`, test template |
+| X-52 | any user may become an enrolment agent (ESC3) | `sub-ca02`, test template |
+| X-53 | any user may change the template (ESC4) | `sub-ca02`, test template |
+| X-54 | the template leaves out the account identifier (ESC9) | `sub-ca02`, test template |
+| X-55 | the template allows 1024-bit RSA keys | `sub-ca02`, test template |
+| X-56 | the CA offers a template that no longer exists | `sub-ca02`, test template |
+| X-57 | the CRL copy on the web server has expired | `root-ca01` |
+
+| Id | Rough weather | Where |
+|---|---|---|
+| R-01 | the root CA is off while its CRL is valid, then its delta CRL runs out, then its base CRL; the CA below starts each time | `root-ca01`, `sub-ca01` |
+| R-02 | a CA stops in the middle of a run | `sub-ca02` |
+| R-03 | a server restarts during a run | `ndes01` |
+| R-04 | a name server answers only after 7 seconds | test zone |
+| R-05 | the run is cancelled and started again at once; two runs at the same time; no network checks; time limits of 2 and of 30 seconds | `web01` |
+
 ## 4. Batch 2: CA service, CRL and AIA publication, NTAuth and containers (Low to Medium)
 
 All AD injects: export the object first (`ldifde` or a saved copy of the attribute). "Std" = also a standard-user run by the owner.
