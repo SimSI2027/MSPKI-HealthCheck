@@ -516,7 +516,8 @@
                 @{ Id = 'service-down'; Cause = 'The web server or application pool is stopped, or the host was retired.'
                    Confirm = @('Test-NetConnection <Host> -Port 443')
                    Fix = @('Repair the host or remove the stale URL.')
-                   Signals = @(@{ When = 'TcpStatus=Fail|DnsStatus=Fail|TIMEOUT'; Weight = 30; Because = 'the host does not answer at the network level' }) }
+                   Signals = @(@{ When = 'TcpStatus=Fail|DnsStatus=Fail|TIMEOUT'; Weight = 30; Because = 'the host does not answer at the network level' }
+                               @{ When = 'the web service \(W3SVC\) is |the web site that binds [^\n]*'' is Stopped'; Weight = 90; Because = 'the web service or the web site was read as stopped on the server in this run' }) }
                 @{ Id = 'app-pool-stopped'; Cause = 'The application pool behind the address is stopped (WSEnrollmentServer for CES, WSEnrollmentPolicyServer for CEP), or it stops at once because its identity cannot sign in (password out of step, account disabled or locked): IIS answers 503.'
                    Confirm = @('On the server (owner, view only): Get-WebAppPoolState WSEnrollmentServer, WSEnrollmentPolicyServer; the System log shows WAS events 5021 or 5057/5059 when the identity is invalid and the pool was disabled.')
                    Fix = @('Start the application pool. If it stops again, correct the identity''s password in IIS (Application Pools > Advanced Settings > Identity) or enable the account, then start it.')
@@ -525,6 +526,11 @@
                    Confirm = @('On the server (view only): netsh http show sslcert, and compare the certificate hash with the certificates in Cert:\LocalMachine\My.', 'IIS Manager > the site > Bindings > https (view): is a certificate selected?')
                    Fix = @('Select a valid certificate that names the host in the https binding of the site.')
                    Signals = @(@{ When = 'before it presents a certificate'; Weight = 60; Because = 'the server ended the connection without showing any certificate' }) }
+                @{ Id = 'port-closed'; Cause = 'The server is on, but this one port does not answer: a firewall, on the server or on the way to it, blocks the port, or the web site behind it is stopped.'
+                   Confirm = @('Test-NetConnection <Host> -Port 443, from here and from a computer in the server network.', 'On the server (view only): Get-Website shows the state of the sites; Get-NetFirewallRule -Direction Inbound -Action Block -Enabled True shows rules that block.')
+                   Fix = @('Remove the rule that blocks the port (or have the network team open it), or start the web site.')
+                   Signals = @(@{ When = 'accepted a connection in this run, port \d+ did not answer'; Weight = 75; Because = 'another web port of the same server answered in this run' }
+                               @{ When = 'TIMEOUT[\s\S]*the web site that binds [^\n]*'' is Started'; Weight = 75; Because = 'the web site behind the address was read as started on the server in this run' }) }
             ) }
 
         'WEB_ENROLLMENT_UNUSABLE' = @{

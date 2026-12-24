@@ -73,7 +73,7 @@ is put there **in an isolated lab, for learning only; never do it on a productio
 | RP-21 | Offerable | `HTTP_CONTENT_LABEL` | Serve the CRL and certificate files as text/plain. |
 | RP-22 | Offerable | `HTTP_404` | Turn double escaping off on the publication folder. |
 | RP-23 | Under revision | `CRL_STALE` | Remove the CA computer account's write right on the publication share. |
-| RP-24 | Offerable | `TCP_FAIL` | Stop the web site that serves the publication folder. |
+| RP-24 | Offerable | `TCP_FAIL`, `TIMEOUT` | Stop the web site that serves the publication folder. |
 | RP-25 | Under revision | `OCSP_REVOKED_ANSWERED_GOOD` | Ask the responder about a test certificate, then revoke it and publish the CRL. |
 | RP-26 | Offerable | `ESC16` | Add the SID security extension to the CA's disabled extensions. |
 | RP-28 | Offerable | `CES_CEP_ENDPOINT_FAIL` | Stop the application pool of the enrollment web service. |
@@ -2895,7 +2895,7 @@ Exit-Result 0 'Result: fixed - the CA may write to the share again. Next: on the
 ### RP-24: Start the web site that serves the PKI publication folder (`Fix-PkiWebSite.ps1`)
 - Offered by the product: yes ("Copy fix script"), only on a finding whose run confirmed the cause it repairs (`web-site-stopped`; docs/FIX-MODE.md section 12).
 - Repairs (cause):  `web-site-stopped`; class Repair
-- Applies to:        `TCP_FAIL`, message like "*does not accept connections on TCP 80*".
+- Applies to:        `TCP_FAIL`, message like "*does not accept connections on TCP 80*"; or `TIMEOUT`, message like "*does not accept connections on TCP 80*".
 - Where to run:      On the IIS web server named in the finding, in an elevated Windows PowerShell 5.1 window.
 - Rights needed:     Local administrator on the web server.
 - Why it happens:    The site (or its application pool, or the whole web service) was stopped by hand, during maintenance, or by a port conflict at start-up. Domain clients may still fall back to LDAP, but every other client fails revocation checking, and all clients first wait for the HTTP address to time out.

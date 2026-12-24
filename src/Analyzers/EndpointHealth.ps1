@@ -1308,7 +1308,7 @@ function Add-MspkiWebSiteStateEvidence {
     <#
     .SYNOPSIS
     FIX-8 (owner decision D31): for a PKI address (AIA, CDP, Freshest CRL, OCSP, CEP, CES) that failed in a way a stopped site or pool
-    explains (TCP refused, or HTTP 503), on a host that is not a CA host and that this run's own evidence names (an Authoritative or
+    explains (TCP refused, no answer on the port, or HTTP 503), on a host that is not a CA host and that this run's own evidence names (an Authoritative or
     Verified lead, or an Enrollment Services address), reads the state of the IIS site and pool on that web server once (read-only,
     time-limited, cached; Get-MspkiWebHostState) and adds it as evidence. The cause web-site-stopped (RP-24) is confirmed only when this
     read saw the site that binds the address's port Stopped. When the read is not possible the evidence says "Could not check" and why.
@@ -1333,7 +1333,9 @@ function Add-MspkiWebSiteStateEvidence {
         if ([string]$f.Stage -notin @('Probe', 'Analysis') -or [string]$f.Category -notin @('AIA', 'CDP', 'FreshestCRL', 'OCSP', 'CEP', 'CES')) { continue }
         if ([string]$f.Status -ne 'Fail' -or -not [string]$f.Endpoint) { continue }
         # HTTP 503 (a stopped application pool answers it) is recorded under HTTP_500 with the number in the message.
-        if (-not ([string]$f.StatusCode -eq 'TCP_FAIL' -or ([string]$f.StatusCode -eq 'HTTP_500' -and [string]$f.Message -match '\b503\b'))) { continue }
+        # LAB-7 (seen live): behind the Windows firewall a stopped web service does not refuse, it stays silent, exactly like a blocked port.
+        $silent = ([string]$f.StatusCode -eq 'TIMEOUT' -and [string]$f.Message -match 'does not accept connections on TCP')
+        if (-not ($silent -or [string]$f.StatusCode -eq 'TCP_FAIL' -or ([string]$f.StatusCode -eq 'HTTP_500' -and [string]$f.Message -match '\b503\b'))) { continue }
         $u = $null
         if (-not [System.Uri]::TryCreate([string]$f.Endpoint, [System.UriKind]::Absolute, [ref]$u) -or ($u.Scheme -ne 'http' -and $u.Scheme -ne 'https')) { continue }
         $h = ConvertTo-MspkiHostName $u.Host
@@ -1343,6 +1345,15 @@ function Add-MspkiWebSiteStateEvidence {
         }
         # Only a host this run's own evidence names (rule 4), and never a CA host (D31 covers hosts that are not CAs).
         if (-not (Test-MspkiTrustedLeadHost -HostName $h)) { continue }
+        if ($silent) {
+            # The other web port of the same server (one connection, nothing is sent): an answer there means that only this port is closed.
+            $other = $(if ($u.Port -eq 80) { 443 } else { 80 })
+            $tp = Test-MspkiTcpPort -HostName $h -Port $other -TimeoutMs ([math]::Max(1000, $TimeoutSeconds * 1000))
+            if ([string]$tp.Status -eq 'Pass') {
+                $line = ('TCP: port {0} of {1} accepted a connection in this run, port {2} did not answer: the server is on, and only this port is closed.' -f $other, $h, $u.Port)
+                if (@($f.Evidence) -notcontains $line) { $f.Evidence = [string[]](@($f.Evidence) + $line); $n++ }
+            }
+        }
         if ($caHosts -contains $h) { continue }
         $t = Get-MspkiWebHostReadTarget -HostName $h -ForestDomains $forest -TimeoutSeconds $TimeoutSeconds
         if ($null -eq $t -or -not $t.Allowed) { continue }
@@ -1352,10 +1363,20 @@ function Add-MspkiWebSiteStateEvidence {
             foreach ($c in $caHosts) { $d = Get-MspkiProbeCacheEntry -Key ('dns|{0}' -f $c); if ($null -ne $d -and [string]$d.Status -eq 'Pass') { $caAddr += @($d.Addresses | ForEach-Object { [string]$_ }) } }
         }
         if (@(@($t.Addresses) | Where-Object { $caAddr -contains [string]$_ }).Count -gt 0) { continue }
-        $s = Get-MspkiWebHostState -HostName ([string]$t.HostName) -Local:([bool]$t.Local) -TimeoutSeconds ([math]::Max(30, $TimeoutSeconds * 6))
+        # A silent server is asked for its state only when its remote management port answers: a server that is off costs one short wait, not 30 s.
+        if ($silent -and -not $t.Local -and [string](Test-MspkiTcpPort -HostName ([string]$t.HostName) -Port 5985 -TimeoutMs ([math]::Max(1000, $TimeoutSeconds * 1000))).Status -ne 'Pass') {
+            $s = [pscustomobject]@{ Read = $false; Service = ''; Detail = 'WinRM: no connection on TCP 5985' }
+        }
+        else { $s = Get-MspkiWebHostState -HostName ([string]$t.HostName) -Local:([bool]$t.Local) -TimeoutSeconds ([math]::Max(30, $TimeoutSeconds * 6)) }
         $where = $(if ($t.Local) { 'this computer' } else { [string]$t.HostName })
         $how = $(if ($t.Local) { 'read on this computer in this run' } else { 'read on {0} through remote management (WinRM) in this run' -f $t.HostName })
         $svc = $(if ([string]$s.Service) { 'web service (W3SVC) {0}' -f $s.Service } else { 'web service (W3SVC) not read' })
+        if ([string]$s.Service -and [string]$s.Service -ne 'Running') {
+            # Without the web service no site runs, whatever state a site shows; the script for a stopped site is not offered from this line.
+            $line = ('IIS on {0} ({1}): the web service (W3SVC) is {2}, so no web site of this server answers.' -f $where, $how, $s.Service)
+            if (@($f.Evidence) -notcontains $line) { $f.Evidence = [string[]](@($f.Evidence) + $line); $n++ }
+            continue
+        }
         if (-not $s.Read) {
             $line = ('IIS on {0}: Could not check the state of the web site that serves {1} ({2}; {3}). Reading it needs {4}; nothing is confirmed and no fix script is offered from it.' -f $where, $u.GetLeftPart([System.UriPartial]::Authority), (ConvertTo-MspkiWebReadReason -Detail ([string]$s.Detail) -Local ([bool]$t.Local)), $svc, (Get-MspkiRightPhrase -Kind LocalAdmin -Name ([string]$t.HostName) -Role 'the web server'))
             if (@($f.Evidence) -notcontains $line) { $f.Evidence = [string[]](@($f.Evidence) + $line); $n++ }

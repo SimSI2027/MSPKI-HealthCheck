@@ -117,6 +117,8 @@ function Add-MspkiWebHostLink {
             if ($n -gt 1) { foreach ($f in $lost) { if (Add-MspkiFindingEvidenceLine -Finding $f -Line ('Linked: all {0} CRL and CA certificate addresses on {1} answered 404 in this run: not one PKI file came from this host.' -f $n, $h)) { $added++ } } }
         }
         $mute = @($files | Where-Object { [string]$_.TcpStatus -eq 'Timeout' })
+        # The server answered elsewhere in this run (another web port, or its remote management when the web site was read): it is on.
+        if (@($mute | ForEach-Object { @($_.Evidence) } | Where-Object { [string]$_ -match 'accepted a connection in this run|^IIS on .* through remote management' }).Count -gt 0) { continue }
         if ($mute.Count -gt 0 -and @($byHost[$h] | Where-Object { [string]$_.TcpStatus -in @('Pass', 'Fail') }).Count -eq 0 -and
             @($Findings | Where-Object { $null -ne $_ -and ([string]$_.Target).Trim() -eq $h -and [string]$_.TcpStatus -in @('Pass', 'Fail') }).Count -eq 0) {
             $ports = @($mute | ForEach-Object { $u = $null; if ([uri]::TryCreate([string]$_.Endpoint, [UriKind]::Absolute, [ref]$u)) { $u.Port } } | Sort-Object -Unique)

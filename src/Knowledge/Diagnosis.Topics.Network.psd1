@@ -68,6 +68,10 @@
                    Confirm = @('Resolve-DnsName <Host> -DnsOnly', 'Get-DnsClientServerAddress')
                    Fix = @('Remove or repair the dead DNS server entry.')
                    Signals = @(@{ When = 'No DNS answer within|DnsStatus=Timeout'; Weight = 40; Because = 'the DNS step is the one that timed out' }) }
+                @{ Id = 'web-stopped'; ConfirmedBy = @('web-site-stopped'); Cause = 'The web service or the web site on the server is stopped. With the Windows firewall on, that looks from outside exactly like a blocked port: no refusal, no answer.'
+                   Confirm = @('On the web server (view only): Get-Service W3SVC, and Get-Website for the state of the sites.')
+                   Fix = @('Start the web service or the web site, and find out who or what stopped it.')
+                   Signals = @(@{ When = 'the web service \(W3SVC\) is |the web site that binds [^\n]*'' is Stopped'; Weight = 90; Because = 'the web service or the web site was read as stopped on the server in this run' }) }
             ) }
 
         # LAB-7: a CA host that answers on none of the ports the run tried (src/Analyzers/Correlation.ps1 gives the finding this rule name).

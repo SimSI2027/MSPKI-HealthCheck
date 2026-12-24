@@ -1085,7 +1085,8 @@ Exit-Result 0 'Result: fixed - the CA may write to the share again. Next: on the
             Repairs        = 'web-site-stopped'
             Class          = 'Repair'
             AppliesTo      = @(
-                @{ StatusCode = 'TCP_FAIL'; MessageLike = '*does not accept connections on TCP 80*' }
+                @{ StatusCode = 'TCP_FAIL'; MessageLike = '*does not accept connections on TCP 80*' },
+                @{ StatusCode = 'TIMEOUT'; MessageLike = '*does not accept connections on TCP 80*' }
             )
             WhyItHappens   = 'The site (or its application pool, or the whole web service) was stopped by hand, during maintenance, or by a port conflict at start-up. Domain clients may still fall back to LDAP, but every other client fails revocation checking, and all clients first wait for the HTTP address to time out.'
             WhyTheFixWorks = 'Starting the web service, the site and its pool lets IIS listen on port 80 again; the files never went away.'
