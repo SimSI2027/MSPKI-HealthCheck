@@ -314,6 +314,14 @@ An optional Fix mode (remediation, off by default, a separate module) is being d
 - **D108. RP-34 and RP-16.** One more live cycle each on the hosts their proofs name (IIS only), with their final text.
 - **D109. The Migration Planner ships in the next test release, with its page.** Everything marked "before the release that ships the planner" is due now.
 
+### Owner decisions of 2026-12-24 (standing; given for session MIG-GUI; design in `docs/MIG-GUI.md`)
+- **D110. Place and keys of the planner's page (closes D102, F3B-5).** "Plan a migration" is the eleventh working page, before Learn. Ctrl+0
+  stays "fit" on the map, in its Migration view too. The two planning pages have a letter key: Ctrl+Shift+Q opens Quantum Readiness and
+  Ctrl+Shift+M opens Plan a migration; Ctrl+1 to Ctrl+9 stay the first nine places and Learn stays F1. Each key is shown in the tooltip,
+  the help, the command palette and the README table.
+- **D111. The planner stays apart from the health check.** It never changes the score or the exit code, and every page of it says that it
+  plans and never acts.
+
 ## Hard rules (never break these)
 1. **The scan engine is read-only. The only exception is the Remediation module, which acts only when the user has turned on Fix
    mode and confirmed one specific fix.** The scan engine never installs, enrolls, requests, revokes, publishes, restarts, repairs or
