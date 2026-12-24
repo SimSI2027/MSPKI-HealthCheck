@@ -876,6 +876,14 @@ function Test-MspkiSanDnsName {
     $names = @($Names | Where-Object { $_ -and $_ -notlike '*`**' })
     if ($names.Count -eq 0) { return , $out.ToArray() }
     $missing = @($names | Where-Object { $Dns.ContainsKey($_) -and $Dns[$_].StatusCode -eq 'DNS_FAIL' })
+    # LAB-7 (seen from the other domain of a forest): a short name has no DNS record of its own; Windows finds it with a DNS suffix. When the same
+    # certificate holds the full name and that one resolves, the short form is no missing alias.
+    $short = @{}
+    foreach ($m in @($missing | Where-Object { -not ([string]$_).Contains('.') })) {
+        $full = @($names | Where-Object { $_ -like ($m + '.*') -and $Dns.ContainsKey($_) -and [string]$Dns[$_].StatusCode -eq 'OK' })
+        if ($full.Count -gt 0) { $short[$m] = [string]$full[0] }
+    }
+    $missing = @($missing | Where-Object { -not $short.ContainsKey($_) })
     $roots = @($ForestDomains | Where-Object { $_ } | ForEach-Object { ([string]$_).Trim().TrimEnd('.').ToLowerInvariant() })
     $base = @{ Category = 'Hierarchy'; Role = 'Computer'; Sources = @('Certificate:SubjectAltName', 'DNS'); Confidence = 'Confirmed' }
     foreach ($n in $missing) {
@@ -897,7 +905,8 @@ function Test-MspkiSanDnsName {
     }
     if ($missing.Count -eq 0 -and @($names | Where-Object { $Dns.ContainsKey($_) }).Count -gt 0) {
         $p = $base.Clone()
-        $p += @{ Target = ('{0} ({1})' -f $Subject, $Thumbprint); Status = 'Pass'; StatusCode = 'OK'; Message = ('Every DNS name in the certificate {0} ({1}) resolves: {2}.' -f $Subject, $Where, ($names -join ', ')) }
+        $p += @{ Target = ('{0} ({1})' -f $Subject, $Thumbprint); Status = 'Pass'; StatusCode = 'OK'; Message = ('Every {3}DNS name in the certificate {0} ({1}) resolves: {2}.' -f $Subject, $Where, (@($names | Where-Object { -not $short.ContainsKey($_) }) -join ', '), $(if ($short.Count) { 'full ' } else { '' }))
+            Evidence = @($short.Keys | Sort-Object | ForEach-Object { '{0}: a short name; this computer finds no address for it, because Windows looks for it only in its own DNS domains. The full name {1} is in the same certificate and resolves.' -f $_, $short[$_] }) }
         [void]$out.Add((New-MspkiHierarchyFinding -P $p -EntityIds @(@($EntityId) | Where-Object { $_ })))
     }
     return $out.ToArray()

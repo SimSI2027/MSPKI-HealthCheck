@@ -51,6 +51,8 @@
 - The same result under every Windows language setting (with Turkish settings some findings were missing).
 - An output folder that is read-only, full, missing or very deep: one plain sentence, not a raw error. `-SkipNetwork` no longer makes a run "incomplete".
 - "Cancel" stops a run within seconds, also while the CRLs are judged. The score ring and the bars follow a theme change during a run.
+- A short server name in a certificate is no longer called an alias without a DNS record when the full name beside it resolves. A watched address behind
+  a slow name server is reported as that, not as a silent port.
 - An administrator's run also reads the state of a web server whose PKI address is a second DNS record of a computer with another name (it asks the
   computer by its own name), so a blocked port, a stopped site and a stopped pool are told apart there too.
 - A run is about a third shorter where servers of the PKI answer on no web port (121 s became 80 s in the test lab, with the same findings): a port
