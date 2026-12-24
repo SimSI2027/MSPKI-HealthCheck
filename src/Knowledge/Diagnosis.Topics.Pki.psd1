@@ -3,7 +3,7 @@
         # ===== CRL, AIA, CDP, CA certificates, AD containers, OCSP =====
         'CRL_EXPIRED' = @{
             Title = 'A CRL has expired'
-            What = 'A certificate revocation list is past its Next Update time. Clients cannot prove that certificates from this CA are not revoked, so revocation checks fail (error 0x80092013, "revocation server was offline") and logons, TLS connections or even the CA itself can stop working.'
+            What = 'A certificate revocation list is past its Next Update time. Clients cannot prove that certificates from this CA are not revoked, so revocation checks fail (error 0x80092013, "revocation server was offline") and logons, TLS connections or even the CA itself can stop working. An expired delta CRL does the same while the base CRL is still valid, because the base CRL names it and Windows needs both.'
             Sources = @('S03', 'S14', 'S16', 'S13', 'S32')
             Causes = @(
                 @{ Id = 'publication-stopped'; Cause = 'The CA could not publish a new CRL on schedule (the CA service stopped, or publishing to a CDP location is failing: permissions on the AD container or the web folder, a dead share).'
@@ -130,7 +130,7 @@
 
         'OFFLINE_ROOT_CRL_SHORT' = @{
             Title = 'An offline root issues CRLs that last only a few days'
-            What = 'An offline root must be started to sign each new CRL. A short validity means frequent ceremonies, and one missed date stops revocation checking for the whole hierarchy.'
+            What = 'An offline root must be started to sign each new CRL. A short validity means frequent ceremonies, and one missed date stops revocation checking for the whole hierarchy. A delta CRL counts too: when the base CRL names one, Windows needs both, so a base CRL of a year does not help once the delta CRL has run out.'
             Sources = @('S14', 'S16')
             Causes = @(
                 @{ Id = 'default-period'; Cause = 'The root still uses a short default CRL period or was never tuned for an offline root.'
@@ -140,7 +140,7 @@
 
         'ROOT_CRL_DEPENDENCE' = @{
             Title = 'The CAs under this root stop working soon after the root is off'
-            What = 'A CA checks the revocation of its own certificate every time its service starts, and clients check the certificate of the CA behind every certificate they look at. Both need a CRL of the root that is still valid; the root itself does not have to be on. This root signs CRLs that last only days. When it is off for longer than that, everything under it stops: Certificate Services on the CA below does not start any more (error 0x80092013, revocation server offline) and stays stopped, nothing is issued, a responder of that CA has nothing to answer with, and clients reject certificates that are fine. It looks as if the whole PKI is broken, and the reason is one file that ran out. A root is made to be off most of the time, so its CRL has to last for months.'
+            What = 'A CA checks the revocation of its own certificate every time its service starts, and clients check the certificate of the CA behind every certificate they look at. Both need a CRL of the root that is still valid; the root itself does not have to be on. When the base CRL names a delta CRL, both have to be valid: an expired delta CRL alone is enough to stop everything, also while the base CRL is good for days. With the settings Windows gives a new CA that is after a day and a half. This root signs CRLs that last only hours or days. When it is off for longer than that, everything under it stops: Certificate Services on the CA below does not start any more (error 0x80092013, revocation server offline) and stays stopped, nothing is issued, a responder of that CA has nothing to answer with, and clients reject certificates that are fine. It looks as if the whole PKI is broken, and the reason is one file that ran out. A root is made to be off most of the time, so its CRL has to last for months.'
             Verdict = 'Plan a fix'
             VerdictWhy = 'Nothing is broken while the root runs. The day it is off for longer than its CRL lasts, every CA under it is.'
             Sources = @('S62', 'S14', 'S63', 'S03')

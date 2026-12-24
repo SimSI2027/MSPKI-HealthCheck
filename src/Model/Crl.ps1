@@ -173,7 +173,8 @@ function Get-MspkiCrlFreshness {
     $pct = 100
     if ($total -gt 0) { $pct = [math]::Round(($used / $total) * 100, 1) }
     $left = [math]::Round(($Crl.NextUpdate - $now).TotalHours, 1)
-    if ($left -lt 0) { $st = 'Fail'; $code = 'OBJECT_EXPIRED' }
+    # The exact time decides, not the rounded hours: two minutes after its end a CRL has expired.
+    if ($Crl.NextUpdate -lt $now) { $st = 'Fail'; $code = 'OBJECT_EXPIRED' }
     elseif ($pct -ge $CriticalPercent) { $st = 'Critical'; $code = 'OBJECT_EXPIRING' }
     elseif ($pct -ge $WarningPercent) { $st = 'Warning'; $code = 'OBJECT_EXPIRING' }
     elseif ($Crl.ThisUpdate -gt $now.AddMinutes(10)) { $st = 'Warning'; $code = 'CLOCK_SKEW' }   # thisUpdate is in the future: the clocks differ

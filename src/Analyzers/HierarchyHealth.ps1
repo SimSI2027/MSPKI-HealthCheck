@@ -657,6 +657,9 @@ function Test-MspkiOfflineRootCrl {
         [string]$Thumbprint = '',
         $ThisUpdate = $null,
         $NextUpdate = $null,
+        # The delta CRL that the base CRL names, when there is one (an offline root should have none). Windows needs both, so the one that ends first counts.
+        $DeltaThisUpdate = $null,
+        $DeltaNextUpdate = $null,
         [string]$CrlId = '',
         [datetime]$Now = (Get-MspkiUtcNow),
         [int]$MinimumLifetimeDays = 30,
@@ -683,19 +686,25 @@ function Test-MspkiOfflineRootCrl {
         return (New-MspkiHierarchyFinding -P $p -EntityIds $ids)
     }
     $next = ([datetime]$NextUpdate).ToUniversalTime()
-    $life = $(if ($ThisUpdate) { (($next - ([datetime]$ThisUpdate).ToUniversalTime()).TotalDays) } else { -1 })
+    $what = 'CRL'; $also = ''; $begin = $ThisUpdate; $ev = @()
+    if ($DeltaNextUpdate -and ([datetime]$DeltaNextUpdate).ToUniversalTime() -lt $next) {
+        $ev = @(('Base CRL: next update {0:yyyy-MM-ddTHH:mm:ssZ}. It names a delta CRL that ends earlier; the dates below are those of the delta CRL.' -f $next))
+        $next = ([datetime]$DeltaNextUpdate).ToUniversalTime(); $begin = $DeltaThisUpdate; $what = 'delta CRL'
+        $also = ' The base CRL lasts longer, but it names a delta CRL, and Windows needs both.'
+    }
+    $life = $(if ($begin) { (($next - ([datetime]$begin).ToUniversalTime()).TotalDays) } else { -1 })
     $left = ($next - $Now).TotalDays
-    $ev = @(('Next update: {0:yyyy-MM-ddTHH:mm:ssZ} ({1:N1} days left)' -f $next, $left), ('Lifetime of the CRL: {0:N1} days' -f $life))
+    $ev += @(('Next update: {0:yyyy-MM-ddTHH:mm:ssZ} ({1:N1} days left)' -f $next, $left), ('Lifetime of the {1}: {0:N1} days' -f $life, $what))
     $p += @{ Evidence = $ev; Notes = $note }
     if ($left -le 0) {
-        $p += @{ Status = 'Critical'; StatusCode = 'OBJECT_EXPIRED'; Severity = 'High'; Message = ('The CRL of the offline root {0} expired {1:N1} days ago.' -f $RootName, -$left); Remediation = 'Start the offline root now, sign a new CRL, and copy it to every CDP location.' }
+        $p += @{ Status = 'Critical'; StatusCode = 'OBJECT_EXPIRED'; Severity = 'High'; Message = ('The {2} of the offline root {0} expired {1:N1} days ago.{3}' -f $RootName, -$left, $what, $also); Remediation = 'Start the offline root now, sign a new CRL, and copy it to every CDP location.' }
     }
     # Warn WarningDays before expiry, but never earlier than the last quarter of a short-lived CRL (that case is the lifetime warning).
     elseif ($left -lt $(if ($life -gt 0) { [math]::Min($WarningDays, $life * 0.25) } else { $WarningDays })) {
-        $p += @{ Status = 'Warning'; StatusCode = 'OBJECT_EXPIRING'; Severity = 'High'; Message = ('The CRL of the offline root {0} expires in {1:N1} days.' -f $RootName, $left); Remediation = 'Schedule the offline root ceremony: sign a new CRL and copy it to every CDP location before it expires.' }
+        $p += @{ Status = 'Warning'; StatusCode = 'OBJECT_EXPIRING'; Severity = 'High'; Message = ('The {2} of the offline root {0} expires in {1:N1} days.{3}' -f $RootName, $left, $what, $also); Remediation = 'Schedule the offline root ceremony: sign a new CRL and copy it to every CDP location before it expires.' }
     }
     elseif ($life -ge 0 -and $life -lt $MinimumLifetimeDays) {
-        $p += @{ Status = 'Warning'; StatusCode = 'CONFIG_RISK'; Severity = 'Medium'; Message = ('The offline root {0} issues CRLs that last only {1:N1} days: the root must be started that often, and one missed date stops the whole hierarchy.' -f $RootName, $life); Remediation = 'Give the root CRL a longer validity (typically 6-12 months) with an overlap period (CRLPeriod/CRLOverlapPeriod), and calendar the renewal.' }
+        $p += @{ Status = 'Warning'; StatusCode = 'CONFIG_RISK'; Severity = 'Medium'; Message = ('The offline root {0} issues CRLs that last only {1:N1} days: the root must be started that often, and one missed date stops the whole hierarchy.{2}' -f $RootName, $life, $also); Remediation = 'Give the root CRL a longer validity (typically 6-12 months) with an overlap period (CRLPeriod/CRLOverlapPeriod) and no delta CRL (CRLDeltaPeriodUnits 0), and calendar the renewal.' }
     }
     else {
         $p += @{ Status = 'Pass'; StatusCode = 'OK'; Message = ('The CRL of the offline root {0} lasts {1:N0} days and has {2:N0} days left.' -f $RootName, $life, $left) }
@@ -731,17 +740,21 @@ function Test-MspkiOnlineRootCrl {
     $under = @($CasUnder | Where-Object { $_ } | Sort-Object -Unique) -join ', '
     $span = { param([double]$d) if ($d -lt 2) { '{0:N0} hours' -f ($d * 24) } else { '{0:N1} days' -f $d } }
     $lasts = & $span $life
+    $why = ''
     $ev = @(('Base CRL: lasts {0}. Next update: {1:yyyy-MM-ddTHH:mm:ssZ} ({2})' -f $lasts, $next, $(if ($next -gt $Now) { (& $span ($next - $Now).TotalDays) + ' left' } else { 'expired' })))
     if ($DeltaThisUpdate -and $DeltaNextUpdate) {
         $dn = ([datetime]$DeltaNextUpdate).ToUniversalTime()
-        $ev += ('Delta CRL: lasts {0}. Next update: {1:yyyy-MM-ddTHH:mm:ssZ}' -f (& $span ($dn - ([datetime]$DeltaThisUpdate).ToUniversalTime()).TotalDays), $dn)
+        $deltaLife = ($dn - ([datetime]$DeltaThisUpdate).ToUniversalTime()).TotalDays
+        $ev += ('Delta CRL: lasts {0}. Next update: {1:yyyy-MM-ddTHH:mm:ssZ}' -f (& $span $deltaLife), $dn)
+        # Seen on a real CA: with the delta CRL expired and the base CRL still valid, Certificate Services of the CA below did not start (0x80092013).
+        if ($deltaLife -lt $life) { $why = (' Its base CRL lasts {0}, but it names a delta CRL that lasts only {1}, and Windows needs both.' -f $lasts, (& $span $deltaLife)); $life = $deltaLife; $lasts = & $span $life }
     }
     $ev += ('CA(s) under this root: {0}' -f $under)
     $p = @{ Category = 'CRL'; Role = 'EnterpriseRoot'; Target = $RootName; RelatedCA = $RootName; Sources = @('Analysis:RootOutage'); Confidence = 'Confirmed'; Evidence = $ev
-        Notes = 'A CA checks the revocation of its own certificate each time its service starts. For that it needs a CRL of the CA above it that is still valid; the CA above it does not have to be on.' }
+        Notes = 'A CA checks the revocation of its own certificate each time its service starts. For that it needs a CRL of the CA above it that is still valid, and the delta CRL too when the base CRL names one; the CA above it does not have to be on.' }
     if ($life -lt $MinimumLifetimeDays) {
         $p += @{ Status = 'Warning'; StatusCode = 'CONFIG_RISK'; Severity = 'Low'
-            Message = ('The root CA {0} signs CRLs that last only {1}. If the root is off, or cannot publish, for longer than that, the CAs under it ({2}) do not start again after a restart, and clients that check revocation reject their certificates.' -f $RootName, $lasts, $under)
+            Message = ('The root CA {0} signs CRLs that last only {1}.{3} If the root is off, or cannot publish, for longer than that, the CAs under it ({2}) do not start again after a restart, and clients that check revocation reject their certificates.' -f $RootName, $lasts, $under, $why)
             Remediation = 'On the root: a base CRL period of 6 to 12 months and no delta CRL, then publish a new CRL.' }
     }
     else { $p += @{ Status = 'Pass'; StatusCode = 'OK'; Message = ('The CRL of the root CA {0} lasts {1:N0} days: the CAs under it ({2}) can start and be checked for that long while the root is off.' -f $RootName, $life, $under) } }
@@ -1071,17 +1084,18 @@ function Invoke-MspkiHierarchyAnalysis {
         $crl = Get-MspkiEntity -Id $crlId
         $tu = $null; $nu = $null
         if ($null -ne $crl) { $tu = $crl.Properties['ThisUpdate']; $nu = $crl.Properties['NextUpdate'] }
+        $delta = Get-MspkiEntity -Id (Get-MspkiCrlEntityId -AuthorityKeyId $g.Ski -IsDelta $true)
+        $dtu = $null; $dnu = $null
+        if ($null -ne $delta) { $dtu = $delta.Properties['ThisUpdate']; $dnu = $delta.Properties['NextUpdate'] }
         if ($enterpriseNames -contains $name) {
             # An online root: how long the CAs under this key can do without it. Only CA certificates that this very key signed count.
             $kids = @($gens | Where-Object { -not $_.SelfIssued -and $_.NotAfter -gt $now -and $g.Ski -and $_.Aki -eq $g.Ski } | ForEach-Object { if ($_.CAName) { $_.CAName } else { Get-MspkiShortName $_.Subject } })
-            $delta = Get-MspkiEntity -Id (Get-MspkiCrlEntityId -AuthorityKeyId $g.Ski -IsDelta $true)
-            $f = Test-MspkiOnlineRootCrl -RootName $name -Thumbprint $g.Thumbprint -ThisUpdate $tu -NextUpdate $nu -CasUnder $kids -CrlId $crlId -Now $now `
-                -DeltaThisUpdate $(if ($null -ne $delta) { $delta.Properties['ThisUpdate'] }) -DeltaNextUpdate $(if ($null -ne $delta) { $delta.Properties['NextUpdate'] })
+            $f = Test-MspkiOnlineRootCrl -RootName $name -Thumbprint $g.Thumbprint -ThisUpdate $tu -NextUpdate $nu -CasUnder $kids -CrlId $crlId -Now $now -DeltaThisUpdate $dtu -DeltaNextUpdate $dnu
             if ($null -ne $f) { [void]$out.Add($f) }
             continue
         }
         $under = @($gens | Where-Object { -not $_.SelfIssued -and ($_.Issuer -eq $g.Subject -or ($g.Ski -and $_.Aki -eq $g.Ski)) }).Count
-        [void]$out.Add((Test-MspkiOfflineRootCrl -RootName $name -Thumbprint $g.Thumbprint -ThisUpdate $tu -NextUpdate $nu -CrlId $(if ($null -ne $crl) { $crlId } else { '' }) -Now $now -HasCaUnder ($under -gt 0)))
+        [void]$out.Add((Test-MspkiOfflineRootCrl -RootName $name -Thumbprint $g.Thumbprint -ThisUpdate $tu -NextUpdate $nu -DeltaThisUpdate $dtu -DeltaNextUpdate $dnu -CrlId $(if ($null -ne $crl) { $crlId } else { '' }) -Now $now -HasCaUnder ($under -gt 0)))
     }
 
     # OCSP responders on proven PKI hosts (CA hosts), standard path only, anonymous GET.

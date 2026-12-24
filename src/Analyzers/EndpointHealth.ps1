@@ -1122,6 +1122,8 @@ function Test-MspkiCrlHealth {
     $caName = Get-MspkiShortName $crl.Issuer
     $msg = '{0} CRL of {1} at {2}: {3}% of its lifetime used, {4} h left.' -f $type, $caName, $Record.Url, $fr.PercentUsed, $fr.HoursLeft
     if ($code -eq 'OBJECT_EXPIRED') { $msg = '{0} CRL of {1} at {2} has expired ({3}).' -f $type, $caName, $Record.Url, $crl.NextUpdate.ToString('yyyy-MM-ddTHH:mm:ssZ') }
+    # Seen on a real CA: with only the delta CRL expired, Windows called the revocation check "offline" and the CA below did not start.
+    if ($code -eq 'OBJECT_EXPIRED' -and $crl.IsDelta) { $msg += ' A base CRL that is still valid does not help: it names this delta CRL, and Windows needs both.' }
     if ($code -eq 'NOT_APPLICABLE') { $msg = '{0} CRL of {1} at {2} has no next update.' -f $type, $caName, $Record.Url }
     $overdueSeverity = ''
     # Overdue publication: a Warning while the CRL is still valid. An expired CRL, or one inside the critical part of its lifetime, is
@@ -1156,6 +1158,7 @@ function Test-MspkiCrlHealth {
     if ($sc.Capped) { $status = $sc.Status; $ev += $sc.Evidence }
     $severity = $sc.Severity
     if ($code -eq 'PUBLICATION_OVERDUE' -and -not $sc.Capped) { $severity = $overdueSeverity }
+    if ($code -eq 'OBJECT_EXPIRING' -and -not $sc.Capped) { $severity = $(if ($status -eq 'Critical') { 'Medium' } else { 'Low' }) }
     if ($code -eq 'PUBLICATION_OVERDUE') { $notes = (($notes + ' A CA that is running publishes its CRLs by itself at this time. The usual reason for a late CRL is that Certificate Services is not running on the CA host; the others are a publication that failed or a CA that is published by hand.').Trim()) }
     # F-05: an expired CRL whose signature verifies with a discovered CA certificate is an outage now: every client that checks
     # revocation against it fails. Graded like the offline root's expired CRL (HierarchyHealth): Critical, severity High.
