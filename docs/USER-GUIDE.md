@@ -335,3 +335,17 @@ The full guide, with every finding and the export columns, is `docs/HOWTO/quantu
 - "Could not be tested" is not "not found": the first means the tool could not ask (for example HTTPS on that host is broken); the
   second means nothing answered where an authoritative source said to look.
 - A run that stops early keeps what it found and marks it partial.
+
+### A CA does not start any more while its root CA is off
+
+This is a common trap, and it looks like a much bigger fault: the root CA was switched off, some days later the CA below it is restarted, and nothing can be issued.
+
+- **Why.** Each time its service starts, a CA checks whether its own certificate was revoked. For that it needs a CRL of the CA above it that is still valid. It does not need
+  that CA to be on. When the CRL has run out, Windows reports "the revocation server was offline" (0x80092013) and the service stays stopped, also after the root is back.
+- **The delta CRL counts too.** When the base CRL names a delta CRL, Windows needs both. With the settings that Windows gives a new CA, the delta CRL lasts about a day and a half, so that is
+  how long the CAs below can do without the root, not a week.
+- **Repair it now.** Switch the root on and run `certutil -crl` on it. Check that the new CRL is at the addresses in the certificate of the CA below. Then start Certificate Services on the
+  CA below. If you use an Online Responder, restart its service too.
+- **Repair it for good.** A root that is off most of the time needs a base CRL of 6 to 12 months, some weeks of overlap, no delta CRL, and a date in a calendar for the next one.
+
+The health check warns about this before it happens: look for "signs CRLs that last only" in the findings.

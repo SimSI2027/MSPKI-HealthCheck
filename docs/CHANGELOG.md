@@ -10,7 +10,7 @@
   in `QuantumInventory.json`.
 - One plain line under each of the four stage names on the Quantum Readiness page and in the report.
 - **What happens when the root CA is off**: for an online root with other CAs under it, a check says how long those CAs can do without the root (as
-  long as its CRL lasts), warns when that is less than 30 days, and explains why a CA then does not start any more, what helps at once and what
+  long as its CRLs last; a delta CRL counts too, because Windows needs both), warns when that is less than 30 days, and explains why a CA then does not start any more, what helps at once and what
   settings stop it from coming back.
 - Migration plan: the services on other servers that work with the CA, steps for a managed service account, and own texts for a server without a CA.
 
