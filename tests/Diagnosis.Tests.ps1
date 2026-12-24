@@ -305,10 +305,12 @@ Describe 'Ranking uses what the tool observed' {
         $auth.Causes[0].Id | Should -Be 'kerberos-delegation'
     }
 
-    It 'an anonymous refusal on a CRL URL points at anonymous access; the same 403 on an enrollment service points at "TLS required"' {
-        $crl = & $script:Diag (& $script:NewF -Category 'CRL' -Status 'Fail' -Code 'HTTP_401_403' -Message 'The CRL could not be downloaded: HTTP 403.')
+    It 'a 401 on a CRL URL points at anonymous access; a 403, there and on an enrollment service, points at "TLS required" (measured on a web server)' {
+        $crl = & $script:Diag (& $script:NewF -Category 'CRL' -Status 'Fail' -Code 'HTTP_401_403' -Message 'The CRL could not be downloaded: HTTP 401.')
+        $ssl = & $script:Diag (& $script:NewF -Category 'CRL' -Status 'Fail' -Code 'HTTP_401_403' -Message 'The CRL could not be downloaded: HTTP 403.')
         $web = & $script:Diag (& $script:NewF -Category 'WebEnrollment' -Status 'Warning' -Code 'HTTP_401_403' -Message 'The page answers HTTP 403.')
         $crl.Causes[0].Id | Should -Be 'anonymous-blocked'
+        $ssl.Causes[0].Id | Should -Be 'ssl-required'
         $web.Causes[0].Id | Should -Be 'ssl-required'
     }
 

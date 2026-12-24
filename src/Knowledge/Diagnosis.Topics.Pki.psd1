@@ -178,7 +178,11 @@
                 @{ Id = 'renewed-not-republished'; Cause = 'The CA certificate was renewed with a new key and the AIA file was not replaced, or was replaced under another name.'
                    Confirm = @('Compare the thumbprint of the file at the URL with the CA certificate generations in AD.')
                    Fix = @('Publish the current CA certificate to the exact file name the AIA URL uses.')
-                   Signals = @(@{ When = 'not the key|not the expected issuer'; Weight = 15; Because = 'the file is a different key or issuer' }) }
+                   Signals = @(@{ When = 'not the key'; Weight = 15; Because = 'the file has the right name and a different key' }) }
+                @{ Id = 'other-ca-file'; Cause = 'The certificate of another CA lies at this address: it was copied to the wrong place or under the wrong name.'
+                   Confirm = @('Compare the subject and the thumbprint of the file at the URL with the CA certificate in AD.')
+                   Fix = @('Copy the certificate of the right CA to the exact file name the AIA URL uses.')
+                   Signals = @(@{ When = 'returns a certificate for .*, not the expected issuer'; Weight = 45; Because = 'the certificate names another CA' }) }
                 @{ Id = 'tampered'; Cause = 'The file was replaced by something that is not a CA certificate of this hierarchy (a wrong file, or a malicious one).'
                    Confirm = @('Check whether the signature verifies; compare the file hash with the CA certificate in AD.')
                    Fix = @('Restore the right file from the CA and review who can write to the web folder.')

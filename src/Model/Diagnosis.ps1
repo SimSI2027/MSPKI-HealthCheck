@@ -129,7 +129,7 @@ function Get-MspkiRankedCause {
     every signal that matches the finding's own text moves a cause up or down. Returns the causes best first.
     #>
     [CmdletBinding()]
-    param([Parameter(Mandatory = $true)]$Topic, [Parameter(Mandatory = $true)][string]$SearchText)
+    param([Parameter(Mandatory = $true)]$Topic, [Parameter(Mandatory = $true)][string]$SearchText, [AllowEmptyCollection()][string[]]$Confirmed = @())
     $causes = @($Topic.Causes)
     $n = $causes.Count
     $ranked = New-Object System.Collections.ArrayList
@@ -148,6 +148,10 @@ function Get-MspkiRankedCause {
                     if ($s.ContainsKey('Because') -and $s.Because) { $because.Add([string]$s.Because) }
                 }
             }
+        }
+        # A cause that this run confirmed (ConfirmedBy names its id in FixCauses.psd1) leads the list: what was proven beats every hint.
+        if ($c.ContainsKey('ConfirmedBy') -and @(@($c.ConfirmedBy) | Where-Object { $Confirmed -contains [string]$_ }).Count -gt 0) {
+            $score += 1000; $matched++; $support += 1000; $because.Insert(0, 'this run confirmed it (see the evidence)')
         }
         [void]$ranked.Add([pscustomobject]@{ Index = $i; Score = $score; Matched = $matched; Support = $support; Cause = $c; Because = @($because) })
     }
@@ -190,7 +194,7 @@ function Get-MspkiFindingDiagnosis {
     if ($null -eq $res) { return $null }
     $topic = $Knowledge.Topics[$res.Topic]
     $text = Get-MspkiDiagnosisSearchText -Finding $Finding
-    $ranked = @(Get-MspkiRankedCause -Topic $topic -SearchText $text)
+    $ranked = @(Get-MspkiRankedCause -Topic $topic -SearchText $text -Confirmed @(Get-MspkiFindingConfirmedCause -Finding $Finding | ForEach-Object { [string]$_.Cause }))
     # A cause is "supported" when what this run observed adds at least 10 points for it; weaker hints are listed but do not change the wording.
     $observed = (@($ranked | Where-Object { $_.Support -ge 10 }).Count -gt 0)
     $out = New-Object System.Collections.ArrayList

@@ -13,6 +13,32 @@ $script:MspkiOcspIssuerSet = $null
 # limit named in a message is the one that applied. A CA certificate is a few KB; an answer above this is not a certificate.
 $script:MspkiGeneralMaxBytes = 10485760
 
+function Get-MspkiWrongContentText {
+    <#
+    .SYNOPSIS
+    Says in plain words what an address returned instead of a CRL or a CA certificate: nothing, a web page, a file that was cut off (its own
+    length field asks for more bytes than arrived), or something else. Returns '' when nothing can be said. Pure: looks at the bytes only.
+    #>
+    [CmdletBinding()]
+    param([AllowNull()][AllowEmptyCollection()][byte[]]$Bytes, [string]$ContentType = '')
+    $n = @($Bytes).Count
+    if ($null -eq $Bytes -or $n -eq 0) { return 'the file is empty (0 bytes)' }
+    if ($Bytes[0] -eq 0x30 -and $n -ge 4) {
+        # DER: tag, then the length: one byte up to 127, else 0x80 + the number of length bytes that follow.
+        $want = [int64]-1
+        if ($Bytes[1] -lt 0x80) { $want = 2 + [int64]$Bytes[1] }
+        elseif ($Bytes[1] -in 0x81, 0x82, 0x83, 0x84) {
+            $k = [int]$Bytes[1] - 0x80
+            if ($n -ge 2 + $k) { $v = [int64]0; for ($i = 0; $i -lt $k; $i++) { $v = $v * 256 + [int64]$Bytes[2 + $i] }; $want = 2 + $k + $v }
+        }
+        if ($want -gt $n) { return ('the file is cut off: it says that it is {0} bytes long, and {1} bytes arrived' -f $want, $n) }
+        return ''
+    }
+    $head = ([System.Text.Encoding]::ASCII.GetString($Bytes, 0, [Math]::Min(512, $n))).TrimStart([char]0x3F, ' ', [char]9, [char]13, [char]10)
+    if ($head -match '(?i)^<(!doctype html|html|head|\?xml|!--|body|script)') { return 'the answer is a web page' }
+    return ''
+}
+
 function New-MspkiEndpointFinding {
     [CmdletBinding()]
     param(
@@ -450,8 +476,17 @@ function Test-MspkiLeadEndpoint {
                 if ($sub) { [void]$ev.Add(('IIS substatus: {0} ({1})' -f $sub, $(if ($sub -eq '404.11') { 'request filtering refused a double escape sequence in the address' } elseif ($sub -eq '404.0') { 'the web server has no such file' } else { 'named by the web server''s error page' }))); $conf = 'Confirmed' }
                 else { [void]$ev.Add('IIS substatus: the answer did not say which kind of "not found" it was (IIS names it only in its detailed error page).') }
             }
-            $nf = New-MspkiEndpointFinding -Lead $Lead -Url $Url -Status 'Fail' -Code $http.Code -Layers $layers -Evidence @($ev) -Notes $notes -Confidence $conf `
-                -Message ('The {0} could not be downloaded: HTTP {1} {2}' -f $what, $http.HttpStatus, $http.Error).Trim()
+            $failed = ('{0} {1}' -f $(if ([int]$http.HttpStatus -gt 0) { 'HTTP {0}' -f $http.HttpStatus } else { '' }), $http.Error).Trim()
+            $nfCode = $http.Code
+            $nfMsg = 'The {0} could not be downloaded: {1}' -f $what, $failed
+            if ($http.Redirected) {
+                $nfCode = 'HTTP_REDIRECT'
+                $there = [string]@($http.Hops)[-1].Url   # the address of the last request: FinalUrl is only set by an answer
+                $nfMsg = 'The address of the {0} redirects to {1}, and the download failed there: {2}' -f $what, $there, $failed
+                if ($Url -match '^http://' -and $there -match '^https://') { $notes = 'A CRL or CA certificate must be served over plain HTTP: a client cannot check the certificate of the HTTPS site before it has the CRL.' }
+            }
+            $nf = New-MspkiEndpointFinding -Lead $Lead -Url $Url -Status 'Fail' -Code $nfCode -Layers $layers -Evidence @($ev) -Notes $notes -Confidence $conf `
+                -Message $nfMsg
             if ($sub -eq '404.11' -and $Url -match '\+|%2[Bb]') {
                 Add-MspkiConfirmedCause -Finding $nf -Cause 'web-double-escaping-off' -Evidence ('{0} answered HTTP 404 with the IIS substatus 404.11 in this run: request filtering refused the plus sign in the file name because double escaping is not allowed for that folder.' -f $Url)
             }
@@ -481,8 +516,9 @@ function Test-MspkiLeadEndpoint {
         elseif ($read.Error) { [void]$ev.Add(('Content type: {0}. {1}' -f $read.ContentType, $read.Error)) }
         if ($null -eq $cert) {
             $layers['ContentStatus'] = 'Fail'
+            $inst = Get-MspkiWrongContentText -Bytes $bytes
             [void]$out.Findings.Add((New-MspkiEndpointFinding -Lead $Lead -Url $Url -Status 'Fail' -Code 'CONTENT_WRONG_TYPE' -Layers $layers -Evidence @($ev) `
-                -Message 'The AIA location does not return a certificate.'))
+                -Message ('The AIA location does not return a certificate{0}.' -f $(if ($inst) { ': ' + $inst } else { '' }))))
             return $out
         }
         $out.Certificate = $cert
@@ -490,8 +526,9 @@ function Test-MspkiLeadEndpoint {
         $m = Test-MspkiAiaCertificateMatch -Downloaded $cert -Lead $Lead -KnownCertificates $KnownCertificate -ExpectedIssuer $ExpectedIssuer
         foreach ($l in $m.Lines) { [void]$ev.Add($l) }
         if ($m.Result -eq 'NameMismatch') {
-            $layers['ContentStatus'] = 'Warning'
-            [void]$out.Findings.Add((New-MspkiEndpointFinding -Lead $Lead -Url $Url -Status 'Warning' -Code 'CONTENT_MISMATCH' -Layers $layers -Evidence @($ev) `
+            # Another CA's certificate is as useless to a client as a missing file, so it is graded like one (HTTP 404).
+            $layers['ContentStatus'] = 'Fail'
+            [void]$out.Findings.Add((New-MspkiEndpointFinding -Lead $Lead -Url $Url -Status 'Fail' -Code 'CONTENT_MISMATCH' -Layers $layers -Evidence @($ev) `
                 -Confidence 'Confirmed' -Message ('The AIA location returns a certificate for {0}, not the expected issuer.' -f $cert.Subject)))
             return $out
         }
@@ -539,8 +576,9 @@ function Test-MspkiLeadEndpoint {
     catch { [void]$ev.Add(('Not a CRL: {0}' -f (Get-MspkiErrorInfo $_).Message)) }
     if ($null -eq $crl) {
         $layers['ContentStatus'] = 'Fail'
+        $inst = Get-MspkiWrongContentText -Bytes $bytes
         [void]$out.Findings.Add((New-MspkiEndpointFinding -Lead $Lead -Url $Url -Status 'Fail' -Code 'CONTENT_WRONG_TYPE' -Layers $layers -Evidence @($ev) `
-            -Message ('The location does not return a {0}.' -f $what)))
+            -Message ('The location does not return a {0}{1}.' -f $what, $(if ($inst) { ': ' + $inst } else { '' }))))
         return $out
     }
     $out.Crl = $crl
@@ -1095,7 +1133,8 @@ function Test-MspkiCrlHealth {
     }
     $expected = @($Record.ExpectedIssuer)
     if ($status -notin @('Fail', 'Critical') -and $expected.Count -gt 0 -and $expected -notcontains $crl.Issuer) {
-        $status = 'Warning'; $code = 'CONTENT_MISMATCH'
+        # Another CA's CRL is as useless to a client as a missing file, so it is graded like one (HTTP 404).
+        $status = 'Fail'; $code = 'CONTENT_MISMATCH'
         $msg = 'The CRL at {0} is issued by {1}, not by the expected CA.' -f $Record.Url, $crl.Issuer
         $ev += ('Expected issuer: {0}' -f ($expected -join ' | '))
     }

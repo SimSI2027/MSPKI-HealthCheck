@@ -128,11 +128,13 @@
                 @{ Id = 'anonymous-blocked'; Cause = 'Anonymous access is disabled for the CRL/AIA directory, or the file permissions do not allow the web server to read the files (IIS_IUSRS or the anonymous account).'
                    Confirm = @('Request the URL from a computer that is not signed in, or run certutil -URL <Url>.', 'On the web server (owner): check the NTFS permissions of the CRL folder and the authentication settings of the virtual directory.')
                    Fix = @('Enable anonymous authentication for the CRL/AIA virtual directory and grant read access on the folder.')
-                   Signals = @(@{ When = 'Category=(CRL|AIA|CDP)'; Weight = 20; Because = 'a CRL or CA certificate must be served anonymously' }) }
+                   Signals = @(@{ When = 'Category=(CRL|AIA|CDP)'; Weight = 20; Because = 'a CRL or CA certificate must be served anonymously' }
+                               @{ When = '(?s)Category=(CRL|AIA|CDP).*HTTP 401'; Weight = 25; Because = 'the web server answered 401: it asks for a sign-in' }) }
                 @{ Id = 'ssl-required'; Cause = 'The path requires TLS (HTTP 403.4) or a client certificate, which is normal for Web Enrollment and enrollment services but wrong for CRL and AIA.'
                    Confirm = @('Request the same path over https:// and compare the answer.')
                    Fix = @('For CRL/AIA: serve the directory over plain HTTP without "Require SSL". For enrollment pages a 403 over HTTP is expected and not a fault.')
-                   Signals = @(@{ When = 'Category=(WebEnrollment|CES|CEP|NDES)'; Weight = 25; Because = 'the failing address is an enrollment service, where a 401 or 403 to an anonymous request is the normal answer' }) }
+                   Signals = @(@{ When = '(?s)Category=(CRL|AIA|CDP).*HTTP 403'; Weight = 45; Because = 'the web server answered 403, not 401: it does not ask for a sign-in, it refuses the plain HTTP request' }
+                               @{ When = 'Category=(WebEnrollment|CES|CEP|NDES)'; Weight = 25; Because = 'the failing address is an enrollment service, where a 401 or 403 to an anonymous request is the normal answer' }) }
                 @{ Id = 'proxy-or-waf'; Cause = 'A reverse proxy or web application firewall in front of the server blocks the request or the tool user agent.'
                    Confirm = @('Compare the answer from a computer inside the server network with the answer from here.')
                    Fix = @('Add a rule that lets the PKI paths through without authentication.') }
@@ -143,14 +145,14 @@
             What = 'The web server is up but has no file at that address. For a CRL or CA certificate that means clients cannot download it, so revocation checks or chain building fail for everyone who needs this URL.'
             Sources = @('S14', 'S15', 'S03')
             Causes = @(
-                @{ Id = 'not-published'; Cause = 'The CRL or CA certificate was never copied to the web server, or the CA writes to a different folder than the web server serves (an HTTP CDP needs a publish step or a manual copy).'
+                @{ Id = 'not-published'; ConfirmedBy = @('crl-file-missing-on-web'); Cause = 'The CRL or CA certificate was never copied to the web server, or the CA writes to a different folder than the web server serves (an HTTP CDP needs a publish step or a manual copy).'
                    Confirm = @('Compare the file name in the URL with the files in the CRL folder on the web server (owner).', 'On a CA: look at the CDP extension "Publish CRLs to this location" setting.')
                    Fix = @('Publish a new CRL and make sure the CA writes into the folder the web site serves; copy offline root files by hand.')
                    Signals = @(@{ When = 'Category=(CRL|CDP)'; Weight = 15; Because = 'the missing file is a CRL' }) }
-                @{ Id = 'double-escaping'; Cause = 'The file is a delta CRL whose name contains a plus sign (Name+.crl) and IIS request filtering refuses it because double escaping is not allowed for that folder. IIS answers 404 (substatus 404.11), not 400, so it looks like a missing file.'
+                @{ Id = 'double-escaping'; ConfirmedBy = @('web-double-escaping-off'); Cause = 'The file is a delta CRL whose name contains a plus sign (Name+.crl) and IIS request filtering refuses it because double escaping is not allowed for that folder. IIS answers 404 (substatus 404.11), not 400, so it looks like a missing file.'
                    Confirm = @('Request the base CRL in the same folder (the same name without the plus sign): if it downloads and the delta does not, the file name is the problem.', 'On the web server (owner): read the requestFiltering allowDoubleEscaping setting of the CRL folder, or look for substatus 11 next to the 404 in the IIS log.')
                    Fix = @('On the CDP web site allow double escaping in request filtering for the CRL folder only, or stop publishing delta CRLs if clients do not need them.')
-                   Signals = @(@{ When = '\+\.crl|%2B\.crl'; Weight = 45; Because = 'the URL ends in a delta CRL name with a plus sign' }) }
+                   Signals = @(@{ When = '(?m)^Endpoint: .*(\+|%2B)\.crl'; Weight = 45; Because = 'the URL ends in a delta CRL name with a plus sign' }) }
                 @{ Id = 'name-mismatch'; Cause = 'The file name differs from the name in the extension (renewal suffix such as (1) in the CA certificate name, spaces or case). The name must match exactly.'
                    Confirm = @('List the web folder and compare each character of the file name with the URL in the certificate.')
                    Fix = @('Copy the file under the exact name the URL uses, or correct the extension for new certificates.')
@@ -176,6 +178,10 @@
                 @{ Id = 'expired-or-broken-cert'; Cause = 'A certificate the service depends on is expired, revoked or fails its own revocation check, so the service cannot start.'
                    Confirm = @('On the server (owner): Get-ChildItem Cert:\LocalMachine\My | Select Subject, NotAfter')
                    Fix = @('Renew the certificate and make sure its CRL is reachable from that server.') }
+                @{ Id = 'folder-configuration'; Cause = 'The web.config of the publication folder, or of the site above it, is damaged or uses a setting this server does not allow (HTTP 500.19). IIS then fails for every file in the folder, although the files are fine.'
+                   Confirm = @('On the web server (owner): open the address in a browser on the server itself; the detailed error page names the file and the line.', 'Look for a web.config in the CRL folder and in the folders above it: was it changed lately?')
+                   Fix = @('Restore or correct the web.config. A folder that only serves CRLs and CA certificates needs none, or only the setting that allows the plus sign of delta CRL names.')
+                   Signals = @(@{ When = 'Category=(CRL|AIA|CDP)'; Weight = 45; Because = 'the address serves a plain file: no service account or program is involved' }) }
             ) }
 
         'HTTP_OTHER' = @{
@@ -308,7 +314,13 @@
             Causes = @(
                 @{ Id = 'error-page'; Cause = 'A proxy, captive portal or web server default page answers instead of the file.'
                    Confirm = @('Open the URL in a browser and read what is returned; run certutil -URL <Url>.')
-                   Fix = @('Fix the site or exempt the path from inspection so the real file is served.') }
+                   Fix = @('Fix the site or exempt the path from inspection so the real file is served.')
+                   Signals = @(@{ When = 'the answer is a web page'; Weight = 40; Because = 'the answer starts like a web page' }) }
+                @{ Id = 'file-damaged'; Cause = 'The file on the web server is damaged: a copy was cut off or left empty (a full disk, a copy job that was interrupted, or a client that read the file while it was being written).'
+                   Confirm = @('Compare the size of the file on the web server with the copy in %windir%\System32\CertSrv\CertEnroll on the CA.', 'On the web server (owner): check the free disk space and the log of the job that copies the files.')
+                   Fix = @('Copy the file again from the CA, or publish the CRL again, and make the job copy to a temporary name first and rename the file afterwards.')
+                   Signals = @(@{ When = 'the file is cut off'; Weight = 45; Because = 'the file says how long it is, and less arrived' }
+                               @{ When = 'the file is empty'; Weight = 45; Because = 'the web server answered with a file of 0 bytes' }) }
                 @{ Id = 'ad-attribute-wrong'; Cause = 'An AD PKI container object holds a value that is not a readable certificate or CRL (corrupted or published by another tool).'
                    Confirm = @('Read the object named in the finding with ADSI Edit (view only) and check the attribute.')
                    Fix = @('Republish the certificate or CRL from the CA that owns the object.')
@@ -324,6 +336,10 @@
                    Confirm = @('Compare the thumbprint and key of the file at the URL with the CA certificate in AD (finding evidence).')
                    Fix = @('Publish the current CA certificate under the exact file name the AIA URL uses.')
                    Signals = @(@{ When = 'not the key that signed|not the expected issuer'; Weight = 20; Because = 'the file belongs to a different CA or key' }) }
+                @{ Id = 'other-ca-file'; Cause = 'The file of another CA lies at this address: it was copied to the wrong place or under the wrong name.'
+                   Confirm = @('Read the issuer named in the finding, and compare the file with the one in %windir%\System32\CertSrv\CertEnroll on the CA that this address belongs to.')
+                   Fix = @('Copy the right file to the address, and correct the copy job or the publication path that puts the other CA''s file there.')
+                   Signals = @(@{ When = 'is issued by .*, not by the expected CA'; Weight = 45; Because = 'the CRL names another CA as its issuer' }) }
                 @{ Id = 'shared-path'; Cause = 'Two CAs write to the same file name, so the last one overwrites the other.'
                    Confirm = @('Check the CDP/AIA file name templates of both CAs for a CA name variable.')
                    Fix = @('Give each CA its own file name (use the CA name and key suffix variables in the extension).') }
