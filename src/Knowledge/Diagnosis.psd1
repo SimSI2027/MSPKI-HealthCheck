@@ -241,6 +241,7 @@
         @{ Category = 'AIA'; StatusCode = @('CONTENT_MISMATCH', 'SIGNATURE_INVALID'); Topic = 'AIA_WRONG_CERT' }
         @{ Category = @('CRL', 'CDP'); StatusCode = 'OBJECT_EXPIRED'; Topic = 'CRL_EXPIRED' }
         @{ Category = @('CRL', 'CDP'); StatusCode = 'OBJECT_EXPIRING'; Topic = 'CRL_EXPIRING' }
+        @{ Category = 'CRL'; StatusCode = 'PUBLICATION_FAIL'; Match = 'https?://\S+ serves (base|delta) CRL number'; Topic = 'CRL_STALE' }
         @{ Category = @('CRL', 'CDP', 'AIA'); StatusCode = 'PUBLICATION_FAIL'; Topic = 'CRL_PUBLICATION_FAIL' }
         @{ Category = @('CA', 'Hierarchy', 'AIA'); StatusCode = 'OBJECT_EXPIRED'; Topic = 'CA_CERT_EXPIRED' }
         @{ Category = @('CA', 'Hierarchy', 'AIA'); StatusCode = 'OBJECT_EXPIRING'; Topic = 'CA_CERT_EXPIRING' }

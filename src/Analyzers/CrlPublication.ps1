@@ -116,22 +116,23 @@ function Test-MspkiCaCrlPublication {
         [void]$judged.Add($r.Url)
         $expired = ($null -ne $r.Crl.NextUpdate -and $r.Crl.NextUpdate -lt $now)
         if ($expired) {
-            $status = 'Fail'; $code = 'PUBLICATION_FAIL'
+            $status = 'Fail'; $code = 'PUBLICATION_FAIL'; $sev = 'Medium'
             $why = 'the CRL it serves has already expired'
         }
         elseif ($ownMade -gt $t.CrlPublicationGraceMinutes) {
-            $status = 'Warning'; $code = 'PUBLICATION_FAIL'
+            # Clients of this location do not see the newest revocations: a real gap, like a CRL that is overdue at the CA.
+            $status = 'Warning'; $code = 'PUBLICATION_FAIL'; $sev = 'Medium'
             $why = 'the CA made its newer CRL about {0} minutes ago, longer than the {1} minute grace period' -f $ownMade, $t.CrlPublicationGraceMinutes
         }
         else {
-            $status = 'Warning'; $code = 'STALE_DATA'
+            $status = 'Warning'; $code = 'STALE_DATA'; $sev = 'Low'
             $why = 'the CA made its newer CRL {0} (its this-update time, {1} minutes ago, is set back by the CA''s clock-skew allowance), within the {2} minute grace period, so publication may still be in progress' -f $(if ($ownMade -le 0) { 'just now' } else { 'about {0} minutes ago' -f $ownMade }), $ownAge, $t.CrlPublicationGraceMinutes
         }
         # F4-04 (FIX-5 B3): a CA sets a CRL's this-update time back by its clock-skew allowance (ClockSkewMinutes, 10 minutes by default).
         $ev += ('Newer CRL at the CA: this update {0} ({1} minutes ago); a CA sets this time back by its clock-skew allowance (10 minutes by default), so it was made about {2} minutes ago' -f $own.Crl.ThisUpdate.ToString('yyyy-MM-ddTHH:mm:ssZ'), $ownAge, [math]::Max(0, $ownMade))
         $ev += ('Reasoning: {0}' -f $why)
         $msg = '{0} serves {1} CRL number {2} but the CA holds number {3}: {4}.' -f $r.Url, $type, $r.Crl.CrlNumber, $own.Crl.CrlNumber, $why
-        $pf = New-MspkiFinding @common -Evidence $ev -Status $status -StatusCode $code -Message $msg -Layers @{ ContentStatus = 'Warning' } `
+        $pf = New-MspkiFinding @common -Severity $sev -Evidence $ev -Status $status -StatusCode $code -Message $msg -Layers @{ ContentStatus = 'Warning' } `
             -Remediation 'Check that the CA can publish to this location (permissions on the publication target, replication for LDAP, the web server folder) and publish the CRL again.' `
             -Notes 'Whether the CA is configured to publish to this location is not readable without CA registry access; the location is referenced by the CA''s CDP extension.'
         if ($r.PSObject.Properties['ReviewOnly'] -and $r.ReviewOnly) { $pf = ConvertTo-MspkiReviewFinding -Finding $pf -Reason $r.ReviewReason }

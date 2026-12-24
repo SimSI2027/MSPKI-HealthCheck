@@ -68,6 +68,10 @@
                    Confirm = @('Compare the CRL number from each location in the finding evidence.')
                    Fix = @('Fix the failing location (permissions or path) and publish again.')
                    Signals = @(@{ When = 'newer number|another location'; Weight = 30; Because = 'another location has a newer CRL number' }) }
+                @{ Id = 'web-copy-not-updated'; Cause = 'The web folder still holds the old file: the job that copies the CRLs there has stopped or failed, or the CA cannot write to the share it publishes to.'
+                   Confirm = @('On the web server (owner): compare the date of the file with the copy in %windir%\System32\CertSrv\CertEnroll on the CA.', 'On the CA (owner): Application log events 65, 66 and 74 name a location the CA could not write to; for a copy job read its last result in Task Scheduler.')
+                   Fix = @('Repair the copy job or the rights on the share and in the folder, then copy the file or publish the CRL again.')
+                   Signals = @(@{ When = '(?m)^Endpoint: https?:'; Weight = 45; Because = 'the old copy is on a web server; the CA itself holds a newer one' }) }
                 @{ Id = 'replication-delay'; Cause = 'The CRL object in AD has not replicated yet to the domain controller that was read.'
                    Confirm = @('Read the same object from another domain controller; repadmin /showrepl.')
                    Fix = @('Wait for replication or fix the replication that is stuck.')

@@ -52,10 +52,11 @@ function Test-MspkiPublicationProtocol {
         $states = @($http | ForEach-Object { $key = Get-MspkiRetrievalUrlKey -Url $_; if ($known.ContainsKey($key)) { $known[$key] } else { 'NotTested' } })
         if (@($states | Where-Object { $_ -eq 'Usable' }).Count -eq 0) {
             $failedN = @($states | Where-Object { $_ -eq 'Failed' }).Count
-            $why = $(if ($failedN -gt 0) { 'no HTTP address returned it from here (see the retrieval-order finding)' } else { 'no HTTP address was fetched in this run' })
+            $why = $(if ($failedN -gt 0) { 'no HTTP address returned a usable one from here (see the retrieval-order finding)' } else { 'no HTTP address was fetched in this run' })
             $p.Confidence = 'Referenced'
             $p.Evidence = [string[]](@($ev) + @(for ($i = 0; $i -lt $http.Count; $i++) { 'In this run: {0} -> {1}' -f $http[$i], $states[$i] }))
-            $p += @{ Status = 'Information'; StatusCode = 'NOT_TESTED'
+            # Asked and failed is not "not tested": the run is complete, and the address has its own finding.
+            $p += @{ Status = 'Information'; StatusCode = $(if ($failedN -gt 0) { 'RETRIEVAL_FAIL' } else { 'NOT_TESTED' })
                 Message = ('{0} publishes its {1} over HTTP ({2} of {3} URLs), but {4}, so this run does not show that clients outside the domain can fetch it.' -f $IssuerName, $what, $http.Count, ($ldap.Count + $http.Count), $why)
                 Notes = 'The design is read from the addresses; whether the file is really there is shown only by fetching it. When the CA itself is down, its published HTTP CRL is what clients depend on until the CRL''s next update passes.' }
             return (New-MspkiHierarchyFinding -P $p -EntityIds $EntityIds)
@@ -111,6 +112,9 @@ function Get-MspkiRetrievalOutcome {
             # F4-03 (FIX-5 B3): a wrong Content-Type label (or Base64 text at an AIA address) is reported beside the object that was read
             # and checked; Windows clients still read it, so it does not make the URL a failing one in the retrieval order.
             elseif ([string]$f.StatusCode -eq 'CONTENT_WRONG_TYPE' -and [string]$f.Message -match 'Windows clients still read it') { $state[$k].Usable = $true }
+            # LAB-7: an older copy of the CRL that has not expired is a gap (its own finding says so), but the address did return a CRL and a
+            # client takes it: the run said "no HTTP address returned it" of an address that had just answered.
+            elseif ([string]$f.StatusCode -eq 'PUBLICATION_FAIL' -and [string]$f.Message -match ' serves (base|delta) CRL number ') { $state[$k].Usable = $true }
             elseif ([string]$f.StatusCode -match $failureCode) { $state[$k].Failed = $true }
             else { $state[$k].Usable = $true }
         }
