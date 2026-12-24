@@ -19,7 +19,7 @@ Describe 'C3-15: a stopped sub CA whose issuer''s CRL is current (CRL findings n
         $crl = New-MspkiFinding -Category 'CRL' -Target 'Example-Root-CA2' -Status 'Pass' -StatusCode 'OK' -Confidence 'Confirmed' -Sources @('LDAP') -Message 'base CRL of Example-Root-CA2 at ldap:///CN=Example-Root-CA2,CN=root-ca02,CN=CDP: 1% of its lifetime used, 4338 h left.'
         $d = InModuleScope MspkiHealthCheck -Parameters @{ Fs = @($stopped, $crl) } { param($Fs) $null = Add-MspkiFindingCorrelation -Findings $Fs; Get-MspkiFindingDiagnosis -Finding $Fs[0] -Recompute }
         ($stopped.Evidence -join ' ') | Should -Match 'Linked: the base CRL of the issuing CA'
-        @($d.Causes)[0].Id | Should -Be 'startup-revocation'
+        @($d.Causes)[0].Id | Should -Be 'stopped-by-hand'   # LAB-7: no sign of the start-up check in this run
         @($d.Causes | Where-Object { $_.Likelihood -eq 'Most likely' }).Count | Should -Be 0
     }
 }

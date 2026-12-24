@@ -114,6 +114,13 @@
             What = 'The tool read the state of the Certificate Services service on the CA host and it is not running. This is an outage of the CA, not a permission of the account that ran the tool. While it lasts nobody can enroll or renew through this CA, services that use it (NDES, enrollment web services) answer with errors, and the CA''s CRLs run out when their next update passes, after which revocation checks fail for every certificate it issued.'
             Sources = @('S03', 'S16', 'S17', 'S01')
             Causes = @(
+                # LAB-7: an ordinary stop comes first unless this run saw a sign of the start-up check (the service's exit code, an unusable CRL of the
+                # issuing CA): stopped live by hand, two of three runs without rights to read the exit code had named the start-up check first.
+                @{ Id = 'stopped-by-hand'; Cause = 'The service was stopped for maintenance (a backup, a restore, a configuration change, an update) and not started again, or its start type is Manual or Disabled.'
+                   Confirm = @('On the CA host (owner): sc.exe qc CertSvc  (START_TYPE).', 'System log, source Service Control Manager: events 7036 and 7040 show who stopped it or changed the start type, and when.')
+                   Fix = @('Start Certificate Services and set the start type back to Automatic.')
+                   Signals = @(@{ When = 'stopped with exit code 0 \(a normal stop\)'; Weight = 40; Because = 'the service stopped normally (exit code 0, read on the CA host in this run)' }
+                               @{ When = 'start mode (Manual|Disabled)'; Weight = 20; Because = 'the service''s start mode, read on the CA host in this run, is not automatic' }) }
                 @{ Id = 'startup-revocation'; Cause = 'The service stopped itself at start-up because it could not check the revocation of its own CA certificate (error 0x80092013, revocation server offline): the issuing CA''s CRL is expired or was not reachable at that moment. When that CRL is published over LDAP only, a domain controller that is not ready yet during a cold start is enough.'
                    Confirm = @('On the CA host (owner): sc.exe query CertSvc  (STOPPED with a service exit code such as 0x80092013).', 'On the CA host (owner): Application log, source CertificationAuthority: events 100 and 48 at the failed start.', 'certutil -verify -urlfetch <CACertificateFile> on the CA host (read only): can it fetch a current CRL of the parent CA now?')
                    Fix = @('Make a current CRL of the parent CA reachable (publish a new one if it expired), then start Certificate Services on the CA host.', 'To keep it from coming back: publish the parent CA''s CRL over HTTP as well as LDAP, and consider the delayed automatic start for the service so the directory is up first.')
@@ -124,11 +131,6 @@
                                # longer pushes this cause down. The service's own exit code, read on the CA host with rights, decides.
                                @{ When = 'service-specific exit code 0x8009201[23]'; Weight = 80; Because = 'the service''s own exit code, read on the CA host in this run, is the error of its start-up revocation check' }
                                @{ When = 'stopped with exit code 0 \(a normal stop\)'; Weight = -40; Because = 'the service stopped normally (exit code 0, read on the CA host in this run), not with a start-up error' }) }
-                @{ Id = 'stopped-by-hand'; Cause = 'The service was stopped for maintenance (a backup, a restore, a configuration change, an update) and not started again, or its start type is Manual or Disabled.'
-                   Confirm = @('On the CA host (owner): sc.exe qc CertSvc  (START_TYPE).', 'System log, source Service Control Manager: events 7036 and 7040 show who stopped it or changed the start type, and when.')
-                   Fix = @('Start Certificate Services and set the start type back to Automatic.')
-                   Signals = @(@{ When = 'stopped with exit code 0 \(a normal stop\)'; Weight = 40; Because = 'the service stopped normally (exit code 0, read on the CA host in this run)' }
-                               @{ When = 'start mode (Manual|Disabled)'; Weight = 20; Because = 'the service''s start mode, read on the CA host in this run, is not automatic' }) }
                 @{ Id = 'key-or-database'; Cause = 'The service cannot start because its private key (for example on a hardware security module that is offline) or its database is not available.'
                    Confirm = @('On the CA host (owner): Application log, source CertificationAuthority and ESENT, at the failed start.', 'certutil -verifystore My on the CA host (read only): is the CA certificate''s private key reachable?')
                    Fix = @('Bring the key store or the database volume back, then start the service; restore from backup only with the PKI owner.') }

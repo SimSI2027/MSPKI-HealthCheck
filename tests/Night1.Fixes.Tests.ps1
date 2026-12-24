@@ -53,7 +53,7 @@ Describe 'N1-09: a stopped root CA is not told that its own revocation check fai
         $d.StatusCode | Should -Be 'SERVICE_STOPPED'
         ($d.Evidence -join "`n") | Should -Match 'is a root CA'
     }
-    It 'ranks the start-up revocation cause last for a root CA, first otherwise' {
+    It 'ranks the start-up revocation cause last for a root CA, right after an ordinary stop otherwise (LAB-7)' {
         $base = @{ Category = 'CA'; Target = 'Example-Root-CA'; Status = 'Fail'; StatusCode = 'SERVICE_STOPPED'; Confidence = 'Confirmed'; Sources = @('Service:CertSvc'); Scope = 'Local'
             Message = 'Certificate Services on the CA host root-ca01.pki.example.test is not running (service state: Stopped), so the CA Example-Root-CA was not read. While the service is down the CA issues no certificates and publishes no new CRLs.' }
         $root = $base.Clone(); $root.Evidence = @('Certificate Services service state on root-ca01.pki.example.test: Stopped', 'This CA is a root CA: its certificate on the Enrollment Services object is self-signed, so it never checks the revocation of its own certificate.')
@@ -61,7 +61,8 @@ Describe 'N1-09: a stopped root CA is not told that its own revocation check fai
         @($d.Causes)[0].Id | Should -Not -Be 'startup-revocation'
         @($d.Causes)[-1].Id | Should -Be 'startup-revocation'
         $sub = $base.Clone(); $sub.Evidence = @('Certificate Services service state on sub-ca01.pki.example.test: Stopped')
-        @((& $script:diag (& $script:finding $sub)).Causes)[0].Id | Should -Be 'startup-revocation'
+        @((& $script:diag (& $script:finding $sub)).Causes)[0].Id | Should -Be 'stopped-by-hand'
+        @((& $script:diag (& $script:finding $sub)).Causes)[1].Id | Should -Be 'startup-revocation'
     }
 }
 Describe 'N1-16: a proven NDES host that stops answering is a warning' {

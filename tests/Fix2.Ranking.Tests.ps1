@@ -24,7 +24,8 @@ Describe 'FIX-2 B5 (N1-05): a stopped subordinate CA' {
         $s = & $script:stopped
         $d = & $script:diagAfterLink @($s, (& $script:crl 'Pass' 'OK' ('base CRL of {0} at ldap:///CN=Example-Root-CA,CN=CDP: 10% of its lifetime used' -f $script:issuer)))
         ($s.Evidence -join "`n") | Should -Match 'Linked: the base CRL of the issuing CA .* is current'
-        @($d.Causes)[0].Id | Should -Be 'startup-revocation'
+        # LAB-7: without a sign of the start-up check, the ordinary stop comes first (stopped live by hand).
+        @($d.Causes)[0].Id | Should -Be 'stopped-by-hand'
         @($d.Causes | Where-Object { $_.Likelihood -eq 'Most likely' }).Count | Should -Be 0
     }
     It 'FIX-6 (A6B-41): the service''s own exit code, read on the CA host, decides between the start-up check and a normal stop' {
