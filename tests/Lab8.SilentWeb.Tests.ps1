@@ -73,3 +73,54 @@ Describe 'a CRL address that does not answer on its port' {
         (& $script:run -Url 'http://sub-ca01.corp.example.test/pki/Example-CA.crl' -Category 'CDP' -Site 'Stopped').Reads | Should -Be 0
     }
 }
+# Seen live with a blocked port and with a stopped web service on an enrolment server: the state of the web server was read for CRL and CA certificate addresses only. The tests
+# above call the function itself, so they never saw that the step that checks the enrolment services does not use it.
+Describe 'the check of the enrolment services uses what the web server says about itself' {
+    BeforeAll {
+        $script:step = {
+            param([int[]]$Open = @(5985), [string]$Site = 'Started', [string]$Service = 'Running', [bool]$Read = $true, [switch]$SkipNetwork)
+            InModuleScope MspkiHealthCheck -Parameters @{ Open = $Open; Site = $Site; Svc = $Service; Read = $Read; Skip = [bool]$SkipNetwork } {
+                param($Open, $Site, $Svc, $Read, $Skip)
+                Reset-MspkiProbeCache; Reset-MspkiLeadRegistry -LocalDomains @('corp.example.test'); $script:l8Reads = 0
+                Mock Resolve-MspkiDnsName { [pscustomobject]@{ Status = 'Pass'; StatusCode = 'OK'; Addresses = @('192.0.2.30'); ElapsedMs = 1; Error = '' } }
+                Mock Test-MspkiTcpPort { $ok = $Open -contains $Port; [pscustomobject]@{ Target = ('{0}:{1}' -f $HostName, $Port); Status = $(if ($ok) { 'Pass' } else { 'Timeout' }); StatusCode = $(if ($ok) { 'OK' } else { 'TIMEOUT' }); Refused = $false; ElapsedMs = 1; Error = '' } }
+                Mock Get-MspkiWebHostReadTarget { [pscustomobject]@{ HostName = 'web01.corp.example.test'; Local = $false; Allowed = $true; Why = ''; Addresses = @('192.0.2.30') } }
+                Mock Test-MspkiCesServiceAccount { @() }
+                Mock Get-MspkiWebHostState {
+                    $script:l8Reads++
+                    $sites = @(@{ Name = 'Default Web Site'; State = $Site; Bindings = @(@{ Protocol = 'https'; Info = '*:443:' }); RootPool = 'P'; Apps = @(@{ Path = '/'; Pool = 'P' }) })
+                    [pscustomobject]@{ Read = $Read; Service = $(if ($Read) { $Svc } else { '' }); ServiceError = ''; Sites = $(if ($Read) { $sites } else { @() }); Pools = @{ P = 'Started' }; Detail = $(if ($Read) { '' } else { 'Access is denied.' }) }
+                }
+                $url = 'https://enroll.corp.example.test/Example-Sub-CA2_CES_Kerberos/service.svc/CES'
+                $inv = [pscustomobject]@{ CepPolicies = @(); AdContext = [pscustomobject]@{ ForestDomains = @('corp.example.test') }; EnterpriseCAs = @([pscustomobject]@{ Name = 'Example-Sub-CA2'; DnsHostName = 'sub-ca02.corp.example.test'
+                            EnrollmentServers = @([pscustomobject]@{ Url = $url; AuthName = 'Kerberos'; AuthType = 2; Priority = 1; RenewalOnly = $false }) }) }
+                $null = Add-MspkiLead -Url $url -Kind 'CES' -Source 'AD:EnrollmentServices:msPKI-Enrollment-Servers' -Origin 'x' -RelatedCA 'Example-Sub-CA2' -Trust 'Authoritative'
+                $all = @(@(Invoke-MspkiEnrollmentServiceAnalysis -Discovery ([pscustomobject]@{ Inventory = $inv }) -TimeoutSeconds 2 -SkipNetwork:$Skip) | ForEach-Object { $_ })
+                [void](Add-MspkiFindingDiagnosis -Findings $all)
+                $f = @($all | Where-Object { $_.Category -eq 'CES' -and [string]$_.Endpoint -eq $url })
+                [pscustomobject]@{ Bad = @($f | Where-Object Status -eq 'Fail'); Reads = $script:l8Reads; Causes = @($f | Where-Object Status -eq 'Fail' | Select-Object -First 1 | ForEach-Object { $_.Diagnosis.Causes }); Text = (@($f | ForEach-Object { $_.Evidence }) -join "`n") }
+            }
+        }
+    }
+    It 'an administrator, the web service is stopped: that is the first cause, with the reading as its reason' {
+        $r = & $script:step -Service 'Stopped' -Site 'Unknown'
+        $r.Bad.Count | Should -Be 1
+        $r.Text | Should -Match 'the web service \(W3SVC\) is Stopped, so no web site of this server answers'
+        [string]$r.Causes[0].Id | Should -Be 'service-down'
+        (@($r.Causes[0].Because) -join ' ') | Should -Match 'read as stopped on the server in this run'
+    }
+    It 'an administrator, the web site runs: the port is blocked, and the server is not called stopped' {
+        $r = & $script:step
+        $r.Text | Should -Match "'Default Web Site' is Started"
+        [string]$r.Causes[0].Id | Should -Be 'port-closed'
+    }
+    It 'a normal user, and no web port answers: the first cause says that a blocked port looks the same, and the blocked port is the second' {
+        $r = & $script:step -Read $false
+        [string]$r.Causes[0].Id | Should -Be 'service-down'
+        [string]$r.Causes[0].Cause | Should -Match 'firewall'
+        [string]$r.Causes[1].Id | Should -Be 'port-closed'
+    }
+    It 'without the network nothing is read' {
+        (& $script:step -SkipNetwork).Reads | Should -Be 0
+    }
+}

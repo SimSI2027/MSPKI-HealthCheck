@@ -699,5 +699,11 @@ function Invoke-MspkiEnrollmentServiceAnalysis {
             -Message 'No Enrollment Web Service (CES) URL is published on the Enrollment Services objects of the Enterprise CAs.' `
             -Evidence @(('Enterprise CAs checked: {0}' -f @($inv.EnterpriseCAs).Count)) -Notes 'This is normal when CES is not used.'))
     }
+    # LAB-7 (seen live): as for the CRL and CA certificate addresses, what the web server says about itself tells a stopped service from a blocked port.
+    try { $null = Add-MspkiWebSiteStateEvidence -Findings @($findings) -Inventory $inv -TimeoutSeconds $TimeoutSeconds -SkipNetwork:$SkipNetwork }
+    catch {
+        if ($_.Exception -is [System.OperationCanceledException]) { throw }
+        Write-MspkiLog -Level Warning -Message ('Web site state of the enrolment servers not read: {0}' -f $_.Exception.Message)
+    }
     return , $findings.ToArray()
 }

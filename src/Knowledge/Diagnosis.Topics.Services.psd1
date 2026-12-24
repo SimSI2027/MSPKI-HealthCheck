@@ -513,9 +513,9 @@
                    Confirm = @('Open the URL in a browser from a domain computer.')
                    Fix = @('Bind a certificate from the enterprise CA that names the host.')
                    Signals = @(@{ When = 'TlsStatus=Fail|StatusCode=TLS_|TLS to .* failed'; Weight = 25; Because = 'the TLS step failed' }) }
-                @{ Id = 'service-down'; Cause = 'The web server or application pool is stopped, or the host was retired.'
-                   Confirm = @('Test-NetConnection <Host> -Port 443')
-                   Fix = @('Repair the host or remove the stale URL.')
+                @{ Id = 'service-down'; Cause = 'The web server is not there to answer: its web service is stopped, or the server is off or was retired. When nothing answers at all, a firewall that blocks the port looks the same from outside.'
+                   Confirm = @('Test-NetConnection <Host> -Port 443', 'On the server (view only): Get-Service W3SVC. If it runs, look at the firewall instead.')
+                   Fix = @('Start the web service or the server, and find out why it stopped. If the server was retired, remove the address from the CA.')
                    Signals = @(@{ When = 'TcpStatus=Fail|DnsStatus=Fail|TIMEOUT'; Weight = 30; Because = 'the host does not answer at the network level' }
                                @{ When = 'the web service \(W3SVC\) is |the web site that binds [^\n]*'' is Stopped'; Weight = 90; Because = 'the web service or the web site was read as stopped on the server in this run' }) }
                 @{ Id = 'app-pool-stopped'; Cause = 'The application pool behind the address is stopped (WSEnrollmentServer for CES, WSEnrollmentPolicyServer for CEP), or it stops at once because its identity cannot sign in (password out of step, account disabled or locked): IIS answers 503.'
@@ -529,7 +529,8 @@
                 @{ Id = 'port-closed'; Cause = 'The server is on, but this one port does not answer: a firewall, on the server or on the way to it, blocks the port, or the web site behind it is stopped.'
                    Confirm = @('Test-NetConnection <Host> -Port 443, from here and from a computer in the server network.', 'On the server (view only): Get-Website shows the state of the sites; Get-NetFirewallRule -Direction Inbound -Action Block -Enabled True shows rules that block.')
                    Fix = @('Remove the rule that blocks the port (or have the network team open it), or start the web site.')
-                   Signals = @(@{ When = 'accepted a connection in this run, port \d+ did not answer'; Weight = 75; Because = 'another web port of the same server answered in this run' }
+                   Signals = @(@{ When = 'TCP: Timeout'; Weight = 55; Because = 'the port did not answer at all, which is also what a firewall that blocks it looks like' }
+                               @{ When = 'accepted a connection in this run, port \d+ did not answer'; Weight = 75; Because = 'another web port of the same server answered in this run' }
                                @{ When = 'TIMEOUT[\s\S]*the web site that binds [^\n]*'' is Started'; Weight = 75; Because = 'the web site behind the address was read as started on the server in this run' }) }
             ) }
 
