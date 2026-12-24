@@ -51,6 +51,8 @@
 - The same result under every Windows language setting (with Turkish settings some findings were missing).
 - An output folder that is read-only, full, missing or very deep: one plain sentence, not a raw error. `-SkipNetwork` no longer makes a run "incomplete".
 - "Cancel" stops a run within seconds, also while the CRLs are judged. The score ring and the bars follow a theme change during a run.
+- An administrator's run also reads the state of a web server whose PKI address is a second DNS record of a computer with another name (it asks the
+  computer by its own name), so a blocked port, a stopped site and a stopped pool are told apart there too.
 - A run is about a third shorter where servers of the PKI answer on no web port (121 s became 80 s in the test lab, with the same findings): a port
   that let no connection in is waited for once, not once for every address on it.
 - Typing in the filter of Findings is three times as quick with thousands of findings. The Run log reads well with a screen reader.

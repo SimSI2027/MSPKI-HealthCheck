@@ -1321,6 +1321,7 @@ function Add-MspkiWebSiteStateEvidence {
     param([AllowEmptyCollection()][object[]]$Findings = @(), [AllowNull()]$Inventory = $null, [int]$TimeoutSeconds = 5, [switch]$SkipNetwork)
     if ($SkipNetwork) { return 0 }
     $forest = @()
+    $dc = $(if ($null -ne $Inventory -and $null -ne $Inventory.PSObject.Properties['AdContext'] -and $null -ne $Inventory.AdContext -and $null -ne $Inventory.AdContext.PSObject.Properties['DomainController']) { [string]$Inventory.AdContext.DomainController } else { '' })
     $caHosts = @()
     if ($null -ne $Inventory) {
         if ($null -ne $Inventory.PSObject.Properties['AdContext'] -and $null -ne $Inventory.AdContext -and $null -ne $Inventory.AdContext.PSObject.Properties['ForestDomains']) {
@@ -1358,7 +1359,7 @@ function Add-MspkiWebSiteStateEvidence {
             }
         }
         if ($caHosts -contains $h) { continue }
-        $t = Get-MspkiWebHostReadTarget -HostName $h -ForestDomains $forest -TimeoutSeconds $TimeoutSeconds
+        $t = Get-MspkiWebHostReadTarget -HostName $h -ForestDomains $forest -TimeoutSeconds $TimeoutSeconds -DomainController $dc
         if ($null -eq $t -or -not $t.Allowed) { continue }
         if ($caHosts -contains [string]$t.HostName) { continue }
         if ($null -eq $caAddr) {

@@ -130,6 +130,44 @@ function Get-MspkiWebHostState {
     return $res
 }
 
+function Get-MspkiWebHostOwnName {
+    <#
+    .SYNOPSIS
+    The own name of the computer behind an address name that is only a second DNS record (LAB-7, seen live): remote management answers to the
+    computer's own name, not to such a name. Returns that name, or an empty text.
+
+    .DESCRIPTION
+    A name counts only when all of this holds: the address name has no computer account; the other name comes from the reverse DNS of the same
+    address and leads back to it; it is a full name in this forest's DNS domains; and the forest holds a computer account for it. Two or
+    three searches for exactly these names in the global catalog, no enumeration. Cached for the run.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param(
+        [Parameter(Mandatory = $true)][string]$HostName,
+        [AllowEmptyCollection()][string[]]$Addresses = @(),
+        [AllowEmptyCollection()][string[]]$ForestDomains = @(),
+        [Parameter(Mandatory = $true)][string]$DomainController,
+        [int]$TimeoutSeconds = 5
+    )
+    $key = 'ownname|{0}' -f $HostName
+    $cached = Get-MspkiProbeCacheEntry -Key $key
+    if ($null -ne $cached) { return [string]$cached.Name }
+    $name = ''
+    $wait = [math]::Max(5, $TimeoutSeconds * 2)
+    if ([string](Get-MspkiHostComputerAccount -HostName $HostName -Server $DomainController -TimeoutSeconds $wait).State -eq 'NoAccount') {
+        foreach ($a in @($Addresses | Where-Object { $_ } | Select-Object -First 2)) {
+            $r = Resolve-MspkiDnsEntry -HostName $a -TimeoutMs ([math]::Max(1000, $TimeoutSeconds * 1000))
+            if ($null -eq $r -or [string]$r.Status -ne 'Pass' -or @($r.Addresses) -notcontains $a) { continue }
+            $own = ConvertTo-MspkiHostName ([string]$r.CanonicalName)
+            if (-not $own -or $own -eq $HostName -or @($ForestDomains | Where-Object { $_ -and $own.EndsWith('.' + $_) }).Count -eq 0) { continue }
+            if ([string](Get-MspkiHostComputerAccount -HostName $own -Server $DomainController -TimeoutSeconds $wait).State -eq 'AccountExists') { $name = $own; break }
+        }
+    }
+    Set-MspkiProbeCacheEntry -Key $key -Value ([pscustomobject]@{ Name = $name })
+    return $name
+}
+
 function Get-MspkiWebHostReadTarget {
     <#
     .SYNOPSIS
@@ -142,7 +180,9 @@ function Get-MspkiWebHostReadTarget {
     { HostName; Local; Allowed; Why; Addresses }
     #>
     [CmdletBinding()]
-    param([Parameter(Mandatory = $true)][string]$HostName, [AllowEmptyCollection()][string[]]$ForestDomains = @(), [int]$TimeoutSeconds = 5)
+    param([Parameter(Mandatory = $true)][string]$HostName, [AllowEmptyCollection()][string[]]$ForestDomains = @(), [int]$TimeoutSeconds = 5,
+        # With a domain controller: when the name is only a second DNS record of a computer, that computer's own name is read (Get-MspkiWebHostOwnName).
+        [AllowEmptyString()][string]$DomainController = '')
     $h = ConvertTo-MspkiHostName $HostName
     $e = Resolve-MspkiDnsEntry -HostName $h -TimeoutMs ([math]::Max(1000, $TimeoutSeconds * 1000))
     $o = [ordered]@{ HostName = $h; Local = $false; Allowed = $false; Why = ''; Addresses = @() }
@@ -162,7 +202,13 @@ function Get-MspkiWebHostReadTarget {
     $o.Local = ($canon -eq $myName -or $h -eq $myName -or @($o.Addresses | Where-Object { $_ -notmatch '^(127\.|::1$)' -and $mine -contains $_ }).Count -gt 0)
     if ($o.Local) { $o.Allowed = $true; return [pscustomobject]$o }
     $roots = @($ForestDomains | Where-Object { $_ } | ForEach-Object { ([string]$_).ToLowerInvariant().TrimEnd('.') })
-    if (@($roots | Where-Object { $canon -eq $_ -or $canon.EndsWith('.' + $_) }).Count -gt 0) { $o.Allowed = $true }
+    if (@($roots | Where-Object { $canon -eq $_ -or $canon.EndsWith('.' + $_) }).Count -gt 0) {
+        $o.Allowed = $true
+        if ($DomainController -and $canon -eq $h) {
+            $own = Get-MspkiWebHostOwnName -HostName $h -Addresses @($o.Addresses) -ForestDomains $roots -DomainController $DomainController -TimeoutSeconds $TimeoutSeconds
+            if ($own) { $o.HostName = $own }
+        }
+    }
     else { $o.Why = 'the computer is outside this forest''s DNS domains' }
     return [pscustomobject]$o
 }
