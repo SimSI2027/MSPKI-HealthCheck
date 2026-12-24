@@ -391,9 +391,13 @@ BeforeAll {
             # ===== First display (from the key to the servers on show, the way tests\Rel2d.PageSpeed.Tests.ps1 times a page) and the steps
             # on the window's thread; medians of five after a warm-up =====
             $g.MapSync = $false
+            $r.KeptUntilOpened = 0
             $r.ShowMs = [math]::Round((Measure-TestMedianOfFive {
-                        Show-MspkiGuiRunResult -Result $live; [void](Wait-MspkiGuiMapIdle); Wait-MspkiGuiIdle -Rounds 2
+                        # The run is shown while another page is read: the servers are read in the background and kept; the page builds its
+                        # cards when it is opened (so the first show of a result pays nothing for a page nobody looks at).
                         Select-MspkiGuiTab -Index 0; [void](Wait-MspkiGuiMapIdle); Wait-MspkiGuiIdle -Rounds 2
+                        Show-MspkiGuiRunResult -Result $live; [void](Wait-MspkiGuiMapIdle); Wait-MspkiGuiIdle -Rounds 2
+                        if ($m.ListReady -and $m.Pending -and $ui.MgServers.Items.Count -eq 0) { $r.KeptUntilOpened++ }
                         $sw = [Diagnostics.Stopwatch]::StartNew()
                         [void](Invoke-MspkiGuiShortcut -Key 'M' -Ctrl $true -Alt $false -Shift $true)
                         [void](Wait-MspkiGuiMapIdle); Wait-MspkiGuiIdle -Rounds 2
@@ -809,6 +813,9 @@ Describe 'MIG-GUI: speed' {
         Write-Host ('    Plan a migration: on show with its servers in {0} ms; servers applied in {1} ms; a plan applied in {2} ms; a state of the map in {3} ms (medians of five)' -f $script:W.ShowMs, $script:W.ApplyListMs, $script:W.ApplyPlanMs, $script:W.StateMs)
         $script:W.ShowMs | Should -BeLessOrEqual 120 -Because 'the servers are read in the background when the results are shown, so the page opens with them'
         $script:W.ShowServers | Should -BeGreaterThan 1
+    }
+    It 'an answer that arrives while another page is read is kept, and the cards are built when the page is opened' {
+        $script:W.KeptUntilOpened | Should -Be 6 -Because 'the warm-up and the five samples each showed a run with the Overview on show'
     }
     It 'the servers and a plan are applied on the window''s thread within the window''s limit (the engine''s work is in the background)' -Tag 'Perf' {
         $script:W.ApplyListMs | Should -BeLessOrEqual (Get-TestPerfBudget -Budget 150)

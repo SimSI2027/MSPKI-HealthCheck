@@ -22,7 +22,7 @@ $script:MspkiGuiMigCompareGlyph = @{
 $script:MspkiGuiMigKindGlyph = @{ Server = 0xE977; CA = 0xEB95; Key = 0xE8D7; Database = 0xE8F1; Role = 0xE968; Address = 0xE774; Alias = 0xE71B; Template = 0xE8A5; Consumers = 0xE716 }
 # The looks an object of the Migration view can have in one of the three states, each with its icon and its word (shape and word, then colour).
 $script:MspkiGuiMigLook = @{
-    Active = @(0, ''); Planned = @(0xE710, 'Not built yet'); Building = @(0xE90F, 'Being set up'); Stopped = @(0xE769, 'Stopped'); Off = @(0xE7E8, 'Switched off')
+    Active = @(0, ''); Planned = @(0xE710, 'Not built yet'); Building = @(0xE90F, 'Being set up'); Stopped = @(0xE769, 'Stopped'); Off = @(0xEA3A, 'Switched off')
     Moving = @(0xE72A, 'Moves now'); Waiting = @(0xE769, 'Waits'); Coexist = @(0xE823, 'Must keep answering'); Check = @(0xE762, 'Check by hand')
 }
 $script:MspkiGuiMigStateTitle = [ordered]@{ Now = 'Now'; During = 'During cutover'; After = 'After' }

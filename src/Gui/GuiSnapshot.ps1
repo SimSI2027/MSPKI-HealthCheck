@@ -351,7 +351,7 @@ function Get-MspkiGuiSnapshotExpectedPage {
     # MIG-GUI: the planner's page (62 to 66, 97) and the Migration view of the Discovery map (67, 97a).
     if ($n -ge 62 -and $n -le 66) { return 'TabMigration' }
     if ($n -eq 67 -or $Name -like '97a-*') { return 'TabMap' }
-    if ($n -eq 97) { return 'TabMigration' }
+    if ($Name -like '97-high-contrast-migration*') { return 'TabMigration' }
     if ($n -ge 45 -and $n -le 49) { return 'TabPki' }
     if ($n -ge 70 -and $n -le 79) { return 'TabObjects' }
     if ($n -ge 80 -and $n -le 89) { return 'TabServices' }

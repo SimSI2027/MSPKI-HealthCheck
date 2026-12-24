@@ -63,8 +63,10 @@ in all three states (columns: servers; CA, key, database and roles; addresses; a
 ## 4. As built (what the session added to the design)
 
 - **The servers are read when the results are shown**, in the background worker, with the rows of the Timeline and of "CAs and
-  templates": the page opens with them (measured: 6 to 12 ms from the key to the servers on show, median of five; the limit is 120 ms).
-  Nothing of the planner runs on the window's thread except putting the answer on the page.
+  templates". The answer is kept, and the page builds its cards when it is opened (or at once, when it is the page on show): the
+  first full suite showed that building them during the first show of a result kept the window without input for 171 ms (limit 166);
+  with the answer kept it is 150 ms, as before this page existed. Measured from the key to the servers on show, median of five, each
+  on a newly shown run: 91 ms (limit 120); about 6 ms every time after that.
 - **The planner's answers carry their own request numbers.** Showing results starts a new generation of background work, which drops
   what was asked before; the planner asks in the last step of the show and judges its answers by its own numbers.
 - **Twelve pages at the minimum height:** in a short window each line of the page list is 2 px lower, so the last page is not cut.
@@ -84,7 +86,10 @@ in all three states (columns: servers; CA, key, database and roles; addresses; a
   empty; a request made too early in the show was dropped; the page list was 12 px too tall at the minimum height; a selected object
   of the map failed the contrast audit; the icon of "Make the plan" had the colour of its button; the legend's order badge had no
   ground the audit could see; the step lists kept their rows' old width after the window was made smaller (7 px of the tick cut);
-  marks missing from spoken names; rules that do not apply were not shown; a step without a way back showed nothing.
+  marks missing from spoken names; rules that do not apply were not shown; a step without a way back showed nothing. The first full
+  suite found six more: the first show of a result was held 171 ms by the planner's cards; a font size outside the type ramp and
+  four bold texts (one weight for emphasis: SemiBold); a power-button icon for "Switched off" (now a ring); the rows of the map's
+  list named in a shared style instead of in the list; a snapshot frame of the Findings page claimed as the planner's.
 
 ## 5. Decided against
 

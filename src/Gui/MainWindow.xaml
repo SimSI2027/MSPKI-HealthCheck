@@ -1946,14 +1946,14 @@
                               <Rectangle x:Name="Card" RadiusX="7" RadiusY="7" Fill="Transparent" Stroke="{DynamicResource B.BorderStrong}" StrokeThickness="1.5" IsHitTestVisible="False"/>
                               <!-- The order in the cutover: a number in a circle, on the corner. -->
                               <Border x:Name="BadgePart" Width="24" Height="24" CornerRadius="12" Background="{DynamicResource B.Text}" BorderBrush="{DynamicResource B.Text}" BorderThickness="1.5" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="-11,-11,0,0">
-                                <TextBlock x:Name="BadgeNum" Text="{Binding Badge}" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource B.Card}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                <TextBlock x:Name="BadgeNum" Text="{Binding Badge}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource B.Card}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                               </Border>
                               <!-- A blocker: an octagon on the other corner, and the word. -->
                               <StackPanel x:Name="BlockPart" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-11,-6,0" Visibility="Collapsed">
                                 <Border Background="{DynamicResource B.Card}" BorderBrush="{DynamicResource B.BadLine}" BorderThickness="1" CornerRadius="3" Padding="5,1">
                                   <StackPanel Orientation="Horizontal">
                                     <Polygon Points="5,0 11,0 16,5 16,11 11,16 5,16 0,11 0,5" Fill="{DynamicResource B.BadFore}" Width="16" Height="16" Margin="0,0,5,0"/>
-                                    <TextBlock Text="Blocker" FontSize="12" FontWeight="Bold"/>
+                                    <TextBlock Text="Blocker" FontSize="12" FontWeight="SemiBold"/>
                                   </StackPanel>
                                 </Border>
                               </StackPanel>
@@ -2029,7 +2029,7 @@
                               </Button>
                             </StackPanel>
                             <WrapPanel x:Name="MapMigLegend" VerticalAlignment="Center">
-                              <StackPanel Orientation="Horizontal" Margin="0,2,14,2"><Border Width="16" Height="16" CornerRadius="8" Background="{DynamicResource B.Text}" Margin="0,0,6,0"><TextBlock Text="1" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource B.Card}" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border><TextBlock Text="Order in the cutover" Style="{StaticResource Small}"/></StackPanel>
+                              <StackPanel Orientation="Horizontal" Margin="0,2,14,2"><Border Width="16" Height="16" CornerRadius="8" Background="{DynamicResource B.Text}" Margin="0,0,6,0"><TextBlock Text="1" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource B.Card}" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border><TextBlock Text="Order in the cutover" Style="{StaticResource Small}"/></StackPanel>
                               <StackPanel Orientation="Horizontal" Margin="0,2,14,2"><Rectangle Width="18" Height="12" RadiusX="3" RadiusY="3" Stroke="{DynamicResource B.BorderStrong}" StrokeThickness="1.5" StrokeDashArray="3 2" Margin="0,0,6,0"/><TextBlock Text="Not built, stopped or off" Style="{StaticResource Small}"/></StackPanel>
                               <StackPanel Orientation="Horizontal" Margin="0,2,14,2"><Grid Width="20" Height="14" Margin="0,0,6,0"><Rectangle RadiusX="4" RadiusY="4" Stroke="{DynamicResource B.InfoData}" StrokeThickness="1.2"/><Rectangle Margin="3" RadiusX="2" RadiusY="2" Stroke="{DynamicResource B.InfoData}" StrokeThickness="1.2"/></Grid><TextBlock Text="Must keep answering" Style="{StaticResource Small}"/></StackPanel>
                               <StackPanel Orientation="Horizontal" Margin="0,2,14,2"><Polygon Points="4,0 9,0 13,4 13,9 9,13 4,13 0,9 0,4" Fill="{DynamicResource B.BadFore}" Width="13" Height="13" Margin="0,0,6,0"/><TextBlock Text="Blocker" Style="{StaticResource Small}"/></StackPanel>
@@ -2068,9 +2068,10 @@
                                 </DataTemplate>
                               </ItemsControl.ItemTemplate>
                             </ItemsControl>
-                            <ListBox x:Name="MapMigNodes" ItemContainerStyle="{StaticResource MigNode}" Background="Transparent" BorderThickness="0" SelectionMode="Single" KeyboardNavigation.DirectionalNavigation="Contained"
+                            <ListBox x:Name="MapMigNodes" Background="Transparent" BorderThickness="0" SelectionMode="Single" KeyboardNavigation.DirectionalNavigation="Contained"
                                      AutomationProperties.Name="The plan on the map" AutomationProperties.HelpText="Arrow keys move between objects and Enter opens one. Ctrl and plus or minus zoom, Ctrl and 0 fits the plan.">
-                              <ListBox.Template><ControlTemplate TargetType="ListBox"><ItemsPresenter/></ControlTemplate></ListBox.Template>
+                              <ListBox.ItemContainerStyle><Style TargetType="ListBoxItem" BasedOn="{StaticResource MigNode}"><Setter Property="AutomationProperties.Name" Value="{Binding AutomationName}"/></Style></ListBox.ItemContainerStyle>
+                                            <ListBox.Template><ControlTemplate TargetType="ListBox"><ItemsPresenter/></ControlTemplate></ListBox.Template>
                               <ListBox.ItemsPanel><ItemsPanelTemplate><Canvas/></ItemsPanelTemplate></ListBox.ItemsPanel>
                             </ListBox>
                           </Grid>
@@ -5059,7 +5060,7 @@
                                   </DockPanel>
                                   <ItemsControl x:Name="MgFillList" ItemsSource="{Binding Fill}" Focusable="False" IsTabStop="False" Margin="22,6,0,0" AutomationProperties.Name="Values to fill in">
                                     <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-                                    <ItemsControl.ItemTemplate><DataTemplate><Border Style="{StaticResource MgFill}"><TextBlock Text="{Binding}" Style="{StaticResource Mono}" FontWeight="Bold" Foreground="{DynamicResource B.Text}"/></Border></DataTemplate></ItemsControl.ItemTemplate>
+                                    <ItemsControl.ItemTemplate><DataTemplate><Border Style="{StaticResource MgFill}"><TextBlock Text="{Binding}" Style="{StaticResource Mono}" FontWeight="SemiBold" Foreground="{DynamicResource B.Text}"/></Border></DataTemplate></ItemsControl.ItemTemplate>
                                   </ItemsControl>
                                 </StackPanel>
                                 <TextBlock Text="Expected result" Style="{StaticResource MgPart}"/>

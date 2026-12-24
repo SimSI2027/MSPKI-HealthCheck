@@ -1999,8 +1999,8 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
   coexistence marked by shape and words, evidence on every object, the steps beside it. Nothing moves when Windows animations are off.
 - A results file opened from disk gives a plan for reading only (no copy, no export), the same boundary as fix scripts. The page plans and never acts; score and exit code
   are untouched. Engine rules, verdict logic, runbook content, catalog and score were not changed.
-- Decisions recorded: the servers are read in the background when results are shown (the page opens in 6 to 12 ms, limit 120); the planner's answers carry their own
-  request numbers; "fit" shows a tall plan at the width and scrolls down (whole only at 80 % or more); a selected object's order badge is outlined.
+- Decisions recorded: the servers are read in the background when results are shown and the page builds its cards when it is opened (first opening on a new result
+  91 ms, limit 120; about 6 ms after that; the first show of a result is not held longer than before); the planner's answers carry their own request numbers; "fit" shows a tall plan at the width and scrolls down (whole only at 80 % or more); a selected object's order badge is outlined.
 - Tests: `tests/MigGui.View.Tests.ps1` (49), `tests/MigGui.Window.Tests.ps1` (65), the planner's places in the rubric, cut-text, selection and speed audits, the frame tool
   in `tests/Fix3.ReviewSet.Tests.ps1`, the documents in `tests/Docs.Tests.ps1`. Defects the tests found first are listed in `docs/MIG-GUI.md` section 4.
 - Found by reading the frames and repaired, red then green: "Make the plan" was two screens below the fold with ten servers (now a bar under the list); every

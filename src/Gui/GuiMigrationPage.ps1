@@ -12,7 +12,7 @@ function Get-MspkiGuiMigrationState {
     $g = $script:MspkiGui
     if ($null -eq $g.Migration) {
         $g.Migration = @{
-            Stale = $true; Loaded = $false; Seq = 0; Asked = @{}; ListReady = $false; ListError = ''; Knowledge = $null; Servers = @(); Runs = @()
+            Stale = $true; Loaded = $false; Seq = 0; Asked = @{}; ListReady = $false; ListError = ''; Knowledge = $null; Servers = @(); Runs = @(); Pending = $false; StoredPlan = $false
             Selected = ''; Plan = $null; View = $null; Busy = ''; Step = 'Choose'; PhaseId = ''; StepId = ''; Evidence = $null; EvidenceFor = ''
             Compare = $null; ComparePath = ''; ExportFolder = ''; Ticks = @{}; Silent = $false
             MapState = 'Now'; MapNode = ''; MapLit = @(); MapZoom = 0.0; MapAuto = $true; MapFor = $null; MapSeq = @()
@@ -84,7 +84,7 @@ function Reset-MspkiGuiMigrationPage {
     $ui = $g.Ui
     if ($null -eq $ui.TabMigration) { return }
     $m = Get-MspkiGuiMigrationState
-    $m.Stale = $false; $m.ListReady = $false; $m.ListError = ''; $m.Servers = @(); $m.Runs = @(); $m.Selected = ''; $m.Plan = $null; $m.View = $null; $m.Busy = ''
+    $m.Stale = $false; $m.ListReady = $false; $m.ListError = ''; $m.Servers = @(); $m.Runs = @(); $m.Selected = ''; $m.Plan = $null; $m.View = $null; $m.Busy = ''; $m.Pending = $false; $m.StoredPlan = $false
     $m.Step = 'Choose'; $m.PhaseId = ''; $m.StepId = ''; $m.Evidence = $null; $m.EvidenceFor = ''; $m.Compare = $null; $m.ComparePath = ''; $m.ExportFolder = ''; $m.Ticks = @{}
     $m.MapState = 'Now'; $m.MapNode = ''; $m.MapLit = @(); $m.MapAuto = $true; $m.MapFor = $null; $m.MapSeq = @(); $m.Asked = @{}
     $m.Silent = $true
@@ -150,6 +150,7 @@ function Update-MspkiGuiMigrationPage {
     $ui = $g.Ui
     if ($null -eq $ui.TabMigration) { return }
     $m = Get-MspkiGuiMigrationState
+    if ($m.Pending) { Show-MspkiGuiMigrationList }
     if (-not $m.Stale -and -not $Force) { return }
     Show-MspkiGuiMigrationEmpty
     if ($null -eq $g.Data) { $m.Stale = $false; return }
@@ -158,6 +159,24 @@ function Update-MspkiGuiMigrationPage {
     $m.Stale = $false
     $cur = ''; if ($null -ne $g.Data.PSObject.Properties['ResultsPath'] -and $g.Data.ResultsPath) { $cur = [string]$g.Data.ResultsPath }
     Request-MspkiGuiMigrationJob -Kind MigList -Options @{ Root = [string]$g.OutputRoot; Current = $cur }
+}
+
+function Show-MspkiGuiMigrationList {
+    <#
+    .SYNOPSIS
+    Puts the servers of the run on the page, and the plan the run itself made when there is one. The background answer is kept until the
+    page (or the Migration view of the map) is on show: this is called when the answer arrives there, else when the page is opened.
+    #>
+    [CmdletBinding()]
+    param()
+    $m = Get-MspkiGuiMigrationState
+    if (-not $m.Pending) { return }
+    $m.Pending = $false
+    if (-not $m.ListError) {
+        Show-MspkiGuiMigrationChoice
+        if ($m.StoredPlan -and $null -ne $m.View) { $m.StoredPlan = $false; Show-MspkiGuiMigrationPlan; Set-MspkiGuiMigrationStep -Step Answer }
+    }
+    Show-MspkiGuiMigrationEmpty
 }
 
 function Complete-MspkiGuiMigrationJob {
@@ -179,14 +198,14 @@ function Complete-MspkiGuiMigrationJob {
             $m.ListReady = $true; $m.ListError = $err
             if (-not $err) {
                 $m.Knowledge = $Result.Knowledge; $m.Servers = @($Result.Servers); $m.Runs = @($Result.Runs)
-                Show-MspkiGuiMigrationChoice
                 if ($null -ne $Result.PSObject.Properties['Stored'] -and $null -ne $Result.Stored -and $null -ne $Result.View -and [string]$Result.View.State -eq 'Ready') {
-                    $m.Plan = $Result.Stored; $m.View = $Result.View; $m.Selected = [string]$Result.View.SubjectId
-                    Show-MspkiGuiMigrationPlan
-                    Set-MspkiGuiMigrationStep -Step Answer
+                    $m.Plan = $Result.Stored; $m.View = $Result.View; $m.Selected = [string]$Result.View.SubjectId; $m.StoredPlan = $true
                 }
             }
-            Show-MspkiGuiMigrationEmpty
+            # The answer is kept; the cards are built when the page (or the Migration view of the map) is on show. An answer that arrives
+            # while another page is read costs the window's thread nothing (it arrives during the first show of every result).
+            $m.Pending = $true
+            if ([object]::ReferenceEquals($ui.Tabs.SelectedItem, $ui.TabMigration) -or ($null -ne $ui.MapMigPanel -and $ui.MapMigPanel.IsVisible)) { Show-MspkiGuiMigrationList }
         }
         { $_ -in @('MigPlan', 'MigView') } {
             $m.Busy = ''
