@@ -945,7 +945,7 @@ function Get-MspkiGuiIssuedView {
         (& $tile 'Next 90 days' 'Expire within 90 days of the run' $tot.E90 'q:exp90' 'Neutral' 'Issued, not revoked, and ending within 90 days of the run (includes the 60-day ones).'),
         (& $tile 'On no CA' 'From a template that is on no CA now' $tot.Unpub 'q:unpub' $(if ($tot.Unpub -gt 0) { 'Warn' } else { 'Neutral' }) 'Certificates whose template no CA publishes now: they cannot be renewed from that template.'),
         (& $tile 'Revoked' 'Revoked' $tot.Revoked 'q:revoked' 'Neutral' 'Certificates the CA has revoked.'),
-        (& $tile 'Expired' 'Expired before the run' $tot.Expired 'q:expired' 'Neutral' 'Certificates whose validity ended before the run.')
+        (& $tile 'Expired' 'Expired before the run' $tot.Expired 'q:expired' 'Neutral' 'Certificates whose validity ended before the run. Revoked ones are counted under Revoked.')
     )
     $top = { param($table, [string]$prefix) $max = 1; foreach ($v in $table.Values) { if ($v -gt $max) { $max = $v } }
         @($table.Keys | Sort-Object @{ Expression = { $table[$_] }; Descending = $true }, @{ Expression = { $_ } } | Select-Object -First 10 | ForEach-Object { [pscustomobject]@{ Name = [string]$_; Count = [int]$table[$_]; CountText = (& $fmt ([int]$table[$_])); Tag = ($prefix + [string]$_); Share = [math]::Round(100.0 * $table[$_] / $max); Say = ('{0}: {1}' -f $_, (& $fmt ([int]$table[$_]))) } }) }
@@ -1305,7 +1305,7 @@ function Get-MspkiGuiIssuedFilter {
     if ($Quick -match '^q:exp(30|60|90)$') { [void]$parts.Add(("Status = 'Issued' AND ValidTo > {0} AND ValidTo <= {1}" -f $now, (& $date $AsOf.AddDays([int]$Matches[1])))) }
     elseif ($Quick -eq 'q:unpub') { [void]$parts.Add('Unpublished = true') }
     elseif ($Quick -eq 'q:revoked') { [void]$parts.Add("Status = 'Revoked'") }
-    elseif ($Quick -eq 'q:expired') { [void]$parts.Add(('ValidTo <= {0}' -f $now)) }
+    elseif ($Quick -eq 'q:expired') { [void]$parts.Add(('ValidTo <= {0} AND Status <> ''Revoked''' -f $now)) }
     elseif ($Quick.StartsWith('qt:')) { $v = $Quick.Substring(3); if ($v -eq '(no template)') { [void]$parts.Add("(Template = '' OR Template IS NULL)") } else { [void]$parts.Add(("Template = '{0}'" -f (ConvertTo-MspkiGuiFilterLiteral -Text $v))) } }
     elseif ($Quick.StartsWith('qr:')) { [void]$parts.Add(("Requester = '{0}'" -f (ConvertTo-MspkiGuiFilterLiteral -Text $Quick.Substring(3)))) }
     return ($parts -join ' AND ')

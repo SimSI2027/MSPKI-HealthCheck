@@ -35,7 +35,7 @@ $script:MspkiIssuedDbReader = {
             while ($cols.Next() -ne -1) {
                 $name = [string]$cols.GetName()
                 $val = $cols.GetValue(0)
-                if ($val -is [datetime]) { $val = $val.ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ') }
+                if ($val -is [datetime]) { if ($val.Kind -eq 'Unspecified') { $val = [datetime]::SpecifyKind($val, 'Utc') }; $val = $val.ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ') }   # the CA view returns UTC without saying so
                 $rec[$name.ToLowerInvariant()] = [string]$val
             }
             [void]$result.Rows.Add($rec)
@@ -125,7 +125,7 @@ function Get-MspkiIssuedCertificateSummary {
         if ($r.Template -and -not $pub.ContainsKey(([string]$r.Template).ToLowerInvariant())) { $unpubCount++; $unpub[[string]$r.Template] = $true }
         $na = [datetime]::MinValue
         if ([datetime]::TryParse([string]$r.NotAfter, [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::AdjustToUniversal -bor [Globalization.DateTimeStyles]::AssumeUniversal, [ref]$na)) {
-            if ($na -le $Now) { $s.Expired++ }
+            if ($na -le $Now) { if ($r.Status -ne 'Revoked') { $s.Expired++ } }
             elseif ($r.Status -ne 'Revoked') {
                 $s.Valid++
                 $stillValid = $true

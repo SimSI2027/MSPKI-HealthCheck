@@ -12,7 +12,7 @@ $script:MspkiNdesTemplateNames = @(
 # Runs inside a separate runspace (Invoke-MspkiTimeLimitedScript), so it must be self-contained. One read-only view
 # per template key: issued certificates (Disposition 20) of that template; columns are plain text and dates.
 $script:MspkiNdesDbReader = {
-    param([string]$Config, [string[]]$TemplateKeys, [int]$MaxRows)
+    param([string]$Config, [string[]]$TemplateKeys, [int]$MaxRows, $StandIn = $null)
     $result = @{ Rows = (New-Object System.Collections.ArrayList); Errors = (New-Object System.Collections.ArrayList); Fatal = $null; Trace = (New-Object System.Collections.ArrayList) }
     function Get-MspkiReaderError($err) {
         $e = $err.Exception
@@ -24,7 +24,7 @@ $script:MspkiNdesDbReader = {
     foreach ($key in $TemplateKeys) {
         $sw = [System.Diagnostics.Stopwatch]::StartNew()
         try {
-            $view = New-Object -ComObject CertificateAuthority.View
+            $view = $(if ($null -ne $StandIn) { $StandIn } else { New-Object -ComObject CertificateAuthority.View })
             $view.OpenConnection($Config)
             $view.SetResultColumnCount($columns.Count)
             foreach ($c in $columns) { $view.SetResultColumn($view.GetColumnIndex($false, $c)) }
@@ -40,7 +40,7 @@ $script:MspkiNdesDbReader = {
                 while ($cols.Next() -ne -1) {
                     $name = [string]$cols.GetName()
                     $val = $cols.GetValue(0)
-                    if ($val -is [datetime]) { $val = $val.ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ') }
+                    if ($val -is [datetime]) { if ($val.Kind -eq 'Unspecified') { $val = [datetime]::SpecifyKind($val, 'Utc') }; $val = $val.ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ') }   # the CA view returns UTC without saying so
                     $rec[$name.ToLowerInvariant()] = [string]$val
                 }
                 [void]$result.Rows.Add($rec)
