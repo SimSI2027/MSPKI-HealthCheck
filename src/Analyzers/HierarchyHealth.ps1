@@ -645,6 +645,14 @@ function New-MspkiNtAuthOwnerFinding {
     return (New-MspkiHierarchyFinding -P $p -EntityIds $ids)
 }
 
+function Get-MspkiNextCrlEvidence {
+    # LAB-9: the day by which a root that is off must be started to sign its next CRL: some days before the CRL runs out, and for a CRL that lasts
+    # only days the last quarter of its life. One rule for the findings and the Timeline, which reads this line.
+    param([Parameter(Mandatory = $true)][datetime]$NextUpdate, [double]$LifeDays = -1, [int]$WarningDays = 14)
+    $by = $NextUpdate.AddDays(-$(if ($LifeDays -gt 0) { [math]::Min($WarningDays, $LifeDays * 0.25) } else { $WarningDays }))
+    return [pscustomobject]@{ By = $by; Text = ('Sign the next CRL by: {0:yyyy-MM-ddTHH:mm:ssZ} (this one runs out {1:yyyy-MM-ddTHH:mm:ssZ})' -f $by, $NextUpdate) }
+}
+
 function Test-MspkiOfflineRootCrl {
     <#
     .SYNOPSIS
@@ -670,7 +678,7 @@ function Test-MspkiOfflineRootCrl {
     )
     $ids = @(@((Get-MspkiEntityId -Type 'CACertificate' -Key $Thumbprint), $CrlId) | Where-Object { $_ -and $_ -ne 'cacert:' })
     $p = @{ Category = 'CRL'; Role = 'StandaloneRoot'; Target = $RootName; RelatedCA = $RootName; Sources = @('Analysis:OfflineRoot'); Confidence = 'Confirmed' }
-    $note = 'An offline root signs its CRL only when an administrator starts it. When the CRL''s next-update time passes, every client that checks revocation rejects every certificate under this root, including the issuing CAs.'
+    $note = 'An offline root signs its CRL only when an administrator starts it. When the CRL''s next-update time passes, every client that checks revocation rejects every certificate under this root, including the issuing CAs, and the CAs under it do not start again after a restart.'
     if (($null -eq $NextUpdate -or $NextUpdate -eq '') -and -not $HasCaUnder) {
         $p.Confidence = 'Referenced'
         $p += @{ Status = 'Information'; StatusCode = 'OK'
@@ -695,19 +703,21 @@ function Test-MspkiOfflineRootCrl {
     $life = $(if ($begin) { (($next - ([datetime]$begin).ToUniversalTime()).TotalDays) } else { -1 })
     $left = ($next - $Now).TotalDays
     $ev += @(('Next update: {0:yyyy-MM-ddTHH:mm:ssZ} ({1:N1} days left)' -f $next, $left), ('Lifetime of the {1}: {0:N1} days' -f $life, $what))
+    $sign = Get-MspkiNextCrlEvidence -NextUpdate $next -LifeDays $life -WarningDays $WarningDays
+    $ev += $sign.Text
     $p += @{ Evidence = $ev; Notes = $note }
     if ($left -le 0) {
         $p += @{ Status = 'Critical'; StatusCode = 'OBJECT_EXPIRED'; Severity = 'High'; Message = ('The {2} of the offline root {0} expired {1:N1} days ago.{3}' -f $RootName, -$left, $what, $also); Remediation = 'Start the offline root now, sign a new CRL, and copy it to every CDP location.' }
     }
     # Warn WarningDays before expiry, but never earlier than the last quarter of a short-lived CRL (that case is the lifetime warning).
     elseif ($left -lt $(if ($life -gt 0) { [math]::Min($WarningDays, $life * 0.25) } else { $WarningDays })) {
-        $p += @{ Status = 'Warning'; StatusCode = 'OBJECT_EXPIRING'; Severity = 'High'; Message = ('The {2} of the offline root {0} expires in {1:N1} days.{3}' -f $RootName, $left, $what, $also); Remediation = 'Schedule the offline root ceremony: sign a new CRL and copy it to every CDP location before it expires.' }
+        $p += @{ Status = 'Warning'; StatusCode = 'OBJECT_EXPIRING'; Severity = 'High'; Message = ('The {2} of the offline root {0} expires in {1:N1} days, on {4:yyyy-MM-dd}: sign the next one now.{3}' -f $RootName, $left, $what, $also, $next); Remediation = 'Schedule the offline root ceremony: sign a new CRL and copy it to every CDP location before it expires.' }
     }
     elseif ($life -ge 0 -and $life -lt $MinimumLifetimeDays) {
         $p += @{ Status = 'Warning'; StatusCode = 'CONFIG_RISK'; Severity = 'Medium'; Message = ('The offline root {0} issues CRLs that last only {1:N1} days: the root must be started that often, and one missed date stops the whole hierarchy.{2}' -f $RootName, $life, $also); Remediation = 'Give the root CRL a longer validity (typically 6-12 months) with an overlap period (CRLPeriod/CRLOverlapPeriod) and no delta CRL (CRLDeltaPeriodUnits 0), and calendar the renewal.' }
     }
     else {
-        $p += @{ Status = 'Pass'; StatusCode = 'OK'; Message = ('The CRL of the offline root {0} lasts {1:N0} days and has {2:N0} days left.' -f $RootName, $life, $left) }
+        $p += @{ Status = 'Pass'; StatusCode = 'OK'; Message = ('The CRL of the offline root {0} lasts {1:N0} days and has {2:N0} days left. Sign the next one by {3:yyyy-MM-dd}.' -f $RootName, $life, $left, $sign.By) }
     }
     return (New-MspkiHierarchyFinding -P $p -EntityIds $ids)
 }
@@ -740,6 +750,7 @@ function Test-MspkiOnlineRootCrl {
     $under = @($CasUnder | Where-Object { $_ } | Sort-Object -Unique) -join ', '
     $span = { param([double]$d) if ($d -lt 2) { '{0:N0} hours' -f ($d * 24) } else { '{0:N1} days' -f $d } }
     $lasts = & $span $life
+    $ends = $next
     $why = ''
     $ev = @(('Base CRL: lasts {0}. Next update: {1:yyyy-MM-ddTHH:mm:ssZ} ({2})' -f $lasts, $next, $(if ($next -gt $Now) { (& $span ($next - $Now).TotalDays) + ' left' } else { 'expired' })))
     if ($DeltaThisUpdate -and $DeltaNextUpdate) {
@@ -748,7 +759,9 @@ function Test-MspkiOnlineRootCrl {
         $ev += ('Delta CRL: lasts {0}. Next update: {1:yyyy-MM-ddTHH:mm:ssZ}' -f (& $span $deltaLife), $dn)
         # Seen on a real CA: with the delta CRL expired and the base CRL still valid, Certificate Services of the CA below did not start (0x80092013).
         if ($deltaLife -lt $life) { $why = (' Its base CRL lasts {0}, but it names a delta CRL that lasts only {1}, and Windows needs both.' -f $lasts, (& $span $deltaLife)); $life = $deltaLife; $lasts = & $span $life }
+        if ($dn -lt $ends) { $ends = $dn }
     }
+    $ev += (Get-MspkiNextCrlEvidence -NextUpdate $ends -LifeDays $life).Text
     $ev += ('CA(s) under this root: {0}' -f $under)
     $p = @{ Category = 'CRL'; Role = 'EnterpriseRoot'; Target = $RootName; RelatedCA = $RootName; Sources = @('Analysis:RootOutage'); Confidence = 'Confirmed'; Evidence = $ev
         Notes = 'A CA checks the revocation of its own certificate each time its service starts. For that it needs a CRL of the CA above it that is still valid, and the delta CRL too when the base CRL names one; the CA above it does not have to be on.' }

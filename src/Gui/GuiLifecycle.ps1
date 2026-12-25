@@ -61,6 +61,20 @@ function Get-MspkiGuiCnOf {
     return $Dn
 }
 
+function Get-MspkiGuiNextCrlMap {
+    # LAB-9: finding id -> the day by which that root must sign its next CRL, and the day its CRL runs out, as the run's own finding says (its evidence
+    # line "Sign the next CRL by"). Off: the root is an offline root; otherwise it is on, and the dates count when somebody switches it off.
+    param([AllowNull()][AllowEmptyCollection()][object[]]$Findings = @())
+    $map = @{}
+    foreach ($f in $Findings) {
+        if ($null -eq $f -or [string]$f.Category -ne 'CRL') { continue }
+        $off = $false; $on = $false; foreach ($s in $f.Sources) { if ([string]$s -eq 'Analysis:OfflineRoot') { $off = $true } elseif ([string]$s -eq 'Analysis:RootOutage') { $on = $true } }
+        if (-not $off -and -not $on) { continue }
+        foreach ($e in $f.Evidence) { if ([string]$e -match '^Sign the next CRL by: (\S+) \(this one runs out (\S+)\)$') { $by = $Matches[1]; $end = $Matches[2]; $map[[string]$f.Id] = @{ By = (ConvertTo-MspkiGuiDateTime -Value $by); End = (ConvertTo-MspkiGuiDateTime -Value $end); Off = $off }; break } }
+    }
+    return $map
+}
+
 function Get-MspkiGuiLifecycleModel {
     <#
     .SYNOPSIS
@@ -77,7 +91,9 @@ function Get-MspkiGuiLifecycleModel {
     [CmdletBinding()]
     param([AllowNull()]$Index, [hashtable]$FindingStatus = @{}, [Parameter(Mandatory = $true)][datetime]$Now, [AllowNull()]$RunInfo = $null, [AllowNull()]$Coverage = $null,
         # Finding id -> status code, when the caller has it: a CRL whose finding is PUBLICATION_OVERDUE is shown as overdue.
-        [hashtable]$FindingCode = @{})
+        [hashtable]$FindingCode = @{},
+        # Finding id -> the day by which a root must sign its next CRL (Get-MspkiGuiNextCrlMap).
+        [hashtable]$FindingNext = @{})
     if ($null -eq $Index) { return $null }
     if ($Now.Kind -eq [DateTimeKind]::Local) { $Now = $Now.ToUniversalTime() }
     $graceMin = 60
@@ -294,7 +310,18 @@ function Get-MspkiGuiLifecycleModel {
         if ($state -eq 'New CRL overdue') { $tip += ' That time has passed and this run saw no newer CRL.' }
         $bad = 0; foreach ($cp in $copies) { if ($cp.Tone -eq 'Bad' -or $cp.Tone -eq 'Warn') { $bad++ } }
         if ($copies.Count -gt 0) { $tip += ' Copies: {0} read, {1} with a problem.' -f $copies.Count, $bad }
-        [void]$gp.Crls.Add([pscustomobject]@{ Id = $id; Kind = 'Crl'; Group = $gp.Key; Label = $label; Sub = $sub; Start = $tu; End = $nu; Mark = $np; Tone = $tone; State = $state
+        $next = $null
+        foreach ($fid in @(& $findIds $id)) { if ($FindingNext.ContainsKey($fid)) { $fn = $FindingNext[$fid]; if ($null -ne $fn.By -and $null -ne $fn.End) { $next = $fn } } }
+        if ($null -ne $next) {
+            $byT = Format-MspkiGuiTimelineDate -Date $next.By; $endT = Format-MspkiGuiTimelineDate -Date $next.End
+            $stop = 'the CAs under this root do not start again after a restart, and their certificates are refused.'
+            $tx = $(if ($next.End -lt $Now) { 'Sign a new CRL now. This one ran out on {0}: {1}' -f $endT, $stop }
+                elseif ($next.By -lt $Now) { 'Sign the next CRL now. After {0} {1}' -f $endT, $stop }
+                elseif ($next.Off) { 'Sign the next CRL by {0}. After {1} {2}' -f $byT, $endT, $stop }
+                else { 'Start it by {0} to sign its next CRL. After {1} {2}' -f $byT, $endT, $stop })
+            $next = [pscustomobject]@{ Id = $id; Group = $gp.Key; Tone = $(if ($next.End -lt $Now) { 'Bad' } elseif ($next.By -lt $Now -and $next.Off) { 'Warn' } else { 'Good' }); Title = $(if ($next.Off) { 'Next CRL to sign' } else { 'If this root is off' }); Tip = $tx; Lane = $tx }
+        }
+        [void]$gp.Crls.Add([pscustomobject]@{ Next = $next; Id = $id; Kind = 'Crl'; Group = $gp.Key; Label = $label; Sub = $sub; Start = $tu; End = $nu; Mark = $np; Tone = $tone; State = $state
                 Countdown = $count; CountdownTone = $countTone; Current = $true; Tip = $tip; Findings = @(& $findIds $id); Copies = @($copies); Delta = $delta; SortKey = $(if ($delta) { 1 } else { 0 }) })
     }
 
@@ -808,7 +835,7 @@ function ConvertTo-MspkiGuiTimelineItem {
             $item.Title = [string]$Source.Title; $item.TitleSize = 13
             $item.Glyph = $script:MspkiGuiToneGlyph[$tone]
             $item.RowHeight = 44.0
-            $item.Tip = [string]$Source.Tip; $item.AutomationName = [string]$Source.Title
+            $item.Tip = [string]$Source.Tip; $item.AutomationName = '{0}. {1}' -f [string]$Source.Title, [string]$Source.Lane
             $item.Outside = [string]$Source.Lane; $item.HasOutside = [bool]$item.Outside
         }
     }
@@ -859,6 +886,7 @@ function Get-MspkiGuiTimelineItemList {
         }
         foreach ($r in $gp.Crls) {
             $items.Add((ConvertTo-MspkiGuiTimelineItem -Kind Row -Source $r -Range $Range -Now $Model.Now -GroupName $gp.Name))
+            if ($null -ne $r.Next) { $items.Add((ConvertTo-MspkiGuiTimelineItem -Kind Note -Source $r.Next -Range $Range -Now $Model.Now)) }
             if (-not $Copies) { continue }
             foreach ($c in $r.Copies) {
                 $title = [string]$c.Where
@@ -890,7 +918,8 @@ function Invoke-MspkiGuiTimelineJob {
     if (-not $Cache.ContainsKey('TlGen') -or $Cache.TlGen -ne $Request.Gen) {
         $fc = @{}
         if ($o -is [System.Collections.IDictionary] -and $o.Contains('FindingCode') -and $o['FindingCode'] -is [hashtable]) { $fc = $o['FindingCode'] }
-        $Cache.TlModel = Get-MspkiGuiLifecycleModel -Index $Index -FindingStatus $Status -Now ([datetime]$o.Now) -RunInfo $o.RunInfo -Coverage $o.Coverage -FindingCode $fc
+        $fn = @{}; if ($o -is [System.Collections.IDictionary] -and $o['FindingNext'] -is [hashtable]) { $fn = $o['FindingNext'] }
+        $Cache.TlModel = Get-MspkiGuiLifecycleModel -Index $Index -FindingStatus $Status -Now ([datetime]$o.Now) -RunInfo $o.RunInfo -Coverage $o.Coverage -FindingCode $fc -FindingNext $fn
         $Cache.TlGen = $Request.Gen
     }
     $modelMs = $sw.ElapsedMilliseconds
