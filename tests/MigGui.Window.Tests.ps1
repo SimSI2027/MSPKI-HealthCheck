@@ -196,7 +196,9 @@ BeforeAll {
             $r.PlanButtonInView = ([bool]$ui.BtnMgPlan.IsVisible -and $at.Y -ge 0 -and ($at.Y + $ui.BtnMgPlan.ActualHeight) -le ($ui.MgBody.ActualHeight + 0.5))
             $r.HintInView = ([bool]$ui.TxtMgPlanHint.IsVisible -and $ui.TxtMgPlanHint.TransformToAncestor($ui.MgBody).Transform((New-Object System.Windows.Point(0, 0))).Y -le $ui.MgBody.ActualHeight)
             $ui.TxtMgTargetHost.Text = 'ca11.corp.example.test'; $ui.CmbMgTargetOs.SelectedIndex = 1
-            $r.TabsChoose = (@(& $tabFrom $ui.RbMgChoose 14) -join ',')
+            # One round: the walk ends where it began. How many notices (each with a Tab stop) are still on show depends on the time that passed.
+            $round = New-Object System.Collections.ArrayList; foreach ($stop in @(& $tabFrom $ui.RbMgChoose 14)) { if ($stop -eq 'RbMgChoose') { break }; [void]$round.Add($stop) }
+            $r.TabsChoose = ($round.ToArray() -join ',')
             & $click $ui.BtnMgPlan
             # Step 2.
             $r.StepAfterPlan = [string]$m.Step; $r.AnswerVisible = [string]$ui.MgAnswer.Visibility
