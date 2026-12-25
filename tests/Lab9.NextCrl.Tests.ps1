@@ -47,6 +47,15 @@ Describe 'by which date a root must sign its next CRL' {
         $f = @((& $script:Run 24 168).Findings)[0]
         ($f.Evidence -join "`n") | Should -Match ('Sign the next CRL by: ' + (& $script:Day ([datetime]::UtcNow.AddHours(144 - 42))))
     }
+    It 'the lead time is not rounded to whole days: <Life> days of life give <Lead> hours, at any time of the day' -ForEach @(@{ Life = 1.5; Lead = 9 }, @{ Life = 7; Lead = 42 }, @{ Life = 7.5; Lead = 45 }, @{ Life = 180; Lead = 336 }) {
+        $end = [datetime]::new(2026, 12, 27, 4, 0, 9, [System.DateTimeKind]::Utc)
+        $by = InModuleScope MspkiHealthCheck -Parameters @{ E = $end; L = $Life } { param($E, $L) (Get-MspkiNextCrlEvidence -NextUpdate $E -LifeDays $L).By }
+        ($end - $by).TotalHours | Should -Be $Lead
+    }
+    It 'an offline root whose CRL lasts <Valid> hours, with <Left> left, is <Want>: the last quarter of its life counts, not rounded to days' -ForEach @(@{ Valid = 36; Left = 6; Want = 'OBJECT_EXPIRING' }, @{ Valid = 168; Left = 46; Want = 'CONFIG_RISK' }) {
+        $f = @((& $script:Run ($Valid - $Left) $Valid).Findings)[0]
+        $f.Status | Should -Be 'Warning'; $f.StatusCode | Should -Be $Want
+    }
     It 'a root that is switched on has the same day, for the case that it is switched off' {
         $f = @((& $script:Run 240 4400 -Online).Findings)[0]
         $f.Sources | Should -Contain 'Analysis:RootOutage'

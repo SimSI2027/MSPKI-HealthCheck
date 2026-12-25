@@ -649,7 +649,8 @@ function Get-MspkiNextCrlEvidence {
     # LAB-9: the day by which a root that is off must be started to sign its next CRL: some days before the CRL runs out, and for a CRL that lasts
     # only days the last quarter of its life. One rule for the findings and the Timeline, which reads this line.
     param([Parameter(Mandatory = $true)][datetime]$NextUpdate, [double]$LifeDays = -1, [int]$WarningDays = 14)
-    $by = $NextUpdate.AddDays(-$(if ($LifeDays -gt 0) { [math]::Min($WarningDays, $LifeDays * 0.25) } else { $WarningDays }))
+    # Both numbers as doubles: with a whole number first, PowerShell takes the whole-number Min and rounds 0.4 days to none.
+    $by = $NextUpdate.AddDays(-$(if ($LifeDays -gt 0) { [math]::Min([double]$WarningDays, $LifeDays * 0.25) } else { $WarningDays }))
     return [pscustomobject]@{ By = $by; Text = ('Sign the next CRL by: {0:yyyy-MM-ddTHH:mm:ssZ} (this one runs out {1:yyyy-MM-ddTHH:mm:ssZ})' -f $by, $NextUpdate) }
 }
 
@@ -710,7 +711,7 @@ function Test-MspkiOfflineRootCrl {
         $p += @{ Status = 'Critical'; StatusCode = 'OBJECT_EXPIRED'; Severity = 'High'; Message = ('The {2} of the offline root {0} expired {1:N1} days ago.{3}' -f $RootName, -$left, $what, $also); Remediation = 'Start the offline root now, sign a new CRL, and copy it to every CDP location.' }
     }
     # Warn WarningDays before expiry, but never earlier than the last quarter of a short-lived CRL (that case is the lifetime warning).
-    elseif ($left -lt $(if ($life -gt 0) { [math]::Min($WarningDays, $life * 0.25) } else { $WarningDays })) {
+    elseif ($left -lt $(if ($life -gt 0) { [math]::Min([double]$WarningDays, $life * 0.25) } else { $WarningDays })) {
         $p += @{ Status = 'Warning'; StatusCode = 'OBJECT_EXPIRING'; Severity = 'High'; Message = ('The {2} of the offline root {0} expires in {1:N1} days, on {4:yyyy-MM-dd}: sign the next one now.{3}' -f $RootName, $left, $what, $also, $next); Remediation = 'Schedule the offline root ceremony: sign a new CRL and copy it to every CDP location before it expires.' }
     }
     elseif ($life -ge 0 -and $life -lt $MinimumLifetimeDays) {
