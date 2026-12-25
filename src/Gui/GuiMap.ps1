@@ -1236,7 +1236,10 @@ function Invoke-MspkiGuiMapJob {
         $o = $Request.Options
         try {
             if (-not (Get-Command -Name ConvertFrom-MspkiResultsDocument -ErrorAction SilentlyContinue) -and $global:MspkiModulePath) { Import-Module -Name $global:MspkiModulePath -ErrorAction Stop }
+            $fi = [System.IO.FileInfo]::new([System.IO.Path]::GetFullPath([string]$o.Path))
             $d = Read-MspkiGuiResults -Path ([string]$o.Path)
+            # LAB-9 (L8-28): the line History shows of this file is kept, so its first look does not read the file a second time.
+            try { if (-not $Cache.ContainsKey('HistSum')) { $Cache.HistSum = @{} }; $Cache.HistSum[('{0}|{1}|{2}' -f $fi.FullName, $fi.Length, $fi.LastWriteTimeUtc.Ticks)] = Get-MspkiGuiRunSummary -Path $fi.FullName -Data $d } catch { $null = $_ }
             return [pscustomobject]@{ Kind = 'Open'; Gen = $Request.Gen; Seq = $o.Seq; Path = [string]$o.Path; Data = $d; Error = ''; Inner = ''; InvalidData = $false }
         }
         catch {
