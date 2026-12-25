@@ -1,4 +1,4 @@
-﻿# Lived through in the lab: a root CA was switched off for a week, its CRL ran out, and the issuing CA under it, restarted during that week, did not start its service again
+# Lived through in the lab: a root CA was switched off for a week, its CRL ran out, and the issuing CA under it, restarted during that week, did not start its service again
 # (error 0x80092013). The root had the settings Windows gives every CA: a CRL every week. The health check had said nothing about it before. For a root that is an online
 # Enterprise CA it now says how long the CAs under it can do without the root.
 BeforeAll {
@@ -12,9 +12,10 @@ BeforeAll {
             Info = [pscustomobject]@{ KeyAlgorithm = 'RSA'; KeySize = 2048; SelfIssued = $self } } }
     # The hierarchy analysis on a root and (or not) one CA under it, with the root's CRLs as the run downloaded them.
     $script:Analyze = {
-        param([object[]]$Crls = @(), [switch]$NoCaUnder, [switch]$OfflineRoot, [string]$Sources = 'Analysis:RootOutage')
+        param([object[]]$Crls = @(), [switch]$NoCaUnder, [switch]$OfflineRoot, [switch]$Gone, [string]$Sources = 'Analysis:RootOutage')
         $all = @(& $script:mk $script:root.Public 'Example-Root-CA' 'EnterpriseRoot' $true); $certs = @{ $script:root.Public.Thumbprint = $script:root.Public }
         if (-not $NoCaUnder) { $all += (& $script:mk $script:sub.Public 'Example-Sub-CA' 'EnterpriseSubordinate' $false); $certs[$script:sub.Public.Thumbprint] = $script:sub.Public }
+        if ($Gone) { $all += (& $script:mk $script:Gone.Public 'Example-Old-CA' 'EnterpriseSubordinate' $false); $certs[$script:Gone.Public.Thumbprint] = $script:Gone.Public }
         $eca = @([pscustomobject]@{ Name = 'Example-Sub-CA'; CommonName = 'Example-Sub-CA'; DnsHostName = 'sub-ca01.example.test' })
         if (-not $OfflineRoot) { $eca += [pscustomobject]@{ Name = 'Example-Root-CA'; CommonName = 'Example-Root-CA'; DnsHostName = 'root-ca01.example.test' } }
         $d = [pscustomobject]@{ Inventory = [pscustomobject]@{ CACertificates = $all; EnterpriseCAs = $eca; Leads = @(); NdesHosts = @() }; Certificates = $certs }
@@ -96,5 +97,14 @@ Describe 'an expired delta CRL' {
                 Reset-MspkiLeadRegistry; $lead = Add-MspkiLead -Url $Url -Kind $(if ($D) { 'FreshestCRL' } else { 'CDP' }) -Source 'Test' -Trust 'Verified'; if ($null -eq $lead) { $lead = @(Get-MspkiLead)[0] }
                 (Test-MspkiCrlHealth -Record ([pscustomobject]@{ Url = $Url; Lead = $lead; Crl = (ConvertFrom-MspkiCrl -Bytes $B); ExpectedIssuer = @(); ReviewOnly = $false; ReviewReason = '' }) -Certificates @($C)).Message } }
         (& $msg -Delta) | Should -Match 'has expired .*base CRL .* does not help'; (& $msg) | Should -Not -Match 'does not help'
+    }
+}
+Describe 'a CA that is gone, with its certificate still in the directory' {
+    It 'is not counted among the CAs that do not start without the root; the evidence names it' {
+        $gone = New-TestCertificate -Subject 'CN=Example-Old-CA' -Signer $script:root.Full -DaysValid 700 -WithAki -CdpUrls @($script:cdp)
+        $script:Gone = $gone
+        $f = @(& $script:Analyze -Gone -Crls @(@{ Bytes = (New-TestCrl -Issuer $script:root -AuthorityKeyIdHex $script:ski -HoursBefore 24 -HoursValid 180) }))[0]
+        $f.Message | Should -Match 'Example-Sub-CA'; $f.Message | Should -Not -Match 'Example-Old-CA'
+        ($f.Evidence -join "`n") | Should -Match 'known only by a certificate: Example-Old-CA'
     }
 }

@@ -56,6 +56,14 @@ function Get-MspkiGuiMigrationWord {
     return $Value
 }
 
+function Get-MspkiGuiMigrationAllReadText {
+    # LAB-9: nothing failed to be read; steps can still have a value that no read of this run gives (another server's, or one only a person knows).
+    param([int]$FillCount = 0)
+    $t = 'All the planned reads of this server worked.'
+    if ($FillCount -gt 0) { $t += ' {0} still {1} a value that this run could not find: {2} marked in the runbook.' -f (Format-MspkiGuiCount -Count $FillCount -Singular 'step'), $(if ($FillCount -eq 1) { 'has' } else { 'have' }), $(if ($FillCount -eq 1) { 'it is' } else { 'each is' }) }
+    return $t
+}
+
 function Get-MspkiGuiMigrationPill {
     # A word with its tone and icon: -Kind Evidence, Result or Verdict.
     param([AllowNull()]$Words, [ValidateSet('Evidence', 'Result', 'Verdict')][string]$Kind, [AllowEmptyString()][string]$Value)
@@ -675,7 +683,7 @@ function Get-MspkiGuiMigrationView {
         NotRead = [pscustomobject][ordered]@{
             Items = $notRead; Has = ($notRead.Count -gt 0); Title = $(if ($notRead.Count -eq 1) { '1 thing was not read' } else { '{0} things were not read' -f $notRead.Count })
             Lead = 'Not a fault: this account could not read them, or the run could not find them. Each line names what unlocks it; until then the plan keeps a marked placeholder where the value belongs.'
-            None = 'Everything the planner looks at was read in this run.'
+            None = (Get-MspkiGuiMigrationAllReadText -FillCount $fillAll)
         }
         Groups = $groups; HasGroups = ($groups.Count -gt 0); Components = $components
         Consumers = @(Get-MspkiGuiMigrationProp $Knowledge 'Consumers' | Where-Object { $_ } | ForEach-Object { [string]$_ })

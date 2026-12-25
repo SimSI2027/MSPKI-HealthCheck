@@ -146,19 +146,20 @@ function Get-MspkiMigrationDependent {
 function Get-MspkiMigrationUsedCa {
     # The CAs that the enrolment services on ONE server work with (entity graph, "enrollsVia"), with their configuration strings; for CES also
     # the authentication type of each address (from the CA's Enrollment Services object). LAB-7. Pure.
-    param([Parameter(Mandatory = $true)]$Results, [AllowEmptyString()][string]$HostName = '')
+    param([Parameter(Mandatory = $true)]$Results, [AllowEmptyString()][string]$HostName = '', [string[]]$AlsoNames = @())
     if (-not $HostName) { return @() }
+    $names = @(@($HostName) + @($AlsoNames) | Where-Object { $_ })
     $inv = Get-MspkiMigrationProp $Results 'Inventory'; $graph = Get-MspkiMigrationProp $Results 'Graph'; $hidx = Get-MspkiMigrationHostIndex -Graph $graph
     $mine = @{}
     foreach ($e in @(Get-MspkiMigrationProp $graph 'Entities' | Where-Object { $_ -and [string]$_.Type -eq 'Service' })) {
         $p = Get-MspkiMigrationProp $e 'Properties'; $hn = [string](Get-MspkiMigrationProp $p 'HostName'); if (-not $hn) { try { $hn = ([Uri][string](Get-MspkiMigrationProp $p 'Url')).Host } catch { $hn = '' } }
-        $to = Get-MspkiMigrationHostOf -Name $hn -HostIndex $hidx; if ($null -ne $to -and $to.Host -eq $HostName) { $mine[[string]$e.Id] = $true }
+        $to = Get-MspkiMigrationHostOf -Name $hn -HostIndex $hidx; if ($null -ne $to -and $names -contains $to.Host) { $mine[[string]$e.Id] = $true }
     }
     $ids = @(Get-MspkiMigrationProp $graph 'Relations' | Where-Object { $_ -and [string]$_.Type -eq 'enrollsVia' -and $mine.ContainsKey([string]$_.From) } | ForEach-Object { ([string]$_.To).ToLowerInvariant() } | Select-Object -Unique)
     return @(Get-MspkiMigrationProp $inv 'EnterpriseCAs' | Where-Object { $_ -and $ids -contains ('ca:' + [string](Get-MspkiMigrationProp $_ 'Config')).ToLowerInvariant() } | Sort-Object { [string]$_.Name } | ForEach-Object {
             $modes = @(Get-MspkiMigrationProp $_ 'EnrollmentServers' | Where-Object { $_ } | ForEach-Object {
                     $s = $_; try { $hn = ([Uri][string]$s.Url).Host } catch { $hn = '' }; $to = Get-MspkiMigrationHostOf -Name $hn -HostIndex $hidx
-                    if ($null -ne $to -and $to.Host -eq $HostName) { Get-MspkiMigrationCesMode -Server $s } } | Select-Object -Unique)
+                    if ($null -ne $to -and $names -contains $to.Host) { Get-MspkiMigrationCesMode -Server $s } } | Select-Object -Unique)
             [pscustomobject][ordered]@{ Name = [string]$_.Name; Config = [string]$_.Config; CesModes = $modes } })
 }
 
@@ -196,6 +197,17 @@ function Get-MspkiMigrationRoleFacts {
         $ex = @($roles | Where-Object { $_.Role -eq $ir.Role })[0]
         if ($null -eq $ex) { [void]$roles.Add([pscustomobject][ordered]@{ Role = $ir.Role; Urls = @(); State = 'Confirmed'; Evidence = @($ir.Line) }) }
         else { $ex.State = 'Confirmed'; $ex.Evidence = @(@($ex.Evidence) + $ir.Line | Select-Object -Unique) }
+    }
+    # LAB-9: IIS shows the enrolment service here, and its address uses a name with an address record of its own and exactly this server's addresses:
+    # that address is this server's. The same address alone, without the IIS read, proves nothing.
+    $akaProven = @()
+    if ($null -ne $entry) {
+        foreach ($ro in @($roles | Where-Object { $_.Role -in @('CES', 'CEP') -and @($_.Urls).Count -eq 0 })) {
+            foreach ($n in @($entry.AlsoKnownAs)) {
+                $other = $(if ($idx.Contains($n)) { @($idx[$n].Roles | Where-Object { $_.Role -eq $ro.Role })[0] } else { $null })
+                if ($null -ne $other -and @($other.Urls).Count) { $ro.Urls = @(@($ro.Urls) + @($other.Urls)); $ro.Evidence = @(@($ro.Evidence) + ('{0} has the same address as this server' -f $n)); $akaProven += $n }
+            }
+        }
     }
     $has = { param($r) @($roles | Where-Object { $_.Role -eq $r }).Count -gt 0 }
     $readState = { param($part)
@@ -277,7 +289,7 @@ function Get-MspkiMigrationRoleFacts {
     return [pscustomobject][ordered]@{
         Host = $h; AlsoKnownAs = @($(if ($null -ne $entry) { @($entry.AlsoKnownAs) } else { @() })); Roles = @($roles); RoleNames = @($roles | ForEach-Object { $_.Role })
         Dependents = @(Get-MspkiMigrationDependent -Results $Results -Subject $Subject)
-        UsedCAs = @(Get-MspkiMigrationUsedCa -Results $Results -HostName $h)
+        UsedCAs = @(Get-MspkiMigrationUsedCa -Results $Results -HostName $h -AlsoNames $akaProven)
         Ocsp = $ocsp; Ndes = $ndes; Iis = $iis; Addresses = @($addresses | Sort-Object Kind, Url); Shares = @($shares); Right = $right
         Intune = (Get-MspkiMigrationProp $inv 'IntuneConnector')
     }

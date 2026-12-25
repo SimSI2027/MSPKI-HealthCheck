@@ -104,6 +104,8 @@ function Get-MspkiMigrationPlaceholder {
     $ph.NewConfig = $(if ([string]$Facts.CA) { [string]$ph.TargetHost + '\' + [string]$Facts.CA } else { & $un 'configuration string' })
     $used = @($(if ($null -ne $RoleFacts) { @($RoleFacts.UsedCAs) } else { @() }))
     # On a server that is also the CA the services work with, that CA has moved to the target by then. Several CAs: the reader fills it in per CA.
+    $x = @($used | Where-Object { [string]$_.Name -ine [string]$Facts.CA } | ForEach-Object { [string]$_.Name })
+    $ph.OtherCaNote = $(if ($x.Count) { ' On this server they belong to another CA: ' + ($x -join ', ') + '. Moving this CA does not break them; move them only when the server itself is to be emptied.' } else { '' })
     $ph.RoleConfig = $(if ($used.Count -eq 1 -and [string]$used[0].Name -ieq [string]$Facts.CA) { $ph.NewConfig } elseif ($used.Count -eq 1) { [string]$used[0].Config } else { '<CA CONFIGURATION STRING>' })
     $x = @($used | ForEach-Object { @($_.CesModes) } | Where-Object { $_ } | Select-Object -Unique)
     $ph.CesModes = $(if ($x.Count) { $x -join '; ' } else { & $un 'the authentication types (read IIS on the server)' })

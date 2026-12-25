@@ -1112,7 +1112,11 @@ function Invoke-MspkiHierarchyAnalysis {
         if ($enterpriseNames -contains $name) {
             # An online root: how long the CAs under this key can do without it. Only CA certificates that this very key signed count.
             $kids = @($gens | Where-Object { -not $_.SelfIssued -and $_.NotAfter -gt $now -and $g.Ski -and $_.Aki -eq $g.Ski } | ForEach-Object { if ($_.CAName) { $_.CAName } else { Get-MspkiShortName $_.Subject } })
+            # LAB-9: a CA that was uninstalled leaves its certificate in the directory. Where CAs of the directory are under this root, only they are counted.
+            $alive = @($kids | Where-Object { $enterpriseNames -contains $_ }); $only = @()
+            if ($alive.Count) { $only = @($kids | Where-Object { $enterpriseNames -notcontains $_ } | Sort-Object -Unique); $kids = $alive }
             $f = Test-MspkiOnlineRootCrl -RootName $name -Thumbprint $g.Thumbprint -ThisUpdate $tu -NextUpdate $nu -CasUnder $kids -CrlId $crlId -Now $now -DeltaThisUpdate $dtu -DeltaNextUpdate $dnu
+            if ($null -ne $f -and $only.Count) { $f.Evidence = [string[]](@($f.Evidence) + ('Also signed by this root, but not a CA in the directory (standalone, or gone), known only by a certificate: {0}' -f ($only -join ', '))) }
             if ($null -ne $f) { [void]$out.Add($f) }
             continue
         }

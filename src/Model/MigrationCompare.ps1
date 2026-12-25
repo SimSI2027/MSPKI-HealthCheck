@@ -68,7 +68,9 @@ function Compare-MspkiMigrationRun {
         # Directory: CDP host containers of the CA.
         $cdp = { param($r) @(Get-MspkiMigrationProp (Get-MspkiMigrationProp $r 'Inventory') 'CdpObjects' | Where-Object { $_ -and [string]$_.CAName -ieq $CAName } | ForEach-Object { [string]$_.HostName } | Sort-Object -Unique) }
         $cdpB = & $cdp $Before; $cdpA = & $cdp $After
-        & $add 'Directory' 'CDP host containers that hold a CRL object of the CA' ($cdpB -join ', ') ($cdpA -join ', ') $(if (($cdpB -join '|') -eq ($cdpA -join '|')) { 'Same' } else { 'Moved' }) $null 'The CA publishes to the container named after its host''s short name; old certificates read the old one (MR-01).'
+        # LAB-9: a folder with the new server's name is what a move brings; without it the CA has not published there yet.
+        $cdpNew = ([string]$hb -ine [string]$ha -and @($cdpA | Where-Object { [string]$_ -ieq (Get-MspkiMigrationShortName $ha) }).Count -gt 0)
+        & $add 'Directory' 'CDP host containers that hold a CRL object of the CA' ($cdpB -join ', ') ($cdpA -join ', ') $(if (($cdpB -join '|') -eq ($cdpA -join '|')) { 'Same' } else { 'Moved' }) $(if ($cdpNew) { $true } else { $null }) 'The CA publishes to the container named after its host''s short name; certificates issued before the move read the old one until they run out.'
         # What the after run still finds of the old host.
         if ($hb -and $hb -ine $ha) {
             $short = Get-MspkiMigrationShortName $hb
