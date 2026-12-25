@@ -179,6 +179,13 @@ function Add-MspkiFindingCorrelation {
         }
     }
 
+    # LAB-9 (L8-50): what a CA whose server is gone (its name does not resolve) left in the directory follows from that one finding.
+    foreach ($f in $all) {
+        if ([string]$f.Category -ne 'StaleRef' -or [string]$f.Status -in @('Pass', 'Information')) { continue }
+        $n = [string]$f.RelatedCA
+        if ($n -and $caRead.ContainsKey($n) -and [string]$caRead[$n].StatusCode -eq 'DNS_FAIL') { Set-MspkiFindingFollowsFrom -Finding $f -CauseId ([string]$caRead[$n].Id) }
+    }
+
     foreach ($f in $all) {
         $cat = [string]$f.Category; $code = [string]$f.StatusCode
         if ($cat -eq 'NDES' -and $code -eq 'SERVICE_FAILING') {
