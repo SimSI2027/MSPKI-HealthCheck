@@ -28,10 +28,10 @@ BeforeAll {
         }
         $r | ConvertTo-Json -Depth 12 | ConvertFrom-Json
     }
-    $script:Rows = { param($R)
+    $script:Rows = { param($R, $Range = $null)
         $index = New-MspkiGuiGraphIndex -Graph $R.Graph -Findings $R.Findings
         $m = Get-MspkiGuiLifecycleModel -Index $index -Now ([datetime]::UtcNow) -FindingNext (Get-MspkiGuiNextCrlMap -Findings $R.Findings)
-        $list = Get-MspkiGuiTimelineItemList -Model $m -View Crls -Range $null -Copies $true; foreach ($i in $list) { $i } }
+        $list = Get-MspkiGuiTimelineItemList -Model $m -View Crls -Range $Range -Copies $true; foreach ($i in $list) { $i } }
     $script:Day = { param($d) ([datetime]$d).ToString('yyyy-MM-dd') }
 }
 Describe 'by which date a root must sign its next CRL' {
@@ -76,5 +76,11 @@ Describe 'the Timeline says it' {
     It 'a results file from before this has no such line, and nothing breaks' {
         $r = & $script:Run 240 4400; foreach ($f in $r.Findings) { $f.Evidence = @($f.Evidence | Where-Object { $_ -notmatch 'Sign the next' }) }
         @(& $script:Rows $r | Where-Object Kind -eq 'Note').Count | Should -Be 0
+    }
+    It 'the line of the run does not go through the words of such a row; every other row keeps it' {
+        $rows = @(& $script:Rows (& $script:Run 240 4400) (Get-MspkiGuiTimelineRange -Now ([datetime]::UtcNow) -SpanDays 90)); $note = @($rows | Where-Object Kind -eq 'Note'); $note.Count | Should -BeGreaterThan 0
+        $part = { param($v) if ($v -is [string]) { [double]($v.TrimEnd('*')) } else { [double]$v.Value } }
+        foreach ($r in $note) { & $part $r.NowR | Should -Be 0 }
+        foreach ($r in @($rows | Where-Object { $_.Kind -in 'Row', 'Copy' })) { & $part $r.NowR | Should -BeGreaterThan 0 }
     }
 }

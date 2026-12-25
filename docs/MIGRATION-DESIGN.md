@@ -188,7 +188,7 @@ Built in a Fable GUI session. Pick a server, pick "Replace this server", optiona
   - **Directory** (a directory CDP path that names the host's container, `CN=<host>,CN=CDP`): the new CA also publishes its CRLs there,
     publication only, never included in new certificates (`Add-CACrlDistributionPoint -PublishToServer -PublishDeltaToServer`, the old
     container written literally instead of `%2`), and its computer account gets write on those objects; after the date the entry and
-    the container are removed (steps X-11, X-15, D-04; D-03 keeps the container until then).
+    the container are removed (steps X-15, X-11, D-04; D-03 keeps the container until then).
   - **Name** (an address with the host name): the old name keeps resolving to the new server, as an alias (CNAME) once the source's own
     record is removed, and the new server answers the same path; removed after the date (S-09, X-16, R-04, D-05).
   - **Address** (the host's IP address): the new server takes the address over, after the source is off; released after the date
@@ -329,3 +329,17 @@ The planner was run on every PKI server of the lab (ten plans) and each plan was
 - **NDES with a group managed service account (X-25).** Such an account has no password, and the cmdlet asks for one: the step then uses the
   application pool identity and sets the account on the pool afterwards.
 - **Not tried live:** the steps X-29 to X-35 themselves. No CA was moved in the lab.
+
+## 22. Corrections of LAB-9 (2026-12-25): the runbook followed in a real move
+
+A throw-away CA was moved, rolled back and moved again by this runbook (`docs/LAB-9.md`). What changed in the data:
+
+- **Order.** X-04 (stop) comes before X-03 (export), because a running CA publishes a short CRL as soon as its period is set back. X-15 (rights on the old directory
+  place) comes before X-11 (publish there). X-27 (web folder, site and files on the target) comes before the alias moves in X-10.
+- **New steps.** X-19 sets the Windows audit policy as it was; X-27 when an alias of the server serves CRL or certificate files (MR-02, Files case).
+- **X-01** publishes a longer base CRL without a delta CRL, because Windows needs both and the delta CRL would run out first.
+- **X-06, `-OverwriteExistingCAinDS`:** proven not needed; the installation takes over the entry and its host name. The old server's account loses its rights on it.
+- **R-06 is always needed on the way back:** without it the old CA cannot publish its templates. R-02 brings back what the new CA issued in between.
+- **D-02 is proven right:** removing the role on the retired source deletes the entry of the living CA.
+- **Commands.** No prose in a command. Every step that starts the CA waits until it answers. Longer command texts live in the data (`Snippets`), and directory
+  changes use `Set-ADObject` and `dsacls`.

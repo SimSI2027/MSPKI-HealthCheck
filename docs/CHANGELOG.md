@@ -20,9 +20,18 @@
 - **What happens when the root CA is off**: for an online root with other CAs under it, a check says how long those CAs can do without the root (as
   long as its CRLs last; a delta CRL counts too, because Windows needs both), warns when that is less than 30 days, and explains why a CA then does not start any more, what helps at once and what
   settings stop it from coming back.
+- **When to sign the next CRL**: for a root CA the finding and the Timeline name the date by which it must sign its next CRL, and the date after which the CAs under it no
+  longer start.
 - Migration plan: the services on other servers that work with the CA, steps for a managed service account, and own texts for a server without a CA.
 
 ### Fixed
+- **The runbook of a CA move was followed step by step in a real move**, there, back and there again, and corrected: the web folder and its files are made on the new
+  server before the alias moves (they were missing, and every CRL address would have failed); the long CRL is really long (no delta CRL); steps wait until the CA
+  answers; the audit policy moves too; the right to write comes before the first CRL; every command can be copied and run; the way back also brings back the
+  certificates issued in between.
+- The plan says when it cannot know whether the policy web service (CEP) runs on the server, instead of saying that there is none.
+- When the server of a CA no longer exists, what that CA left behind follows from the one finding about it, so the Overview leads with it.
+- History opens at once for a results file that was just opened: a large file is no longer read twice.
 - A read of issued certificates that was cut short (the row limit, or a cancelled run) is "partly read", with the CA, the number and the
   reason, and stage 4 says "could not check".
 - A CA that was uninstalled properly no longer leaves the NTAuth check at Pass while its certificate is still trusted for sign-in: a

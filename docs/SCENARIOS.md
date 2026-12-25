@@ -974,3 +974,7 @@ server certificates and 2 lab application certificates. 24 templates are publish
 Open before the next attended stage: the target host of the new responder (1a), the replacement templates of 1(c), the cloud PKI
 service's own re-anchoring procedure, a SCEP test client, the product defects B4-01 to B4-03, and export space on the Hyper-V host
 (`private\LAB-NEEDS.md` item 14). (The DNS names for `sub-ca03` are settled; `ndes02` is no longer needed.)
+
+## 11. A move with a throw-away CA, and CRLs while a CA is off (LAB-9, 2026-12-25)
+
+Done, restored and proven; the record is `docs/LAB-9.md`. For the move of section 10: the runbook has now been followed in a real move, there, back and there again.

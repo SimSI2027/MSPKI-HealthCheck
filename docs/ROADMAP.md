@@ -838,7 +838,7 @@ F3B-9, F3B-10, F3C-1, R2D-1) and the plan for C3C-09: sections 6 and 7.
 | C3C-09 | Owner | The text-only rule covers the comment lines of all 28 entries, but not one message of RP-20 (`Exit-Result`) | **Done in FIX-4 of 2026-12-14** (D98: the rule is not widened; D99: plain words; RP-20 proven again) |
 | F4B-1 | Later, window speed | Once a drop-down has been opened in the window, the actions on the template matrix of a large estate took 113 to 118 ms of the window's thread (measured in LAB-7; the limit of a fresh window is 50 ms). **Halved in LAB-7** (`tests/Lab7.MatrixSpeed.Tests.ps1`): searching 40 ms, scrolling 32, choosing a template 39; icons and cell words are drawn only, an empty cell builds nothing, the look is the same to the pixel. **Left:** a chip, a sort and the choice of a CA take about 63 ms, because Windows is told of every row that goes and every row that comes, one message each. Inside the window's limit (150 ms) | Partly done; the rest later |
 | F4B-2 | Later, `feature/migration-planner` | In the plan of a server without a CA the alias and the old name move (X-10, X-16) before the roles are installed on the target (X-20 to X-27), so there is a gap in service. Order the steps the other way round for such a server | **Fixed in LAB-7** (`92d1803`) |
-| F4B-3 | For MIG-LAB, `feature/migration-planner` | The plan keeps the role on the source, so the directory still holds the CA's entry when the CA is installed on the target. Step X-06 says `-OverwriteExistingCAinDS` is not needed; that is read from its reference page and not proven. Prove it, and R-06, in the real move | Open |
+| F4B-3 | For MIG-LAB, `feature/migration-planner` | The plan keeps the role on the source, so the directory still holds the CA's entry when the CA is installed on the target. Step X-06 says `-OverwriteExistingCAinDS` is not needed; that is read from its reference page and not proven. Prove it, and R-06, in the real move | **Proven in LAB-9**: the switch is not needed, and the directory entry must always be set back by hand on the way back (R-06 has the commands) |
 
 ## CHECK-4B follow-ups (2026-12-14; record: `docs/CHECK-4B.md`)
 Neither feature branch was merged. CHECK-4B confirmed C4-01 to C4-03, C4-05 to C4-07, C4-09 to C4-13, C3C-09, F3B-3, F3B-4, F3B-8, F3B-9 and R2D-1. C4-04 and C4-08 are not closed
@@ -855,7 +855,7 @@ completely (C4B-04, C4B-06).
 | C4B-07 | Later (after test release 2), script and text, live cycle | RP-41: its stated reason, the only certificate on the list, a renewed CA | **Fixed in LAB-7** (`65b446e`; directory cycle passed; the renewed CA and the only certificate on the list are proven by tests, not live) |
 | C4B-08 | Later, engine (built now on `main`) | A CA that was uninstalled properly stays in NTAuth and the product says Pass | **Fixed in FIX-4C** on `main` (`bacf369`; `tests/Fix4c.NtAuthOwner.Tests.ps1`): a Warning for a certificate in NTAuth that no Enterprise CA of the forest has, "could not check" with the right and the domain controller when the Enterprise CAs were not all read. No fix script (RP-41's work). The lab has no such CA: no new finding there. CHECK-4C confirms |
 | C4B-09 | Later (after test release 2) | Raw JSON in the facts table of the Markdown plan | **Fixed in LAB-7** (`97c7903`; `tests/Lab7.PlanWords.Tests.ps1`) |
-| F4B-3 | MIG-LAB | Prove live: the installation on the target while the CA's old directory entry exists, and the rollback of that entry. The overwrite switch does not go with a certificate file | Waiting: MIG-LAB (D2) |
+| F4B-3 | MIG-LAB | Prove live: the installation on the target while the CA's old directory entry exists, and the rollback of that entry. The overwrite switch does not go with a certificate file | **Done in LAB-9** (`docs/LAB-9.md` section 1) |
 | DIR-1 | Directory session (needs the owner's authorisation by name) | RP-41 and RP-37 in one live cycle on a planted test entry in `CN=Enrollment Services` and `CN=NTAuthCertificates` (`docs/CHECK-4B.md` section 5: plant, warn from both accounts, RP-37 refuses, RP-41 fixes and undoes, RP-37 finishes and undoes, "nothing to do", container hash equal). Settles F3B-10 (the decision on RP-41) and F3C-1 (RP-37 refuses while the certificate is in NTAuth); C4B-07 is repaired first | **Passed in LAB-7**, every step, both containers equal afterwards |
 
 ### For CHECK-4C (one line per FIX-4C item)
@@ -886,22 +886,30 @@ or names one of the two branches, read `main`. `main` now holds the Migration Pl
 
 | # | Class | Item | State |
 |---|---|---|---|
-| L8-27 | Later, engine | A CA whose group "Certificate Service DCOM Access" lost Authenticated Users: a standard account is refused, and the first cause named is the machine-wide limit, not the group; an administrator's run sees nothing, because it is let in | open |
-| L8-28 | Later, window speed | Results of 20 to 80 MB: the filter of Objects takes 1.0 to 4.4 s, the first look at History 5.6 to 15 s | open |
-| L8-29 | Later, planner | The role of the policy web service (CEP) is known only when its web server could be read | open |
-| L8-30 | Later, engine | While a CA is stopped, the addresses it writes into new certificates are tested only when a certificate at hand names them | open |
-| L8-48 | Later, window | About 40 handles more per run in one window (1,340 after the first run, 2,300 after 25). Speed and memory did not change | open |
+| L8-27 | Later, engine | A CA whose group "Certificate Service DCOM Access" lost Authenticated Users: a standard account is refused, and the first cause named is the machine-wide limit, not the group; an administrator's run sees nothing, because it is let in | **Fixed in LAB-9** (`43ddaf8`): the quick look at the group members now comes first and decides between the two causes. An administrator's run still sees nothing, because it is let in |
+| L8-28 | Later, window speed | Results of 20 to 80 MB: the filter of Objects takes 1.0 to 4.4 s, the first look at History 5.6 to 15 s | **History fixed in LAB-9** (`c1c39d2`): the file on show is read once. Objects: 0.3 s per filter with 16,000 objects (14 MB); another way to filter was tried and was much slower. Not measured again with 80 MB |
+| L8-29 | Later, planner | The role of the policy web service (CEP) is known only when its web server could be read | **Fixed in LAB-9** (`43ddaf8`): the plan says that it is not known, and which right unlocks it |
+| L8-30 | Later, engine | While a CA is stopped, the addresses it writes into new certificates are tested only when a certificate at hand names them | open: the finding says that the design was not judged and what is needed; no other proven source of those addresses exists while the CA is off |
+| L8-48 | Later, window | About 40 handles more per run in one window (1,340 after the first run, 2,300 after 25). Speed and memory did not change | open: the background parts are released after each run (read in the code in LAB-9); the handles come from elsewhere and had no effect in 25 runs |
 | L8-49 | Later, engine | Two pairs of causes look the same from outside: a missing delta CRL file (never copied, or deleted), and CA auditing that was never turned on or was turned off. The repair is the same | open |
-| L8-50 | Later, wording | A retired or unreachable CA still gives about eight findings, although the first action names it | open |
+| L8-50 | Later, wording | A retired or unreachable CA still gives about eight findings, although the first action names it | **Partly fixed in LAB-9** (`1a869a7`): when the name of the CA's server is gone, what it left behind follows from that one finding. For a CA that does not answer for another reason nothing changed |
 | L8-51 | Next design session | The "New here?" card at the smallest window size; pages that wait for results while a run is going on; very wide windows; the theme button and the Tab key | open |
 
 ## MIG-GUI follow-ups (2026-12-24; design and record: `docs/MIG-GUI.md`)
 
 | # | Class | Item | State |
 |---|---|---|---|
-| MG-1 | Later, runbook content | The step that removes the old server (phase Decommission) names no way back; the page says so in a plain sentence. Decide whether a way back exists or the step must say that it cannot be undone | open (not touched: runbook content was out of scope) |
+| MG-1 | Later, runbook content | The step that removes the old server (phase Decommission) names no way back; the page says so in a plain sentence. Decide whether a way back exists or the step must say that it cannot be undone | **Closed in LAB-9** (`ec8cb09`): the way back ends when the old disks are wiped, and each step of that phase says so. The role must never be removed from the old server (proven) |
 | MG-2 | Later, tests | The example.test fixture has no refused CA-side read, so the window test of the page cannot show a "needs rights" line with its right and host; the pure tests cover the words with product-made runs | open |
 | MG-3 | Next design session | The window has no key list of its own: the keys are in the tooltips, the command palette, README and the user guide | open |
-| MG-4 | Later, test timing | The dev VM slows for 1 to 6 s now and then (processor time equals wall time, no collection). Measured with and without the planner's background read: the same. The "50 ms rule" test of "CAs and templates" failed twice in single runs because of it; no limit was changed | open |
+| MG-4 | Later, test timing | The dev VM slows for 1 to 6 s now and then (processor time equals wall time, no collection). Measured with and without the planner's background read: the same. The "50 ms rule" test of "CAs and templates" failed twice in single runs because of it; no limit was changed | open: a property of the test computer; no limit was changed |
 | MG-5 | Later, demo site | The demo site has no planner page. The demo world's estate sample is the planner's sample: `tools\dev\Render-MspkiMigrationFrames.ps1` draws the page and the view from it (`docs/img/mig-gui/`) | open |
 | MG-6 | Later, demo world | The demo world has no results file made on its offline root, so no frame shows an accepted offline-root file; the window test shows it with the example.test fixture | open |
+
+## LAB-9 follow-ups (2026-12-25; record: `docs/LAB-9.md`)
+
+| # | Class | Item | State |
+|---|---|---|---|
+| L9-1 | Next catalog session | A CA that was moved and then lost cannot be finished by the removal scripts: RP-39 accepts only the CRL container of the server the directory names, and RP-37 wants the CRL objects of every container gone first. The product offers RP-39 for the old container too, and the script refuses, with nothing changed. A repair changes script text, so it needs a live directory cycle | open |
+| L9-2 | Later, tests | Sign-in with a smart card while a CRL has run out was not tried: it needs a change on a domain controller | open, needs the owner |
+| L9-3 | Later, engine | An OCSP responder whose signing certificate ran out while its CA was off keeps failing after the CA is back, until its service is restarted. The guide says so; no finding names this case by itself | open |

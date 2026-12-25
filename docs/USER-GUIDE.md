@@ -94,7 +94,8 @@ opens Plan a migration. Each key is also in the page's tooltip and in the comman
   run found them. Zoom, search, "Only problems", replay, PNG export; the same objects as a tree for screen readers. **M** on a selected
   object shows it on the map. The **Migration** view draws the plan of a move (section 11).
 - **Timeline (Ctrl+5).** What runs out when, counted from the time of the run: CA certificates per generation, CRLs with the copy served at
-  each address, and the chain of a certificate with the result of each AIA and CDP address.
+  each address, and the chain of a certificate with the result of each AIA and CDP address. Under the CRL of a root CA one line says by
+  which date it must sign the next one.
 - **Objects (Ctrl+6).** Everything the run found, by type: what it is, where it exists, where it is expected but missing, and what it is
   related to. "Only objects that need attention" narrows the list.
 - **PKI services (Ctrl+7).** Web Enrollment, CES, CEP, NDES/SCEP, OCSP and the Intune connector. "Not found", "cannot be checked from here"
@@ -447,4 +448,5 @@ This is a common trap, and it looks like a much bigger fault: the root CA was sw
   CA below. If you use an Online Responder, restart its service too.
 - **Repair it for good.** A root that is off most of the time needs a base CRL of 6 to 12 months, some weeks of overlap, no delta CRL, and a date in a calendar for the next one.
 
-The health check warns about this before it happens: look for "signs CRLs that last only" in the findings.
+The health check warns about this before it happens: look for "signs CRLs that last only" and "Sign the next CRL by" in the findings, and for the line under each root's CRL on the
+Timeline. What was measured case by case, with a repair for each, is in `docs/HOWTO/crl-when-a-ca-is-off.md` in the project repository.

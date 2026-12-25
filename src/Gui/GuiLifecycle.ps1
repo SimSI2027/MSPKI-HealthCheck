@@ -843,6 +843,8 @@ function ConvertTo-MspkiGuiTimelineItem {
         $total = ($Range.End - $Range.Start).TotalDays
         $nl = [math]::Min([math]::Max(($Now - $Range.Start).TotalDays, 0), $total)
         $item.NowL = New-MspkiGuiStarLength $nl; $item.NowR = New-MspkiGuiStarLength ($total - $nl)
+        # A row of words has no bar to compare with the run: its line would go through the text, so it gets no room.
+        if ($Kind -eq 'Note') { $item.NowL = New-MspkiGuiStarLength 1; $item.NowR = New-MspkiGuiStarLength 0 }
         if ($null -ne $bar) {
             $b = Get-MspkiGuiTimelineBar -Row $bar -Range $Range -Now $Now
             if ($b.HasBar) {
