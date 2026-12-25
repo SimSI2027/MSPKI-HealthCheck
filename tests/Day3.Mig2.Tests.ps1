@@ -112,7 +112,7 @@ Describe 'Roles on a CA server' {
     It 'a CA whose only other role is publishing its own files is one role (no MR-08 prerequisite: false positive)' {
         $p = & $script:Plan (& $script:NewRun)
         (& $script:Rule $p 'MR-08').Result | Should -Be 'Info'
-        (& $script:Rule $p 'MR-09').Result | Should -Be 'NotApplicable'
+        (& $script:Rule $p 'MR-09').Result | Should -Be 'Info'
         (& $script:Rule $p 'MR-10').Result | Should -Be 'NotApplicable'
         (& $script:Rule $p 'MR-11').Result | Should -Be 'NotApplicable'
     }

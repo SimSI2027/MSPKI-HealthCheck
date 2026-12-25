@@ -52,3 +52,20 @@ Describe 'what was read' {
         Get-MspkiGuiMigrationAllReadText -FillCount 0 | Should -Be 'All the planned reads of this server worked.'
     }
 }
+Describe 'the policy web service (CEP), which only the web server itself shows' {
+    It 'is said to be not known when the web server was not read, with the right that unlocks it, and the verdict stays; "none" only when it was read' {
+        $n = & $script:Rule (& $script:Plan (& $script:NewRun)) 'MR-09'
+        $n.Result | Should -Be 'Info'; $n.Message | Should -Match 'CEP\) runs here is not known'; $n.Message | Should -Match 'local Administrators on ca01\.corp\.example\.test'
+        $read = & $script:Rule (& $script:Plan (& $script:NewRun { param($r) $r.Inventory | Add-Member -NotePropertyName MigrationIis -NotePropertyValue @([pscustomobject]@{ HostName = 'ca01.corp.example.test'; Read = $true; Sites = @([pscustomobject]@{ Name = 'Default Web Site'; State = 'Started'; Apps = @() }) }) -Force })) 'MR-09'
+        $read.Result | Should -Be 'NotApplicable'
+    }
+}
+Describe 'a CA host that refuses an ordinary account' {
+    It 'the first check is the quick one: the group members decide between the two DCOM causes' {
+        $kb = Import-PowerShellDataFile -LiteralPath (Join-Path $script:RepoRoot 'src\Knowledge\Diagnosis.Topics.Directory.psd1')
+        $topic = $null; foreach ($k in $kb.Keys) { if ($kb[$k] -is [hashtable] -and $kb[$k].ContainsKey('RPC_ACCESS_DENIED')) { $topic = $kb[$k]['RPC_ACCESS_DENIED'] } }
+        if ($null -eq $topic) { $topic = $kb['RPC_ACCESS_DENIED'] }
+        $first = @($topic.Causes)[0]; $first.Id | Should -Be 'com-security-limits'
+        @($first.Confirm)[0] | Should -Match 'lusrmgr\.msc.*Authenticated Users'; @($first.Confirm)[0] | Should -Match 'next cause'
+    }
+}

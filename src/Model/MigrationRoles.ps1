@@ -360,6 +360,8 @@ function Test-MspkiMigrationRoleRule {
     else { & $mk 'MR-08' 'Roles' 'NotKnown' 'No PKI role of this run leads to this server.' @() 'Unresolved' }
     # MR-09: CEP or CES (another forest cannot be seen from here).
     if (@($roles | Where-Object { $_ -in @('CES', 'CEP') }).Count) { & $mk 'MR-09' 'Roles' 'Risk' 'This server runs the enrolment web services (CEP or CES). Whether clients of another forest or untrusted network use them cannot be seen from this forest: if they do, the trust, the firewall rules and selective authentication must be checked again for the new server (checklist step P-21).' @($RoleFacts.Roles | Where-Object { $_.Role -in @('CES', 'CEP') } | ForEach-Object { @($_.Urls) }) 'Unresolved' }
+    # L8-29: CES is in the directory, CEP never is. Only the web server itself shows that no CEP runs here.
+    elseif ($null -eq $RoleFacts.Iis -or -not [bool](Get-MspkiMigrationProp $RoleFacts.Iis 'Read')) { & $mk 'MR-09' 'Roles' 'Info' ('No enrolment web service (CES) of this server is in the directory. Whether the policy web service (CEP) runs here is not known: it is never in the directory, and this run did not read this server''s web server. That needs {0}. Look in IIS Manager for an application whose name starts with ADPolicyProvider_CEP.' -f [string]$RoleFacts.Right) @() 'Inferred' }
     else { & $mk 'MR-09' 'Roles' 'NotApplicable' 'No enrolment web service (CEP or CES) on this server.' @() 'NotApplicable' }
     # MR-10: NDES.
     $nd = $RoleFacts.Ndes
