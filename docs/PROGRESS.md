@@ -2013,3 +2013,16 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
 - Final runs (read-only, both accounts): exit 3 each, 277 findings (standard account) and 284 (administrator), every finding equal to this session's baseline runs by
   key, status, status code, severity and confidence. Nothing in the lab was changed. Review frames: 374 in 22 sets, none failed, drawn from `388c2e0` (not committed).
 - Next: an independent check of the page; open points: ROADMAP, "MIG-GUI follow-ups" (MG-1 to MG-6).
+
+## 2026-12-25: LAB-9, a real CA move by the runbook, and CRLs while a CA is off (record: `docs/LAB-9.md`)
+
+- Decisions D112 and D113 recorded. A throw-away CA was moved from one server to another by the product's own runbook, rolled back and moved again; then it was
+  retired and removed. The runbook was wrong or unclear in about half of its steps; all of them are corrected in the data (`docs/MIGRATION-DESIGN.md` section 22).
+- What happens to a CRL while a CA is off was measured case by case; the guide for beginners is `docs/HOWTO/crl-when-a-ca-is-off.md`. The findings and the
+  Timeline name the day by which a root must sign its next CRL.
+- Repairs with their tests: `docs/LAB-9.md` section 3. The lab is back: its state is equal to the start in all 924 values compared.
+- Full suites: three before this record (`f9880de`: 3 failures of 6088, two of them real; `c4a779d`: 3, of which one was a fault of a test; `6897908`: 2, one of them real);
+  every other failure was a time limit in a slow spell of the test computer (ROADMAP MG-4).
+- Final runs, both accounts: exit 3 each, 284 findings (administrator) and 277 (standard account). Against the first runs of the day: the two offline roots now say when to sign the next CRL,
+  one CRL number moved on, and one note about an OCSP answer from its cache is new.
+- Next: ROADMAP, "LAB-9 follow-ups" (L9-1 to L9-3).

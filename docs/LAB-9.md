@@ -79,7 +79,8 @@ Each red first, then green.
 | What a CA with a lost server left behind follows from the one finding about it | `1a869a7` | `tests/Lab9.GoneCa.Tests.ps1` |
 | History does not read a file again that was just opened | `c1c39d2` | `tests/Lab9.HistoryOpen.Tests.ps1` |
 | Spoken steps of the plan are clean sentences | `a05951c` | `tests/MigGui.View.Tests.ps1` |
-| The line of the run no longer goes through the words of a note on the Timeline (seen on a picture of a real run) | with this record | `tests/Lab9.NextCrl.Tests.ps1` |
+| The line of the run no longer goes through the words of a note on the Timeline (seen on a picture of a real run) | `f9880de` | `tests/Lab9.NextCrl.Tests.ps1` |
+| The day to sign the next CRL, and the warning before a short CRL of an offline root runs out, were rounded to whole days: a CRL of 36 hours got no lead time at all, and no warning. The second fault is older than this session. Found because a new test failed only at some hours of the day | `c208f13` | `tests/Lab9.NextCrl.Tests.ps1` |
 
 **Large results.** With 16,000 objects (14 MB) one filter of Objects takes about 0.3 s. Another way to filter was tried and was much slower, so the filter stays.
 History took 6.3 s on that file, of which 4.4 s was reading it and 0.7 s adding it up; both now happen once, in the background, when the file is opened.

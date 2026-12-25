@@ -32,6 +32,7 @@
 - The plan says when it cannot know whether the policy web service (CEP) runs on the server, instead of saying that there is none.
 - When the server of a CA no longer exists, what that CA left behind follows from the one finding about it, so the Overview leads with it.
 - History opens at once for a results file that was just opened: a large file is no longer read twice.
+- The warning before the CRL of an offline root runs out also comes for a CRL that lasts only a day or two. The lead time was rounded to whole days, so there was none.
 - A read of issued certificates that was cut short (the row limit, or a cancelled run) is "partly read", with the CA, the number and the
   reason, and stage 4 says "could not check".
 - A CA that was uninstalled properly no longer leaves the NTAuth check at Pass while its certificate is still trusted for sign-in: a
