@@ -153,7 +153,7 @@
             Sources = @('S54', 'S25', 'S36')
             Causes = @(
                 @{ Id = 'service-stopped'; Cause = 'The Online Responder service (OCSPSvc) is stopped. IIS and the /ocsp application still run, so the address answers, but every request fails: HTTP 500 or an empty HTTP 200 answer (both have been seen). The same answers come from a broken revocation configuration or signing certificate, so the answer alone does not tell them apart.'
-                   Confirm = @('On the responder host: Get-Service OCSPSvc (read-only).', 'Look for Online Responder service stop events in the System log.')
+                   Confirm = @('On the responder host: Get-Service OCSPSvc (read-only).', 'Look for Online Responder service stop events in the System log.', 'A good answer does not prove that the service runs: the web part in IIS keeps answers in memory and goes on giving them for a while after the service stopped.')
                    Fix = @('Start the Online Responder service and set it to start automatically. The tested fix script RP-18 does this; the window offers it when a run confirms the cause.')
                    # FIX-6 (AUDIT-6B A6B-21): an HTTP status is not evidence of a service state. Only the state read on the host in this run
                    # (Add-MspkiOcspServiceState) moves this cause.
