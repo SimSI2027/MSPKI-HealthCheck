@@ -2023,6 +2023,8 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
 - Repairs with their tests: `docs/LAB-9.md` section 3. The lab is back: its state is equal to the start in all 924 values compared.
 - Full suites: three before this record (`f9880de`: 3 failures of 6088, two of them real; `c4a779d`: 3, of which one was a fault of a test; `6897908`: 2, one of them real);
   every other failure was a time limit in a slow spell of the test computer (ROADMAP MG-4).
+- The fourth and last suite, on `b152a37` (all code and records; only this note and one ROADMAP line follow it): 6094 run, 6089 passed, 1 failed, 4 skipped, 53 min 10 s; leftover
+  check clean. **So no suite of this session was fully clean.** The one failure is the time of the fix-script screen, 50.4 ms against 50; measured alone it takes 17 to 26 ms. The test was not changed.
 - Final runs, both accounts: exit 3 each, 284 findings (administrator) and 277 (standard account). Against the first runs of the day: the two offline roots now say when to sign the next CRL,
   one CRL number moved on, and one note about an OCSP answer from its cache is new.
 - Next: ROADMAP, "LAB-9 follow-ups" (L9-1 to L9-3).
