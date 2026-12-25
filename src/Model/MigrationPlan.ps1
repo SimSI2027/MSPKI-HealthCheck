@@ -21,7 +21,7 @@ function Get-MspkiMigrationKnowledge {
         $dir = Join-Path (Split-Path -Parent $PSScriptRoot) 'Knowledge'
         $k = Import-PowerShellDataFile -LiteralPath (Join-Path $dir 'Migration.psd1')
         $r = Import-PowerShellDataFile -LiteralPath (Join-Path $dir 'MigrationRunbook.psd1')
-        $k['Steps'] = @($r.Steps); $k['RoleRemoval'] = $r.RoleRemoval
+        $k['Steps'] = @($r.Steps); $k['RoleRemoval'] = $r.RoleRemoval; $k['Snippets'] = $r.Snippets
         $script:MspkiMigrationKnowledgeCache = $k
     }
     return $script:MspkiMigrationKnowledgeCache
@@ -501,12 +501,12 @@ function Get-MspkiMigrationCoexistence {
                 $case = 'Name'
                 $where = ([string]$u.Host).ToLowerInvariant()
                 $to = $(if ($u.Scheme -ieq 'ldap') { 'a domain controller' } else { 'the new server ' + $target })
-                $remedy = 'The old name {0} keeps resolving to {1} (an alias, CNAME, once the source and its own DNS record are gone) until {2}, and {3} answers the same path ({4}).' -f $where, $to, $untilText, $(if ($u.Scheme -ieq 'ldap') { 'the directory' } else { 'the new server' }), [string]$u.AbsolutePath
+                $remedy = 'The old name {0} keeps resolving to {1} (an alias, CNAME, once the source and its own DNS record are gone) until {2}, and {3} answers the same path ({4}).' -f $where, $to, $untilText, $(if ($u.Scheme -ieq 'ldap') { 'the directory' } else { 'the new server' }), [Uri]::UnescapeDataString([string]$u.AbsolutePath)
             }
             'HostAddress' {
                 $case = 'Address'
                 $where = ([string]$u.Host).Trim('[', ']')
-                $remedy = 'The new server {0} takes over the old address {1} (after the source is off) until {2}, and answers the same path ({3}).' -f $target, $where, $untilText, [string]$u.AbsolutePath
+                $remedy = 'The new server {0} takes over the old address {1} (after the source is off) until {2}, and answers the same path ({3}).' -f $target, $where, $untilText, [Uri]::UnescapeDataString([string]$u.AbsolutePath)
             }
         }
         [void]$out.Add([pscustomobject][ordered]@{ Node = [string]$a.Id; Url = [string]$a.Url; Kind = [string]$a.Kind; Case = $case; Where = $where; Until = $until; UntilState = $untilState; Remedy = $remedy })
@@ -552,7 +552,9 @@ function Test-MspkiMigrationRule {
     $al = @($addr | Where-Object { $_.Class -eq 'Alias' })
     if ($off) { & $mk 'MR-02' 'Addresses' 'NotApplicable' 'An offline root has no host for an alias to point at.' @() 'NotApplicable' }
     elseif ($al.Count) { & $mk 'MR-02' 'Addresses' 'Prerequisite' ('{0} address(es) use an alias that points at this host: move the alias at cutover (low risk).' -f $al.Count) @($al | ForEach-Object { '{0}: {1}' -f $_.Url, $_.ClassDetail }) $(if (@($al | Where-Object { $_.ClassState -ne 'Confirmed' }).Count) { 'Inferred' } else { 'Confirmed' }) }
-    else { & $mk 'MR-02' 'Addresses' 'Info' 'No address inside certificates (CRL, CA certificate, OCSP) uses an alias of this server.' @() 'Confirmed' }
+    # LAB-9: files behind such an address are on this server: the runbook then has the step that serves them from the target.
+    if ($al.Count -and -not $off -and @($al | Where-Object { $_.Kind -in @('CDP', 'AIA') -and [string]$_.Url -match '^(?i)https?://' }).Count) { $out[$out.Count - 1].Cases = @('Files') }
+    if (-not $al.Count -and -not $off) { & $mk 'MR-02' 'Addresses' 'Info' 'No address inside certificates (CRL, CA certificate, OCSP) uses an alias of this server.' @() 'Confirmed' }
     # MIG-2: a server with no CA gets the address rules and the role rules only (Test-MspkiMigrationRoleRule).
     if (-not $RoleOnly) {
     # MR-06: modules that are not the Microsoft default.
@@ -578,8 +580,7 @@ function Test-MspkiMigrationRule {
     elseif ($db.State -ne 'Confirmed') { & $mk 'MR-13' 'Database' 'NotKnown' ('Database and log size not read: {0}.' -f $(if ($db.Right) { 'needs ' + $db.Right } else { ([string]$db.Reason).TrimEnd('.') })) @() $db.State }
     else {
         $tot = [double](Get-MspkiMigrationProp $db.Value 'DatabaseBytes') + [double](Get-MspkiMigrationProp $db.Value 'LogBytes')
-        $gb = [Math]::Round($tot / 1GB, 2)
-        & $mk 'MR-13' 'Database' $(if ($tot -ge 10GB) { 'Prerequisite' } else { 'Info' }) ('Database and logs: {0} GB in all. The target needs that much free space plus room to grow; the backup and restore take longer the larger it is.' -f $gb) @(('Database folder {0}: {1} bytes' -f [string]$db.Value.DatabaseDirectory, $db.Value.DatabaseBytes), ('Log folder {0}: {1} bytes' -f [string]$db.Value.LogDirectory, $db.Value.LogBytes)) 'Confirmed'
+        & $mk 'MR-13' 'Database' $(if ($tot -ge 10GB) { 'Prerequisite' } else { 'Info' }) ('Database and logs: {0} in all. The target needs that much free space plus room to grow; the backup and restore take longer the larger it is.' -f (Get-MspkiMigrationSizeText $tot)) @(('Database folder {0}: {1} bytes' -f [string]$db.Value.DatabaseDirectory, $db.Value.DatabaseBytes), ('Log folder {0}: {1} bytes' -f [string]$db.Value.LogDirectory, $db.Value.LogBytes)) 'Confirmed'
     }
     # MR-14: offline root CRL window.
     $crl = & $f 'ca.crl'
@@ -610,7 +611,7 @@ function Test-MspkiMigrationRule {
         }
         else {
             # LAB-7: a CA database does not go back to an older Windows. The target is the user's text, never verified; not a blocker (D72): another target solves it.
-            $pf = (& $f 'ca.platform'); $ys = $(if ($pf.State -eq 'Confirmed') { Get-MspkiWindowsServerYear -Build ([string](Get-MspkiMigrationProp $pf.Value 'OsBuild')) } else { 0 }); $yt = Get-MspkiWindowsServerYear -Text $TargetOS
+            $pf = (& $f 'ca.platform'); $ys = $(if ($pf.State -eq 'Confirmed') { $yn = Get-MspkiWindowsServerYear -Text ([string](Get-MspkiMigrationProp $pf.Value 'OsProductName')); if ($yn) { $yn } else { Get-MspkiWindowsServerYear -Build ([string](Get-MspkiMigrationProp $pf.Value 'OsBuild')) } } else { 0 }); $yt = Get-MspkiWindowsServerYear -Text $TargetOS
             if ($ys -and $yt -and $yt -lt $ys) {
                 & $mk 'MR-16' 'Identity' 'Prerequisite' ('The planned target ({0}) is older than the Windows of this server (Windows Server {1}). The database of a CA on a newer Windows cannot be restored on an older one, so the CA would not start: choose a target with the same Windows Server version or a newer one. The CA key ({2}) itself is supported by every version in support.' -f $TargetOS, $ys, $cert.Value.Key) @(('Key: ' + $cert.Value.Key), ('This server: Windows Server {0}' -f $ys), ('Planned target Windows (not verified): ' + $TargetOS), 'Source: https://learn.microsoft.com/en-us/answers/questions/1437694/migrating-ad-cs-to-an-older-version-of-windows') 'Inferred'
             }
@@ -678,7 +679,7 @@ function Get-MspkiMigrationVerdict {
     $r15 = & $rule 'MR-15'; if ($r15.Result -eq 'Prerequisite') { [void]$drivers.Add([pscustomobject]@{ Driver = 'Publishing paths (shares and folder permissions)'; Weight = 1; Rule = 'MR-15' }) }
     $r13 = & $rule 'MR-13'; if ($r13.Result -eq 'Prerequisite') { [void]$drivers.Add([pscustomobject]@{ Driver = 'Large database (10 GB or more)'; Weight = 1; Rule = 'MR-13' }) } elseif ($r13.Result -eq 'NotKnown') { [void]$unknown.Add('Database size (not read)') }
     $r14 = & $rule 'MR-14'; if ($r14.Result -in @('Risk', 'Blocker') -or ($r14.Result -eq 'Prerequisite' -and [string]$r14.Message -match 'already expired')) { [void]$drivers.Add([pscustomobject]@{ Driver = 'Offline root CRL window under 30 days'; Weight = 2; Rule = 'MR-14' }) } elseif ($r14.Result -eq 'Prerequisite') { [void]$drivers.Add([pscustomobject]@{ Driver = 'Offline root: the move has a CRL deadline'; Weight = 1; Rule = 'MR-14' }) }
-    $r16 = & $rule 'MR-16'; if ($r16.Result -eq 'Prerequisite') { [void]$drivers.Add([pscustomobject]@{ Driver = 'Post-quantum key: the target''s Windows build matters'; Weight = 1; Rule = 'MR-16' }) }
+    $r16 = & $rule 'MR-16'; if ($r16.Result -eq 'Prerequisite') { [void]$drivers.Add([pscustomobject]@{ Driver = $(if ($r16.Message -match 'is older than the Windows of this server') { 'The planned Windows is older than the one of this server' } else { 'Post-quantum key: the target''s Windows build matters' }); Weight = 1; Rule = 'MR-16' }) }
     $r18 = & $rule 'MR-18'; if ($r18.Result -eq 'Risk') { [void]$drivers.Add([pscustomobject]@{ Driver = 'Templates only this CA publishes (enrolment pauses at cutover)'; Weight = 1; Rule = 'MR-18' }) }
     $w = 0; foreach ($d in $drivers) { $w += [int]$d.Weight }
     $cx = $(if ($w -ge 6) { 'VeryHigh' } elseif ($w -ge 3) { 'High' } elseif ($w -ge 1) { 'Medium' } else { 'Low' })

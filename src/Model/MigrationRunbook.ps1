@@ -43,6 +43,13 @@ function Get-MspkiMigrationPlaceholder {
     $ph.LatestExpiry = $(if ($null -ne $latest) { $latest.LatestExpiry.Substring(0, 10) + $(if ($latest.LatestExpiryState -eq 'Inferred') { ' (upper bound)' } else { '' }) } else { & $un 'latest expiry of the certificates that carry these addresses' })
     $per = & $f 'ca.periods'; $pub = & $f 'ca.publication'
     $ph.ConfigSummary = $(if ($per.State -eq 'Confirmed') { 'validity {0}; base CRL {1}; delta CRL {2}' -f [string]$per.Value.Validity, [string]$per.Value.Crl, [string]$per.Value.DeltaCrl } else { & $un ('the CA''s periods (' + $(if ($per.Right) { 'needs ' + $per.Right } else { $per.Reason }) + ')') })
+    # LAB-9: the usual CRL periods as the CA stores them ("1 Weeks"): the number goes into the command that sets them back.
+    $pn = { param($n, $ask) $m = [regex]::Match($(if ($per.State -eq 'Confirmed') { [string](Get-MspkiMigrationProp $per.Value $n) } else { '' }), '^\s*(\d+)\s+([A-Za-z]+)'); if ($m.Success) { @($m.Groups[1].Value, $m.Groups[2].Value.ToLowerInvariant()) } else { @($ask, 'periods (days, weeks or months, as in the settings written down before)') } }
+    $x = & $pn 'Crl' '<USUAL PERIOD UNITS>'; $ph.CrlUnits = $x[0]; $ph.CrlUnitName = $x[1]; $ph.DeltaUnits = (& $pn 'DeltaCrl' '<USUAL DELTA PERIOD UNITS>')[0]
+    $ph.TargetShort = $(if ($TargetHost) { (Get-MspkiMigrationShortName $TargetHost).ToUpperInvariant() } else { '<NEW SERVER NAME>' })
+    # The folders on the CA's own disks that it publishes to (the CertEnroll folder comes with the role): they must exist before it starts.
+    $fold = @($(if ($pub.State -eq 'Confirmed') { @(Get-MspkiMigrationProp $pub.Value 'Crl') + @(Get-MspkiMigrationProp $pub.Value 'CaCert') } else { @() }) | ForEach-Object { $m = [regex]::Match([string]$_, '^\d+:([A-Za-z]:\\.+)\\[^\\]+$'); if ($m.Success -and $m.Groups[1].Value -notmatch '(?i)\\CertSrv\\CertEnroll\\?$') { $m.Groups[1].Value.TrimEnd('\') } } | Sort-Object -Unique)
+    $ph.MakeFolders = (@($fold | ForEach-Object { ([string]$kb.Snippets.MakeFolder).Replace('{Folder}', (ConvertTo-MspkiMigrationQuotedValue -Value $_)) })) -join ''
     $cp = & $f 'ca.capolicy'
     $ph.CaPolicySummary = $(if ($cp.State -eq 'Confirmed' -and [bool]$cp.Value.Present) { 'This run found it: ' + [string]$cp.Value.Path + '.' } else { '' })
     $db = & $f 'ca.database'
@@ -54,13 +61,15 @@ function Get-MspkiMigrationPlaceholder {
     $ph.SourceLabel = $(if ($src) { ($src.Split('.')[0]).ToLowerInvariant() } else { & $un 'host name of the source' })
     $coex = @(@($Rules | Where-Object { $_.Rule -eq 'MR-01' }) | ForEach-Object { @($_.Coexistence) } | Where-Object { $null -ne $_ })
     $untilOf = { param($items) $d = @($items | Where-Object { $_.UntilState -ne 'Unresolved' } | Sort-Object Until -Descending)[0]; if ($null -eq $d) { & $un 'latest expiry of the certificates that carry it' } else { $d.Until + $(if ($d.UntilState -eq 'Inferred') { ' (upper bound: the CA certificate''s expiry)' } else { '' }) } }
-    $ph.CoexistenceList = $(if ($coex.Count) { (@($coex | ForEach-Object { $_.Url + ': ' + $_.Remedy })) -join ' | ' } else { 'none' })
+    $ph.CoexistenceList = $(if ($coex.Count) { (@($coex | ForEach-Object { [Uri]::UnescapeDataString(([string]$_.Url -split '\?')[0]) + ': ' + ([string]$_.Remedy).TrimEnd('.') })) -join ' | ' } else { 'none' })
     $dir = @($coex | Where-Object { $_.Case -eq 'Directory' })
     $containers = @($dir | ForEach-Object { $_.Where } | Where-Object { $_ } | Sort-Object -Unique)
     $ph.CoexDirectoryContainer = $(if ($containers.Count) { (@($containers | ForEach-Object { 'CN=' + $_ + ',CN=CDP,CN=Public Key Services,CN=Services,<CONFIGURATION PARTITION>' })) -join ' ; ' } else { & $un 'old directory location' })
     $ph.CoexDirectoryUntil = & $untilOf $dir
     # The publication-only entry (D71): the old host container written literally instead of %2; the command words are in the runbook data.
     $ph.CoexDirectoryAdd = $(if ($containers.Count) { (@($containers | ForEach-Object { 'Add-CACrlDistributionPoint -Uri "ldap:///CN=%7%8,CN=' + (ConvertTo-MspkiMigrationQuotedValue -Value $_) + ',CN=CDP,CN=Public Key Services,CN=Services,%6%10" -PublishToServer -PublishDeltaToServer -Force' })) -join ' ; ' } else { & $un 'old directory location' })
+    # The right the target needs there (LAB-9): written as a command, one per container.
+    $ph.CoexDirectoryGrant = $(if ($containers.Count) { (@($containers | ForEach-Object { ([string]$kb.Snippets.DirectoryGrant).Replace('{Container}', (ConvertTo-MspkiMigrationQuotedValue -Value $_)).Replace('{Domain}', [string]$ph.Domain).Replace('{TargetShort}', [string]$ph.TargetShort) })) -join ' ; ' } else { & $un 'old directory location' })
     $ph.CoexDirectoryRemove = $(if ($containers.Count) { (@($containers | ForEach-Object { 'Remove-CACrlDistributionPoint -Uri "ldap:///CN=%7%8,CN=' + (ConvertTo-MspkiMigrationQuotedValue -Value $_) + ',CN=CDP,CN=Public Key Services,CN=Services,%6%10" -Force' })) -join ' ; ' } else { & $un 'old directory location' })
     $ph.CoexDirectoryKeep = $(if ($containers.Count) { '. Keep its CDP host container ' + ((@($containers | ForEach-Object { 'CN=' + $_ + ',CN=CDP' })) -join ', ') + ' until ' + $ph.CoexDirectoryUntil + ': the new CA publishes there for the old certificates, and step D-04 removes it after that date' } else { ', and its CDP host container CN=' + [string]$ph.SourceShort + ',CN=CDP when it is empty' })
     $nm = @($coex | Where-Object { $_.Case -eq 'Name' })
@@ -103,6 +112,9 @@ function Get-MspkiMigrationPlaceholder {
     $x = @($roleList | Where-Object { $kb.RoleRemoval.ContainsKey([string]$_) } | ForEach-Object { [string]$kb.RoleRemoval[[string]$_] })
     $ph.RoleRemoval = $(if ($x.Count) { $x -join ' ; ' } else { & $un 'the roles on this server' })
     $wp = @($(if ($null -ne $RoleFacts) { @($RoleFacts.Roles | Where-Object { $_.Role -eq 'WebPublishing' } | ForEach-Object { @($_.Urls) }) } else { @() }) | ForEach-Object { try { ([Uri][string]$_).AbsolutePath -replace '/[^/]*$', '/' } catch { '' } } | Where-Object { $_ } | Sort-Object -Unique)
+    # LAB-9: an alias with an address record of its own is a server of its own in the role list, but its files are on this server.
+    $wp = @($wp) + @($addr | Where-Object { $_.Class -eq 'Alias' -and $_.Kind -in @('CDP', 'AIA') -and [string]$_.Url -match '^(?i)https?://' } | ForEach-Object { try { ([Uri][string]$_.Url).AbsolutePath -replace '/[^/]*$', '/' } catch { '' } } | Where-Object { $_ })
+    $wp = @($wp | Sort-Object -Unique)
     $ph.WebPaths = $(if ($wp.Count) { $wp -join ', ' } else { & $un 'the web paths of the CRLs and CA certificates' })
     return $ph
 }
@@ -167,7 +179,7 @@ function New-MspkiMigrationRunbook {
         $scope = $(if ($s.ContainsKey('Scope')) { [string]$s.Scope } else { 'CA' })
         if ($RoleOnly -and $scope -eq 'CA') { continue }
         # 'Rule:MR-nn/<Case>' (DAY-3 D71): only when the rule applies with that case (MR-01: Directory, Name, Address).
-        $on = switch -regex ($w) { '^Always$' { $true } '^Enterprise$' { -not $off } '^Online$' { -not $off } '^Offline$' { $off } '^Rule:(MR-\d+)$' { $ruleOn.ContainsKey($Matches[1]) } '^Rule:(MR-\d+/\w+)$' { $ruleCase.ContainsKey($Matches[1]) } '^Role:Any$' { $roles.Count -gt 0; break } '^Role:Any/NoCA$' { ($roles.Count -gt 0 -and [bool]$RoleOnly); break } '^Role:(\w+)$' { $roles -contains $Matches[1] } '^Role:(\w+(?:/\w+)+)$' { @($Matches[1] -split '/' | Where-Object { $roles -contains $_ }).Count -gt 0 } default { $false } }
+        $on = switch -regex ($w) { '^Always$' { $true } '^Enterprise$' { -not $off } '^Online$' { -not $off } '^Offline$' { $off } '^Rule:(MR-\d+)$' { $ruleOn.ContainsKey($Matches[1]) } '^Rule:(MR-\d+/\w+)$' { $ruleCase.ContainsKey($Matches[1]) } '^WebFiles$' { ($roles -contains 'WebPublishing' -or $ruleCase.ContainsKey('MR-02/Files')); break } '^Role:Any$' { $roles.Count -gt 0; break } '^Role:Any/NoCA$' { ($roles.Count -gt 0 -and [bool]$RoleOnly); break } '^Role:(\w+)$' { $roles -contains $Matches[1] } '^Role:(\w+(?:/\w+)+)$' { @($Matches[1] -split '/' | Where-Object { $roles -contains $_ }).Count -gt 0 } default { $false } }
         if (-not $on) { continue }
         $n++
         # An offline root is a standalone CA with no network: its CA administrators are its local Administrators, on the old and the new
@@ -180,7 +192,7 @@ function New-MspkiMigrationRunbook {
         [void]$steps.Add([pscustomobject][ordered]@{
                 Number = $n; Id = [string]$s.Id; Phase = [string]$s.Phase; When = $w
                 Machine = [string]$s.Machine; MachineText = [string]$machineText[[string]$s.Machine]
-                Account = ((@($rights | ForEach-Object { $_.Right })) -join ' + '); Context = [string]$s.Context; Rights = $rights
+                Account = ((@($rights | ForEach-Object { $r = $_; if (@($rights | Where-Object { $_.Right -eq $r.Right }).Count -gt 1) { $r.Right + ' on ' + $r.Where } else { $r.Right } })) -join ' + '); Context = [string]$s.Context; Rights = $rights
                 What = $all[0]; Why = $all[1]; Command = $cmd; Expected = $all[3]; Check = $all[4]; RollbackPoint = (Expand-MspkiMigrationText ([string]$s.Rollback) $ph)
                 Touches = @($s.Touches); Unresolved = (@($all | Where-Object { $_ -match '<UNRESOLVED:' }).Count -gt 0)
             })

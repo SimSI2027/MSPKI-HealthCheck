@@ -75,7 +75,7 @@ Describe 'C4-06: the CA''s template list is written down and set again' {
     It 'and sets it on the target after the CA runs there, before enrolment is tested' {
         foreach ($k in 'enterprise CA', 'second CA, little known') {
             $x = & $script:StepOf $k 'X-18'; $x | Should -Not -BeNullOrEmpty -Because $k
-            $x.Command | Should -Match 'certutil -setcatemplates \+'
+            $x.Command | Should -Match 'certutil -setcatemplates "\+'
             $x.Why | Should -Match 'P-11 \(#\d+\)'
             [int]$x.Number | Should -BeGreaterThan ([int](& $script:StepOf $k 'X-09').Number)
             [int]$x.Number | Should -BeLessThan ([int](& $script:StepOf $k 'V-01').Number)
