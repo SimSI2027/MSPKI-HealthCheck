@@ -48,7 +48,7 @@ function Get-MspkiMigrationPlaceholder {
     $x = & $pn 'Crl' '<USUAL PERIOD UNITS>'; $ph.CrlUnits = $x[0]; $ph.CrlUnitName = $x[1]; $ph.DeltaUnits = (& $pn 'DeltaCrl' '<USUAL DELTA PERIOD UNITS>')[0]
     $ph.TargetShort = $(if ($TargetHost) { (Get-MspkiMigrationShortName $TargetHost).ToUpperInvariant() } else { '<NEW SERVER NAME>' })
     # The folders on the CA's own disks that it publishes to (the CertEnroll folder comes with the role): they must exist before it starts.
-    $fold = @($(if ($pub.State -eq 'Confirmed') { @(Get-MspkiMigrationProp $pub.Value 'Crl') + @(Get-MspkiMigrationProp $pub.Value 'CaCert') } else { @() }) | ForEach-Object { $m = [regex]::Match([string]$_, '^\d+:([A-Za-z]:\\.+)\\[^\\]+$'); if ($m.Success -and $m.Groups[1].Value -notmatch '(?i)\\CertSrv\\CertEnroll\\?$') { $m.Groups[1].Value.TrimEnd('\') } } | Sort-Object -Unique)
+    $fold = @($(if ($pub.State -eq 'Confirmed') { @(Get-MspkiMigrationProp $pub.Value 'Crl') + @(Get-MspkiMigrationProp $pub.Value 'CaCert') } else { @() }) | ForEach-Object { $m = [regex]::Match([string]$_, '^\d+:([A-Za-z]:\\.+)\\[^\\]+$'); if ($m.Success -and $m.Groups[1].Value -notmatch '(?i)\\System32\\[^\\]+\\CertEnroll\\?$') { $m.Groups[1].Value.TrimEnd('\') } } | Sort-Object -Unique)
     $ph.MakeFolders = (@($fold | ForEach-Object { ([string]$kb.Snippets.MakeFolder).Replace('{Folder}', (ConvertTo-MspkiMigrationQuotedValue -Value $_)) })) -join ''
     $cp = & $f 'ca.capolicy'
     $ph.CaPolicySummary = $(if ($cp.State -eq 'Confirmed' -and [bool]$cp.Value.Present) { 'This run found it: ' + [string]$cp.Value.Path + '.' } else { '' })
