@@ -28,6 +28,14 @@ BeforeAll {
     $script:Import = { param([string]$Path, $Run = $script:RootRun) (& $script:Job 'MigImport' @{ Data = $Run; Path = $Path }).Evidence }
 }
 
+Describe 'What a screen reader says of a step' {
+    It 'every step and phase is one clean sentence after another: no double full stop, no ":."' {
+        $say = @(@($script:V.Runbook.Phases | ForEach-Object { $_.Say; @($_.Steps | ForEach-Object { $_.Say }) }) + @(Get-MspkiGuiMigrationSequence -Map $script:Map -Phases @($script:V.Runbook.Phases) | ForEach-Object { $_.Say }) | Where-Object { $_ })
+        $say.Count | Should -BeGreaterThan 20
+        @($say | Where-Object { $_ -match '(?<!\.)\.\.(?!\.)|:\.' }) | Should -BeNullOrEmpty
+    }
+}
+
 Describe 'Step 1: the PKI servers of the run as choices' {
     It 'the job answers with the engine''s candidates, one card each, and no error' {
         [string]$script:List.Error | Should -Be ''

@@ -424,7 +424,7 @@ function Get-MspkiGuiMigrationSequence {
             $nodes = @($s.Nodes | Where-Object { $_ } | ForEach-Object { [string]$_ })
             [pscustomobject][ordered]@{
                 Number = [int]$s.Number; Id = [string]$s.Id; PhaseHead = $head; What = [string]$s.What; Machine = [string]$s.Machine; Nodes = $nodes
-                Say = ('Step {0}, {1}: {2}. On {3}. It touches {4} on the map.' -f [int]$s.Number, $name, [string]$s.What, [string]$s.Machine, (Format-MspkiGuiCount -Count $nodes.Count -Singular 'object'))
+                Say = ('Step {0}, {1}: {2}. On {3}. It touches {4} on the map.' -f [int]$s.Number, $name, ([string]$s.What).TrimEnd('.'), [string]$s.Machine, (Format-MspkiGuiCount -Count $nodes.Count -Singular 'object'))
             }
         })
 }
@@ -638,7 +638,7 @@ function Get-MspkiGuiMigrationView {
                 CopyText = ''; Say = ''
             }
             $vm.CopyText = Get-MspkiGuiMigrationStepText -Step $vm -Total $total
-            $vm.Say = ('Step {0}, {1}: {2}. On {3}.{4}{5}' -f $vm.Number, $vm.PhaseTitle, $vm.What, $vm.Machine, $(if ($vm.HasFill) { ' ' + $vm.FillText + '.' } else { '' }), $(if ($isDone) { ' Marked done.' } else { '' }))
+            $vm.Say = ('Step {0}, {1}: {2}. On {3}.{4}{5}' -f $vm.Number, $vm.PhaseTitle, ([string]$vm.What).TrimEnd('.'), $vm.Machine, $(if ($vm.HasFill) { ' ' + $vm.FillText + '.' } else { '' }), $(if ($isDone) { ' Marked done.' } else { '' }))
             $vm
         })
     $num = 0
@@ -718,7 +718,7 @@ function Set-MspkiGuiMigrationStepDone {
     $s = @($rb.Steps | Where-Object { $_.Id -eq $StepId })[0]
     if ($null -eq $s) { return $null }
     $s.Done = $Done; $s.DoneGlyph = [string][char]$(if ($Done) { 0xE73E } else { 0xE739 }); $s.DoneText = $(if ($Done) { 'Marked done' } else { 'Not marked' })
-    $s.Say = ('Step {0}, {1}: {2}. On {3}.{4}{5}' -f $s.Number, $s.PhaseTitle, $s.What, $s.Machine, $(if ($s.HasFill) { ' ' + $s.FillText + '.' } else { '' }), $(if ($Done) { ' Marked done.' } else { '' }))
+    $s.Say = ('Step {0}, {1}: {2}. On {3}.{4}{5}' -f $s.Number, $s.PhaseTitle, ([string]$s.What).TrimEnd('.'), $s.Machine, $(if ($s.HasFill) { ' ' + $s.FillText + '.' } else { '' }), $(if ($Done) { ' Marked done.' } else { '' }))
     foreach ($ph in @($rb.Phases)) {
         if ($ph.Id -ne $s.Phase) { continue }
         $doneN = @($ph.Steps | Where-Object { $_.Done }).Count
