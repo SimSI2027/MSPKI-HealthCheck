@@ -322,6 +322,11 @@ An optional Fix mode (remediation, off by default, a separate module) is being d
 - **D111. The planner stays apart from the health check.** It never changes the score or the exit code, and every page of it says that it
   plans and never acts.
 
+### Owner decisions of 2026-12-25 (standing; given for session LAB-9; record in `docs/LAB-9.md`)
+- **D112. The real move uses a throw-away CA.** The Migration Planner's runbook is proven with a test CA made for it, never with an existing CA. Roles may
+  be installed and removed for that test CA; in the end nothing of it is left.
+- **D113. No machine is renamed for the proof.** A new name breaks certificates, service names and web services, and would prove nothing that is needed.
+
 ## Hard rules (never break these)
 1. **The scan engine is read-only. The only exception is the Remediation module, which acts only when the user has turned on Fix
    mode and confirmed one specific fix.** The scan engine never installs, enrolls, requests, revokes, publishes, restarts, repairs or
