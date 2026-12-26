@@ -5,6 +5,30 @@ Checked: main at `3e12085`. The checker built none of it and repaired nothing: p
 
 Classes: **Release blocker**, **Fix before release**, **Later**. Findings are numbered C5-01, C5-02 and so on.
 
+**Verdict: ready after the listed fixes. Main as it is now must not be released:** the runbook can rename a CA during a move (C5-01). 29 findings: 1 Release blocker, 16 Fix before release, 12 Later.
+
+| Finding | Class | Kind, size | In one line |
+| --- | --- | --- | --- |
+| C5-01 | **Release blocker** | runbook, small | Step X-09 renames the CA when its name contains the server's name |
+| C5-02 | Fix before release | engine, small | "The CRL of the root lasts 180 days" is a Pass for a CRL that has expired or is not valid yet |
+| C5-03 | Fix before release | runbook, medium | In 18 of 86 steps "Copy the command" copies a sentence |
+| C5-04 | Fix before release | fix scripts, small | The removal scripts prove that the server is gone, not that the CA is; a moved CA looks the same |
+| C5-10 | Fix before release | documents, small | README names an old check and test round 2 |
+| C5-12 | Fix before release | engine, small | "The CA certificate and its root are published" is a Pass when the root is nowhere in the directory |
+| C5-14 | Fix before release | engine, small | One false *confirmed* cause ("the CRL file is missing"), with a script offered for it |
+| C5-15 | Fix before release | engine, small | A delta CRL at the base CRL's address counts as published correctly |
+| C5-16 | Fix before release | engine and causes, small | A CA that refuses this computer is reported as "a defect in this tool" |
+| C5-17 | Fix before release | causes, small | A crashed CA service is called "stopped for maintenance"; its exit code is read and not used |
+| C5-18 | Fix before release | causes, small | OCSP 403 and 404 are explained as "the responder service is stopped" |
+| C5-19 | Fix before release | engine, small | A proven NDES server that stops answering is only "Information" |
+| C5-22 | Fix before release | HOWTO and causes, small | "Repair it for good" ends with an error: the CRL is published before the CA answers |
+| C5-24 | Fix before release | window, small | Right after a run, the first action does nothing when it is chosen, and says nothing |
+| C5-25 | Fix before release | window, medium | At the smallest size, "What depends on it" shows no row and the runbook shows no step |
+| C5-26 | Fix before release | window, small | The Findings list cuts the message before the words that decide |
+| C5-27 | Fix before release | window, small | The two notices cover the actions; the tour's notice counts four stops, the tour has five |
+
+Later: C5-05, C5-06, C5-07, C5-08, C5-09, C5-11, C5-13, C5-20, C5-21, C5-23, C5-28, C5-29.
+
 ## 1. State and the changes since `63077b4`
 
 At the start: main at `3e12085`, equal to the published branch, nothing uncommitted, leftover check clean, seven lab servers answering, the lab equal to the picture the last
@@ -216,16 +240,73 @@ D-07. "Copy the command" copies the sentence. The real move had found this fault
 
 **C5-09 (Later, planner, small).** A CA in a failover cluster needs steps of its own in Microsoft's guide. The plan neither has them nor says that it does not cover them.
 
+**The Migration view** shows the same objects as the list in three states, with the cutover order and the evidence of each object. Now, During cutover and After were looked at in pictures; no fault was found.
+
 **Usable?** Yes, for a CA whose name does not contain its server's name, and with care at the steps of C5-03.
+
+## 7. The window
+
+94 pictures were kept: 66 rendered from this session's two first runs (standard account at the smallest size, light; administrator at 1920 x 1080, dark) and 28 taken while three people worked in the real
+window. Bar: 8. In the evidence column, S is the first set, L the second, P the pictures of the people. All of them stay private.
+
+| Line | Score | Evidence | Why |
+| --- | --- | --- | --- |
+| A1 hierarchy | 8 | L `10-summary` | Score, headline and first action are read in that order |
+| A2 alignment | 8 | L `63-migration-answer` | Cards and columns share their edges |
+| A3 text, nothing important cut | **7** | L `20-findings` | The message is cut before the deciding words, with free room beside it (C5-26) |
+| A4 contrast | 8 | S `37-learn` | Measured in 11 places: 5.9 to 8.0; high contrast is readable |
+| A5 density | **7** | S `65-migration-runbook` | At the smallest size bars and steps take the page; the work has no room (C5-25) |
+| A6 consistency | 8 | L `38-quantum` | The planning pages use the same cards, badges and words as the others |
+| A7 icons | 8 | L `81-services-detail` | One meaning each, always with a word |
+| A8 empty, loading, error | 8 | S `04-error` | Each says what happened and what to do |
+| A9 readability | 8 | S `49e-sheet-thresholds` | Short sentences, a default beside each value |
+| A10 polish, nothing clipped | **6** | S `64-migration-depends` | A table with a heading and no row; "Decommission" broken inside the word (C5-25) |
+| B1 first run | **7** | P `n3-result` | Two notices lie over actions 2 and 3, the very thing a newcomer needs (C5-27) |
+| B2 finding things | 8 | P `m4-palette` | "retire" in the palette offers the question for each CA |
+| B3 speed | 8 | S `35-timeline-crls` | In the walks each page answered at once. The window itself came after 5 to 18 s in about ten starts |
+| B4 recovery | 8 | S `60-no-ca` | No false score; the way on is offered |
+| B5 feedback | **7** | P `r1-after-enter` | The first action is chosen and nothing happens (C5-24) |
+| C1 engagement | 8 | P `n2-running` | Ring, stage and map fill while the check runs |
+| C2 insight | 8 | L `38a-quantum-timeline` | Certificate lifetimes against 2030 and 2035 in one look |
+| C3 motion | 8 | P `n2-running` | Judged from the walk; a picture proves little here |
+| C4 would show it to a colleague | 8 | S `67a-migration-map-during` | The cutover on the map is the best page of the product |
+
+**The three people,** as the standard account, with real keys only:
+
+- **Newcomer:** started a run with 2 keys and waited 2 minutes. The first action was reached with 11 keys, but Enter did nothing (C5-24). Everything else was understood from the words on screen.
+- **PKI administrator:** planned the move of `sub-ca03`: 58 keys from the end of the run to the answer, "Not enough evidence", with the seven unread things and the right that unlocks each. All 40 steps were
+  read with the keyboard; the copied command was announced with the value still to fill in (its text on the clipboard was not compared).
+- **Manager:** opened an earlier run, then Learn, History, the palette, Quantum Readiness and the explanation of the score. Everything worked.
+- No control without a name was met (only parts of scroll bars), and the window closed cleanly in every walk but one. That one was ended by force: a mistake of the test script had opened a file dialog.
+
+**C5-24 (Fix before release, window, small).** In the first seconds after a run, choosing an action does nothing and says nothing. Seen in two of two tries after a live run; the same action worked later, and
+with an opened file. The code shows the likely cause: the actions are put on the page before the list of findings is built, and `Show-MspkiGuiFinding` returns silently when it does not know the finding yet
+(`src/Gui/GuiApp.ps1:2111`). It is the first thing that people do after their first run. Remember the choice and open it when the list is ready.
+
+**C5-25 (Fix before release, window, medium).** At 1080 x 600, the smallest size, "What depends on it" shows the table's heading and no row. On "The runbook" the title of the step is cut in half and nothing
+of its text is visible. Both were taken with an opened file, whose two bars cost room. At 1360 x 860 the runbook is good, at 1920 x 1080 both are.
+
+**C5-26 (Fix before release, window, small).** The Findings list ends its messages in "...", mostly before the deciding words ("publishes its CA certificate (AIA) only over LD..."). At 1920 wide there is
+room for them.
+
+**C5-27 (Fix before release, window, small).** "Run finished" and "New here?" lie over the actions at the size the window starts with, and "New here?" stays until it is closed. It speaks of four stops; the
+tour has five.
+
+**C5-28 (Later, window, small).** Timeline, Chain: the green heading says that the chain "can be built and checked from the addresses in the certificates". Below it stands that this run did not read the
+addresses in this certificate and shows those of its CA. The heading should say the same.
 
 ## 8. Safety
 
 - **Code:** no compiling, no download, no encoded command, no credentials set, no hidden window, no code built from text. Files are handed to the shell in two places only (the report, a folder).
 - **Hostile names:** a real results file was rewritten with a CA name that holds HTML, a script, quotes, `$()` and a backtick (795 places). Report: 871 escaped copies, none raw. Plan as HTML: none raw. Plan as
   Markdown: raw only inside code blocks. CSV: a cell that begins like a formula is neutralised. Plan commands: the value stays text in five of six; the sixth is R-07, which is no command (C5-03).
-- **Broken files:** empty, cut in half, a list, 3,000 levels deep, wrong types: each is refused with an error; nothing is written half.
+- **Broken files:** empty, cut in half, a list, 3,000 levels deep, a wrong type at the top: each is refused with an error; nothing is written half.
+- **Edited files:** eight edits, one at a time and together (HTML in a message, an unknown status, wrong types, a missing message, an invented confirmed cause). No script was offered, no HTML ran, and the
+  report named what it left out or showed in part. Only the window has a gap: C5-29.
 - **Paths:** a script or summary is saved only inside the output folder.
-- No finding of its own.
+
+**C5-29 (Later, window, small).** When the list of findings holds a text where a finding should be, the window says "The results in this file could not be shown", and shows them. For the other edits it
+says nothing; only the report names what could not be read.
 
 ## 9. Documents
 

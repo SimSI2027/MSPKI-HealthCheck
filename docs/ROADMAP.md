@@ -913,3 +913,17 @@ or names one of the two branches, read `main`. `main` now holds the Migration Pl
 | L9-1 | Next catalog session | A CA that was moved and then lost cannot be finished by the removal scripts: RP-39 accepts only the CRL container of the server the directory names, and RP-37 wants the CRL objects of every container gone first. The product offers RP-39 for the old container too, and the script refuses, with nothing changed. A repair changes script text, so it needs a live directory cycle | open |
 | L9-2 | Later, tests | Sign-in with a smart card while a CRL has run out was not tried: it needs a change on a domain controller | open, needs the owner |
 | L9-3 | Later, engine | An OCSP responder whose signing certificate ran out while its CA was off keeps failing after the CA is back, until its service is restarted. The guide says so; no finding names this case by itself | open |
+
+## CHECK-5 follow-ups (2026-12-26; record: `docs/CHECK-5.md`)
+Verdict: ready after the listed fixes. The full text, the proof and the size of each finding are in the record. CHECK-5 repaired nothing.
+
+| # | Class | Item | State |
+|---|---|---|---|
+| C5-01 | **Release blocker**, runbook | Step X-09 renames the CA when its name contains the server's name | open |
+| C5-02, C5-12, C5-14, C5-15, C5-16, C5-19 | **Before the next release**, engine | A root CRL that has run out, a root missing in the directory and a delta CRL at the base address count as Pass; one false confirmed cause; a refusal by the CA called a defect of the tool; a dead NDES server is only Information | open |
+| C5-17, C5-18, C5-22 | **Before the next release**, causes and HOWTO | A crashed CA called "stopped for maintenance"; OCSP 403 and 404 explained as a stopped service; the CRL published before the CA answers | open |
+| C5-03 | **Before the next release**, runbook | 18 of 86 steps hold a sentence in the command block | open |
+| C5-04 | **Before the next release**, fix scripts | The removal scripts do not notice that a CA was moved and still signs (see also L9-1) | open |
+| C5-24, C5-25, C5-26, C5-27 | **Before the next release**, window | The first action is lost right after a run; two planner pages without content at the smallest size; cut messages in Findings; notices over the actions | open |
+| C5-10 | **Before the next release**, documents | README names an old check and test round 2 | open |
+| C5-05, C5-06, C5-07, C5-08, C5-09, C5-11, C5-13, C5-20, C5-21, C5-23, C5-28, C5-29 | Later | See the record | open |
