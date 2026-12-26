@@ -125,16 +125,16 @@ Describe 'D89: every Offerable entry is still the script that was proven' {
 
 Describe 'C3B-18 and D91: RP-37''s record names the cycle that proved its text' {
     BeforeAll { $script:Rp37 = @($script:Entries | Where-Object { $_.Id -ceq 'RP-37' })[0] }
-    It 'names the cycle of 2026-12-23, every step of it, and the commit of the text that ran' {
-        [string]$script:Rp37.Proof.Session | Should -BeExactly 'LAB-7'
-        foreach ($k in 'Injected', 'Detected', 'Fixed', 'Verified', 'Undone') { [string]$script:Rp37.Proof[$k] | Should -BeExactly '2026-12-23' -Because $k }
-        [string]$script:Rp37.Proof['Commit'] | Should -Match '^65b446e'
+    It 'names the cycle of 2026-12-26, every step of it, and the commit of the text that ran' {
+        [string]$script:Rp37.Proof.Session | Should -BeExactly 'FIX-5'
+        foreach ($k in 'Injected', 'Detected', 'Fixed', 'Verified', 'Undone') { [string]$script:Rp37.Proof[$k] | Should -BeExactly '2026-12-26' -Because $k }
+        [string]$script:Rp37.Proof['Commit'] | Should -Match '^c02c438'
         [string]$script:Rp37.Proof.UndoHow | Should -Match 'hash-equal'
     }
     It 'is held to the text-only rule like an Offerable entry' { @($script:Ruled | ForEach-Object { $_.Id }) | Should -Contain 'RP-37' }
     It 'says in the header of a copied script the day of that cycle' {
         $file = Join-Path $script:RepoRoot 'src\Knowledge\FixScripts.Directory.psd1'
-        [string]@((Import-PowerShellDataFile -LiteralPath $file).Entries | Where-Object { $_.Id -eq 'RP-37' })[0].ProvenOn | Should -BeExactly '2026-12-23'
+        [string]@((Import-PowerShellDataFile -LiteralPath $file).Entries | Where-Object { $_.Id -eq 'RP-37' })[0].ProvenOn | Should -BeExactly '2026-12-26'
     }
     It 'is offered by an owner decision (D107)' { $script:Rp37.State | Should -BeExactly 'Offerable' }
 }
