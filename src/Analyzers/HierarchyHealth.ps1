@@ -710,6 +710,9 @@ function Test-MspkiOfflineRootCrl {
     if ($left -le 0) {
         $p += @{ Status = 'Critical'; StatusCode = 'OBJECT_EXPIRED'; Severity = 'High'; Message = ('The {2} of the offline root {0} expired {1:N1} days ago.{3}' -f $RootName, -$left, $what, $also); Remediation = 'Start the offline root now, sign a new CRL, and copy it to every CDP location.' }
     }
+    elseif ($ThisUpdate -and ([datetime]$ThisUpdate).ToUniversalTime() -gt $Now.ToUniversalTime().AddMinutes(10)) {
+        $p += @{ Status = 'Warning'; StatusCode = 'CLOCK_SKEW'; Severity = 'Medium'; Message = ('The CRL of the offline root {0} is not valid yet: it starts on {1:yyyy-MM-dd HH:mm} UTC. Until then clients cannot use it.' -f $RootName, ([datetime]$ThisUpdate).ToUniversalTime()); Remediation = 'Compare the clock of the offline root with the clock of a domain controller, correct it, sign a new CRL and copy it to every CDP location.' }
+    }
     # Warn WarningDays before expiry, but never earlier than the last quarter of a short-lived CRL (that case is the lifetime warning).
     elseif ($left -lt $(if ($life -gt 0) { [math]::Min([double]$WarningDays, $life * 0.25) } else { $WarningDays })) {
         $p += @{ Status = 'Warning'; StatusCode = 'OBJECT_EXPIRING'; Severity = 'High'; Message = ('The {2} of the offline root {0} expires in {1:N1} days, on {4:yyyy-MM-dd}: sign the next one now.{3}' -f $RootName, $left, $what, $also, $next); Remediation = 'Schedule the offline root ceremony: sign a new CRL and copy it to every CDP location before it expires.' }
@@ -743,7 +746,8 @@ function Test-MspkiOnlineRootCrl {
         [string]$CrlId = '',
         [datetime]$Now = (Get-MspkiUtcNow),
         # Microsoft's Best Practices Analyzer asks for at least 30 days on a stand-alone root.
-        [int]$MinimumLifetimeDays = 30
+        [int]$MinimumLifetimeDays = 30,
+        [int]$WarningDays = 14
     )
     if (@($CasUnder | Where-Object { $_ }).Count -eq 0 -or -not $ThisUpdate -or -not $NextUpdate) { return $null }
     $next = ([datetime]$NextUpdate).ToUniversalTime()
@@ -766,12 +770,30 @@ function Test-MspkiOnlineRootCrl {
     $ev += ('CA(s) under this root: {0}' -f $under)
     $p = @{ Category = 'CRL'; Role = 'EnterpriseRoot'; Target = $RootName; RelatedCA = $RootName; Sources = @('Analysis:RootOutage'); Confidence = 'Confirmed'; Evidence = $ev
         Notes = 'A CA checks the revocation of its own certificate each time its service starts. For that it needs a CRL of the CA above it that is still valid, and the delta CRL too when the base CRL names one; the CA above it does not have to be on.' }
-    if ($life -lt $MinimumLifetimeDays) {
+    # CHECK-5 C5-02: what is left of the CRL decides, not how long it was made to last.
+    $starts = ([datetime]$ThisUpdate).ToUniversalTime(); $leftDays = ($ends - $Now.ToUniversalTime()).TotalDays
+    $which = $(if ($DeltaThisUpdate -and $DeltaNextUpdate -and $ends -lt $next) { 'delta CRL' } else { 'CRL' })
+    if ($starts -gt $Now.ToUniversalTime().AddMinutes(10)) {
+        $p += @{ Status = 'Warning'; StatusCode = 'CLOCK_SKEW'; Severity = 'Medium'
+            Message = ('The CRL of the root CA {0} is not valid yet: it starts on {1:yyyy-MM-dd HH:mm} UTC. Until then the CAs under it ({2}) cannot use it when they start, and clients cannot use it to check them.' -f $RootName, $starts, $under)
+            Remediation = 'Compare the clock of the root with the clock of a domain controller, correct the wrong one, then publish a new CRL on the root.' }
+    }
+    elseif ($leftDays -le 0) {
+        $p += @{ Status = 'Critical'; StatusCode = 'OBJECT_EXPIRED'; Severity = 'High'
+            Message = ('The {3} of the root CA {0} ran out on {1:yyyy-MM-dd HH:mm} UTC: the CAs under it ({2}) do not start again after a restart, and clients that check revocation reject their certificates.' -f $RootName, $ends, $under, $which)
+            Remediation = 'On the root: check that Certificate Services runs, publish a new CRL, and check that it arrives at every address in the certificates of the CAs under it.' }
+    }
+    elseif ($life -lt $MinimumLifetimeDays) {
         $p += @{ Status = 'Warning'; StatusCode = 'CONFIG_RISK'; Severity = 'Low'
             Message = ('The root CA {0} signs CRLs that last only {1}.{3} If the root is off, or cannot publish, for longer than that, the CAs under it ({2}) do not start again after a restart, and clients that check revocation reject their certificates.' -f $RootName, $lasts, $under, $why)
             Remediation = 'On the root: a base CRL period of 6 to 12 months and no delta CRL, then publish a new CRL.' }
     }
-    else { $p += @{ Status = 'Pass'; StatusCode = 'OK'; Message = ('The CRL of the root CA {0} lasts {1:N0} days: the CAs under it ({2}) can start and be checked for that long while the root is off.' -f $RootName, $life, $under) } }
+    elseif ($leftDays -lt $WarningDays) {
+        # The normal end of the period: a root that is on publishes the next CRL by itself. Not a fault, and no promise either.
+        $p += @{ Status = 'Information'; StatusCode = 'OBJECT_EXPIRING'
+            Message = ('The CRL of the root CA {0} was made to last {1:N0} days and has {2} left, until {3:yyyy-MM-dd HH:mm} UTC. A root that is on publishes the next one by itself. If it is off now, the CAs under it ({4}) can start and be checked only until then.' -f $RootName, $life, (& $span $leftDays), $ends, $under) }
+    }
+    else { $p += @{ Status = 'Pass'; StatusCode = 'OK'; Message = ('The CRL of the root CA {0} lasts {1:N0} days and has {2:N0} days left: the CAs under it ({3}) can start and be checked until {4:yyyy-MM-dd} while the root is off.' -f $RootName, $life, $leftDays, $under, $ends) } }
     return (New-MspkiHierarchyFinding -P $p -EntityIds @(@((Get-MspkiEntityId -Type 'CACertificate' -Key $Thumbprint), $CrlId) | Where-Object { $_ -and $_ -ne 'cacert:' }))
 }
 
@@ -819,6 +841,10 @@ function Test-MspkiOcspResponderUse {
         # a working responder from one whose service is stopped. It says so instead of calling it healthy.
         $p += @{ Status = 'Information'; StatusCode = 'OK'; Confidence = 'Confirmed'
             Message = ('The OCSP responder on {0} is named in {1} OCSP URL(s), so clients use it. A plain request to /ocsp/ answers HTTP {2} whether the responder works or not, so whether it answers OCSP requests was not tested by it; a real OCSP request to each responder address checks that (a separate finding).' -f $HostName, $refs.Count, $Http.HttpStatus) }
+    }
+    elseif ($refs.Count -gt 0 -and [int]$Http.HttpStatus -ge 400) {
+        $p += @{ Status = 'Information'; StatusCode = 'OK'; Confidence = 'Confirmed'
+            Message = ('The OCSP responder on {0} is named in {1} OCSP URL(s), so clients use it, but a plain request to /ocsp/ is refused with HTTP {2}. A real OCSP request to each responder address shows whether clients get an answer (a separate finding).' -f $HostName, $refs.Count, $Http.HttpStatus) }
     }
     elseif ($refs.Count -gt 0) {
         $p += @{ Status = 'Pass'; StatusCode = 'OK'; Confidence = 'Confirmed'; Message = ('The OCSP responder on {0} is named in {1} OCSP URL(s), so clients use it.' -f $HostName, $refs.Count) }
@@ -917,7 +943,15 @@ function Test-MspkiSanDnsName {
             Remediation = ('Create the DNS record for {0} if the alias is meant to be used; otherwise leave it out of the next request or renewal of this certificate.' -f $n) }
         [void]$out.Add((New-MspkiHierarchyFinding -P $p -EntityIds @(@($EntityId, (Get-MspkiEntityId -Type 'Host' -Key $n)) | Where-Object { $_ })))
     }
-    if ($missing.Count -eq 0 -and @($names | Where-Object { $Dns.ContainsKey($_) }).Count -gt 0) {
+    # A lookup that got no answer (a time-out) says nothing about the name: it neither resolves nor is it missing.
+    $open = @($names | Where-Object { $Dns.ContainsKey($_) -and [string]$Dns[$_].StatusCode -notin @('OK', 'DNS_FAIL') })
+    if ($open.Count -gt 0) {
+        $p = $base.Clone()
+        $p += @{ Target = ('{0} ({1})' -f $Subject, $Thumbprint); Status = 'Information'; StatusCode = 'DNS_FAIL'; Message = ('Whether every DNS name in the certificate {0} ({1}) resolves is not known: the name server gave no answer for {2}.' -f $Subject, $Where, ($open -join ', '))
+            Evidence = @($open | ForEach-Object { 'DNS {0}: {1} {2}' -f $_, $Dns[$_].StatusCode, $Dns[$_].Error }) }
+        [void]$out.Add((New-MspkiHierarchyFinding -P $p -EntityIds @(@($EntityId) | Where-Object { $_ })))
+    }
+    if ($missing.Count -eq 0 -and $open.Count -eq 0 -and @($names | Where-Object { $Dns.ContainsKey($_) }).Count -gt 0) {
         $p = $base.Clone()
         $p += @{ Target = ('{0} ({1})' -f $Subject, $Thumbprint); Status = 'Pass'; StatusCode = 'OK'; Message = ('Every {3}DNS name in the certificate {0} ({1}) resolves: {2}.' -f $Subject, $Where, (@($names | Where-Object { -not $short.ContainsKey($_) }) -join ', '), $(if ($short.Count) { 'full ' } else { '' }))
             Evidence = @($short.Keys | Sort-Object | ForEach-Object { '{0}: a short name; this computer finds no address for it, because Windows looks for it only in its own DNS domains. The full name {1} is in the same certificate and resolves.' -f $_, $short[$_] }) }

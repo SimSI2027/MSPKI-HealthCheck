@@ -239,10 +239,10 @@ Describe 'FIX-6 (AUDIT-6B A6B-28): the answer is checked as a client checks it' 
         $f.Message | Should -Match 'signer could not be identified'
         @((& $script:diag $f).Causes)[0].Id | Should -Be 'signer-not-sent'
     }
-    It 'an algorithm this computer cannot check: Pass that says so, never "correctly"' {
+    It 'an algorithm this computer cannot check: information that says so, never a Pass and never "correctly"' {
         & $script:serve (& $script:mkResp $script:now -OidDer '300B0609608648016503040302')
         $f = & $script:check
-        $f.Status | Should -Be 'Pass'
+        $f.Status | Should -Be 'Information'; $f.Confidence | Should -Be 'Referenced'
         $f.Message | Should -Not -Match 'correctly'
         $f.Message | Should -Match 'signature could not be checked'
     }

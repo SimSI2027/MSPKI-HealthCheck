@@ -28,7 +28,7 @@ function Test-MspkiWeakCryptography {
     $what = 'SHA-1 or MD5 signatures, RSA keys under 2048 bits, elliptic curves under 256 bits, DSA keys'
 
     # --- CA certificates ---
-    $caChecked = 0; $caCovered = 0
+    $caChecked = 0; $caCovered = 0; $unknownSig = New-Object System.Collections.ArrayList
     foreach ($c in @(& $prop $Inventory 'CACertificates' | Where-Object { $null -ne $_ -and $null -ne (& $prop $_ 'Info') })) {
         $i = $c.Info
         $na = [datetime]::MinValue
@@ -42,7 +42,7 @@ function Test-MspkiWeakCryptography {
         $sigOid = [string]$i.SignatureOid
         $sigHash = ''
         if ($sigOid -eq '1.2.840.113549.1.1.10') { if ([string]$i.SignatureText -match '(?i)SHA-1\b') { $sigHash = 'SHA-1' } }
-        elseif ($sigOid) { $sx = Get-MspkiSignatureCrypto -Oid $sigOid; if ([string]$sx.Hash -in @('SHA-1', 'MD5')) { $sigHash = [string]$sx.Hash } }
+        elseif ($sigOid) { $sx = Get-MspkiSignatureCrypto -Oid $sigOid; if ([string]$sx.Hash -in $script:MspkiWeakHashNames.Values) { $sigHash = [string]$sx.Hash }; if (-not $sx.Known) { [void]$unknownSig.Add(('{0} ({1})' -f $i.Subject, $sigOid)) } }
         if ($sigHash) {
             if ($genText -match '(?i)signed with (sha1|md5)|self-signature uses') { $caCovered++ }
             else { [void]$reasons.Add(('a {0} signature ({1}){2}' -f $sigHash, [string]$i.SignatureAlgorithm, $(if ([bool]$i.SelfIssued) { '; it is a root''s own signature, which most clients do not check, but audits and some products reject it' } else { '' }))) }
@@ -122,6 +122,11 @@ function Test-MspkiWeakCryptography {
         $missing = @($(if (-not $adRead) { 'the CA certificates in AD' }), $(if (-not $tplRead) { 'the certificate templates' }) | Where-Object { $_ })
         [void]$out.Add((New-MspkiFinding -Category 'Template' -Role 'Template' -Stage 'Analysis' -Scope 'Local' -Target 'Weak-today cryptography' -Status 'Skipped' -StatusCode 'NOT_TESTED' -Confidence 'Confirmed' `
             -Sources @('Analysis:WeakCryptography') -Message ('Weak-today cryptography ({0}) was not fully checked: {1} could not be read (see the discovery findings).' -f $what, ($missing -join ' and '))))
+    }
+    elseif ($out.Count -eq 0 -and $caCovered -eq 0 -and $unknownSig.Count -gt 0) {
+        [void]$out.Add((New-MspkiFinding -Category 'Template' -Role 'Template' -Stage 'Analysis' -Scope 'Local' -Target 'Weak-today cryptography' -Status 'Information' -StatusCode 'OK' -Confidence 'Referenced' `
+            -Sources @('Analysis:WeakCryptography', 'AD:CertificationAuthorities', 'AD:CertificateTemplates') -Evidence @($unknownSig | ForEach-Object { 'Signature algorithm not known: {0}' -f $_ }) `
+            -Message ('No weak-today cryptography ({0}) was seen in {1} CA certificate(s) and {2} published template(s), but the signature algorithm of {3} CA certificate(s) is not known to this product, so their strength was not judged.' -f $what, $caChecked, $tplChecked, $unknownSig.Count)))
     }
     elseif ($out.Count -eq 0 -and $caCovered -eq 0) {
         [void]$out.Add((New-MspkiFinding -Category 'Template' -Role 'Template' -Stage 'Analysis' -Scope 'Local' -Target 'Weak-today cryptography' -Status 'Pass' -StatusCode 'OK' -Confidence 'Confirmed' `
@@ -228,9 +233,15 @@ function Test-MspkiCaSigningHash {
         $day = $n.Signed.ToString('yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture)
         $conf = $(if ($hasCrl) { 'Confirmed' } else { 'Inferred' })
         $hash = ''
-        if ([string]$sig.Hash -in @('SHA-1', 'MD5')) { $hash = [string]$sig.Hash }
+        if ([string]$sig.Hash -in $script:MspkiWeakHashNames.Values) { $hash = [string]$sig.Hash }
         elseif ([string]$sig.Oid -eq '1.2.840.113549.1.1.10' -and [string]$sig.Text -match '(?i)SHA-1\b') { $hash = 'SHA-1' }
         $evidence = @(('{0} signed on {1} UTC: {2}; signature algorithm {3}' -f $(if ($n.Kind -eq 'Crl') { 'CRL' } else { 'Certificate' }), $day, $n.Where, [string]$sig.Text))
+        if (-not $hash -and -not $sig.Known) {
+            # CHECK-5 C5-06: an algorithm this product does not know is "not known", never "not weak".
+            [void]$out.Add((New-MspkiFinding -Category 'Hierarchy' -Role 'IssuingCA' -Stage 'Analysis' -Scope 'Local' -Target ('CA signing hash ({0})' -f $x.Name) -RelatedCA $x.Name -Status 'Information' -StatusCode 'OK' -Confidence 'Referenced' -Sources @('Analysis:WeakCryptography') -Evidence $evidence `
+                -Message ('The hash the CA {0} signs with is not known: its newest object that this run holds is signed with an algorithm this product does not know ({1}), so its strength was not judged.' -f $x.Name, $(if ([string]$sig.Oid) { [string]$sig.Oid } else { 'its number could not be read' }))))
+            continue
+        }
         if (-not $hash) { [void]$good.Add(@{ Name = $x.Name; Confidence = $conf; Evidence = ('{0}: {1}' -f $x.Name, $evidence[0]) }); continue }
         $evidence += $(if ($hasCrl) { 'This is the newest object of the CA that this run holds, so it shows the hash the CA signs with now.' } else { 'No current CRL of this CA was read. The certificate shows the hash of the day it was issued; the setting may have changed since.' })
         $src = @('Analysis:WeakCryptography', $(if ($n.Where -eq 'read from the CA itself') { 'CA:GetCAProperty' } elseif ($n.Kind -eq 'Crl') { 'Published CRL' } else { 'Issued certificate' }))
@@ -244,7 +255,7 @@ function Test-MspkiCaSigningHash {
         [void]$out.Add((New-MspkiFinding -Category 'Hierarchy' -Role 'IssuingCA' -Stage 'Analysis' -Scope 'Local' -Target 'CA signing hash' -Status 'Pass' -StatusCode 'OK' `
             -Confidence $(if (@($good | Where-Object { $_.Confidence -eq 'Inferred' }).Count -gt 0) { 'Inferred' } else { 'Confirmed' }) -Sources @('Analysis:WeakCryptography') `
             -Evidence @($good | ForEach-Object { $_.Evidence }) `
-            -Message ('No CA checked signs with SHA-1 or MD5: {0} ({1} CA(s), from the newest CRL or certificate each one signed that this run holds).' -f (@($good | ForEach-Object { $_.Name }) -join ', '), $good.Count)))
+            -Message ('No CA checked signs with SHA-1, MD5 or older: {0} ({1} CA(s), from the newest CRL or certificate each one signed that this run holds).' -f (@($good | ForEach-Object { $_.Name }) -join ', '), $good.Count)))
     }
     return $out.ToArray()
 }

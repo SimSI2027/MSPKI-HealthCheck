@@ -230,6 +230,10 @@ function Test-MspkiCACertificateHealth {
                 $ev += 'An expired certificate whose lifecycle is only inferred or unknown (for example an old root left in a container) is not graded as a failure; the stale-reference review shows what still points to it.'
             }
         }
+        elseif ($c.NotBefore.ToUniversalTime() -gt $Now.ToUniversalTime().AddMinutes(10)) {
+            $st = 'Warning'; $code = 'CLOCK_SKEW'
+            $msg = 'CA certificate of {0} is not valid yet: it starts on {1:yyyy-MM-dd HH:mm} UTC.' -f $target, $c.NotBefore.ToUniversalTime()
+        }
         elseif ($days -le $crit) {
             $st = 'Critical'; $code = 'OBJECT_EXPIRING'
             $msg = 'CA certificate of {0} expires in {1} days (critical threshold {2}).' -f $target, $days, $crit

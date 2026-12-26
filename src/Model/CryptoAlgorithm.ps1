@@ -240,7 +240,7 @@ function Get-MspkiSignatureCrypto {
     }
     if ($script:MspkiPostQuantumFamilies -contains $r.Family) { $r.Class = 'PostQuantum'; $r.Text = Get-MspkiCryptoNistText -Name $r.Name -Category $r.NistCategory }
     elseif ($r.Family -eq 'Composite ML-DSA') { $r.Class = 'Composite'; $r.Text = Get-MspkiCryptoNistText -Name $r.Name -Category $r.NistCategory }
-    elseif ([bool]$e.WeakToday -or $r.Hash -in @('SHA-1', 'MD5')) { $r.Class = 'WeakToday'; $r.Text = $r.Name }
+    elseif ([bool]$e.WeakToday -or $r.Hash -in @('SHA-1', 'MD5', 'MD4', 'MD2')) { $r.Class = 'WeakToday'; $r.Text = $r.Name }
     else { $r.Class = 'QuantumVulnerable'; $r.Text = $r.Name }
     return $r
 }

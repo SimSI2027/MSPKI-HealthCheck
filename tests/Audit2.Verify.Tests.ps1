@@ -122,7 +122,7 @@ Describe 'Audit 2 N1: a forged certificate at an AIA location is not followed' {
         $f = & $script:run (& $script:newDiscovery "$($script:server.Base)/forged.crt")
         $aia = @($f | Where-Object { $_.Category -eq 'AIA' -and $_.Endpoint -like '*/forged.crt' })
         $aia.Count | Should -Be 1
-        $aia[0].Status | Should -Be 'Pass'
+        $aia[0].Status | Should -Be 'Information' -Because 'a certificate that was not proven is never a Pass'
         $aia[0].Confidence | Should -Be 'Referenced'
         ($aia[0].Evidence -join "`n") | Should -Match 'Trust: not trusted'
         @(InModuleScope MspkiHealthCheck { Get-MspkiLead | Where-Object { $_.Host -eq 'planted.corp.example.test' } }).Count | Should -Be 0

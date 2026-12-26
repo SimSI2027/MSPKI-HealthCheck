@@ -121,7 +121,10 @@ function Test-MspkiAdContainerConsistency {
             elseif ($auth.Known) { [void]$ev.Add(('NTAuthCertificates: not found; none of the {0} template(s) this CA publishes can be used to sign in, so it does not need to be there' -f $auth.Published)); $ntaInfo = $true }
             else { [void]$ev.Add('NTAuthCertificates: not found; whether this CA publishes a template that can be used to sign in could not be determined (the template objects were not read)'); $ntaInfo = $true }
         }
-        if ($null -eq $root) { [void]$ev.Add('Chain root: not found among the discovered CA certificates') }
+        if ($null -eq $root) {
+            # CHECK-5 C5-12: a root found nowhere is not published. "Its root is published" needs the root in the container for trusted roots.
+            [void]$ev.Add('Chain root: not found among the discovered CA certificates'); [void]$missing.Add('the Certification Authorities container (its root was found nowhere in the directory)')
+        }
         elseif ($root.InCertificationAuthorities) { [void]$ev.Add(('Certification Authorities container: root {0} [{1}] published' -f $root.Info.Subject, $root.Thumbprint)) }
         else { [void]$ev.Add(('Certification Authorities container: root {0} [{1}] not found' -f $root.Info.Subject, $root.Thumbprint)); [void]$missing.Add('the Certification Authorities container (for the root)') }
         $conf = 'Referenced'
@@ -138,7 +141,7 @@ function Test-MspkiAdContainerConsistency {
         else {
             $pubFinding = (New-MspkiFinding @common -Role (Get-MspkiSchemaRole $cur.Role) -Status 'Warning' -StatusCode 'NOT_DISCOVERED' -Confidence $conf `
                 -Sources @($cur.Sources) -Message ('The current CA certificate of {0} was not found in {1}.' -f $ca.Name, ($missing -join ' and ')) -Evidence @($ev) `
-                -Notes 'Review only. Not being in NTAuthCertificates matters when this CA issues certificates used to sign in to AD (smart card, client authentication, domain controller). Missing AIA data affects chain building for clients that rely on AD.')
+                -Notes ($(if ($null -eq $root) { 'Computers of the domain trust a root that the directory or Group Policy gives them. The root of this CA is not in the directory; if Group Policy hands it out, that is not seen here. ' } else { '' }) + 'Review only. Not being in NTAuthCertificates matters when this CA issues certificates used to sign in to AD (smart card, client authentication, domain controller). Missing AIA data affects chain building for clients that rely on AD.'))
             # FINISH-1 (D23): "the CA's current certificate is missing from NTAuth" is confirmed only when both objects were read in
             # this run: the certificate is the one the Enrollment Services object carries, and the NTAuth object answered with other
             # certificates (an NTAuth object that gave nothing may not have been read: then nothing is confirmed).

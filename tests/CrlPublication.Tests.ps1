@@ -98,7 +98,7 @@ Describe 'Test-MspkiCaCrlPublication' {
                 })
                 $recs = @($Served | ForEach-Object {
                     [pscustomobject]@{ Url = $_.Url
-                        Lead = [pscustomobject]@{ Kind = 'CDP'; Id = 'L1'; RelatedCAs = @('Example Issuing CA'); Sources = @('Cert:AA:CDP'); Scope = 'Local' }
+                        Lead = [pscustomobject]@{ Kind = $(if ($_.Delta) { 'FreshestCRL' } else { 'CDP' }); Id = 'L1'; RelatedCAs = @('Example Issuing CA'); Sources = @('Cert:AA:CDP'); Scope = 'Local' }
                         Crl = (ConvertFrom-MspkiCrl -Bytes $_.Bytes); ExpectedIssuer = @() }
                 })
                 Test-MspkiCaCrlPublication -CaCrls $own -Records $recs -Certificates @()
@@ -154,7 +154,7 @@ Describe 'Test-MspkiCaCrlPublication' {
         $ownBase = New-TestCrl -Issuer $script:root -Number 12 -CAVersion 0
         $ownDelta = New-TestCrl -Issuer $script:root -Number 13 -CAVersion 0 -Delta -BaseNumber 12
         $newerBase = New-TestCrl -Issuer $script:root -Number 14 -CAVersion 0
-        $r = & $script:run @(@{ Bytes = $ownBase }, @{ Bytes = $ownDelta; Delta = $true }) @(@{ Bytes = $newerBase; Url = $script:url1 }, @{ Bytes = $ownDelta; Url = $script:url2 })
+        $r = & $script:run @(@{ Bytes = $ownBase }, @{ Bytes = $ownDelta; Delta = $true }) @(@{ Bytes = $newerBase; Url = $script:url1 }, @{ Bytes = $ownDelta; Url = $script:url2; Delta = $true })
         $a = @($r.Findings | Where-Object { $_.Endpoint -eq $script:url1 })
         $a[0].Status | Should -Be 'Pass'
         $a[0].Notes | Should -Match 'not a fault'

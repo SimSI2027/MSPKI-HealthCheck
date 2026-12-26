@@ -116,7 +116,8 @@ Describe 'Test-MspkiAdContainerConsistency: publication in the AD PKI containers
 
     It 'says so in the evidence when the chain root is not among the discovered certificates' {
         $f = & $script:run (& $script:inv @((& $script:subEntry)))
-        $pub = @($f | Where-Object { $_.Message -like '*published in the AD PKI containers*' })
+        $pub = @($f | Where-Object { $_.Message -like '*was not found in the Certification Authorities container*' })
+        $pub[0].Status | Should -Be 'Warning'
         ($pub[0].Evidence -join "`n") | Should -Match 'Chain root: not found among the discovered CA certificates'
     }
 

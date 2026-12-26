@@ -552,18 +552,26 @@ function Test-MspkiLeadEndpoint {
             return $out
         }
         $layers['ContentStatus'] = 'Pass'
-        if ($m.Result -eq 'Verified' -and $trust.Trusted) {
+        # CHECK-5 C5-07: a name that fits is no proof. What was not proven is said as information, never as a pass.
+        if ($m.Result -ne 'Verified' -or -not $trust.Trusted) { $layers['ContentStatus'] = 'Unknown' }
+        if ($m.Result -eq 'Verified' -and $trust.Trusted -and $cert.NotAfter.ToUniversalTime() -le (Get-MspkiUtcNow)) {
+            $out.Validated = $true; $layers['ContentStatus'] = 'Warning'
+            [void]$out.Findings.Add((New-MspkiEndpointFinding -Lead $Lead -Url $Url -Status 'Warning' -Code 'OBJECT_EXPIRED' -Layers $layers -Evidence @($ev) `
+                -Confidence 'Confirmed' -Message ('The AIA location returns a CA certificate that has run out: {0}, valid until {1:yyyy-MM-dd}. A client that needs it to build a chain gets a chain that is not valid.' -f $cert.Subject, $cert.NotAfter.ToUniversalTime()) `
+                -Notes 'After a renewal the new CA certificate has to be copied to this address too, under the name that the certificates carry.'))
+        }
+        elseif ($m.Result -eq 'Verified' -and $trust.Trusted) {
             $out.Validated = $true
             [void]$out.Findings.Add((New-MspkiEndpointFinding -Lead $Lead -Url $Url -Status 'Pass' -Code 'OK' -Layers $layers -Evidence @($ev) `
                 -Confidence 'Confirmed' -Message ('The AIA location returns the CA certificate {0}.' -f $cert.Subject)))
         }
         elseif ($m.Result -eq 'Verified') {
-            [void]$out.Findings.Add((New-MspkiEndpointFinding -Lead $Lead -Url $Url -Status 'Pass' -Code 'OK' -Layers $layers -Evidence @($ev) `
+            [void]$out.Findings.Add((New-MspkiEndpointFinding -Lead $Lead -Url $Url -Status 'Information' -Code 'OK' -Layers $layers -Evidence @($ev) `
                 -Confidence 'Referenced' -Message ('The AIA location returns a certificate with the expected name and key ({0}); the certificate itself was not proven.' -f $cert.Subject) `
                 -Notes 'It is not identical to the copy in Active Directory or on the CA, and its own signature was not verified with a trusted CA certificate (a cross-certificate issued by another CA looks like this, and so does a forged one). It is not used to verify anything, and the links inside it are not followed.'))
         }
         else {
-            [void]$out.Findings.Add((New-MspkiEndpointFinding -Lead $Lead -Url $Url -Status 'Pass' -Code 'OK' -Layers $layers -Evidence @($ev) `
+            [void]$out.Findings.Add((New-MspkiEndpointFinding -Lead $Lead -Url $Url -Status 'Information' -Code 'OK' -Layers $layers -Evidence @($ev) `
                 -Confidence 'Referenced' -Message ('The AIA location returns a certificate with the expected name ({0}); its key could not be verified.' -f $cert.Subject) `
                 -Notes 'The name matches, but nothing proved that this is the right key. Links inside this certificate are not followed.'))
         }
@@ -585,6 +593,14 @@ function Test-MspkiLeadEndpoint {
     Add-MspkiCryptoSighting -Touchpoint 'CDP' -Address $Url -RelatedCA ((@($Lead.RelatedCAs) | Where-Object { $_ }) -join ', ') -Crl $crl
     $layers['ContentStatus'] = 'Pass'
     [void]$ev.Add(('CRL: issuer {0}, number {1}, {2}, next update {3}' -f $crl.Issuer, $crl.CrlNumber, $(if ($crl.IsDelta) { 'delta' } else { 'base' }), $(if ($crl.NextUpdate -is [datetime]) { $crl.NextUpdate.ToString('yyyy-MM-ddTHH:mm:ssZ') } else { '(none)' })))
+    # CHECK-5 C5-15: the address of the base CRL must return a base CRL, the address of the delta CRL a delta CRL.
+    if (([string]$Lead.Kind -eq 'FreshestCRL') -ne [bool]$crl.IsDelta) {
+        $layers['ContentStatus'] = 'Fail'
+        [void]$out.Findings.Add((New-MspkiEndpointFinding -Lead $Lead -Url $Url -Status 'Fail' -Code 'CONTENT_MISMATCH' -Layers $layers -Evidence @($ev) -Confidence 'Confirmed' `
+            -Message $(if ($crl.IsDelta) { 'This is the address of the base CRL, but it returns a delta CRL of {0}. A delta CRL lists only the changes since a base CRL, so a client that gets it here has no complete CRL.' -f $crl.Issuer } else { 'This is the address of the delta CRL, but it returns a base CRL of {0}.' -f $crl.Issuer }) `
+            -Notes 'Usually both files were given one name: the name of the delta CRL needs the sign "+" that the CA writes into it (the variable <DeltaCRLAllowed> in the CA''s publication address).'))
+        return $out
+    }
     [void]$out.Findings.Add((New-MspkiEndpointFinding -Lead $Lead -Url $Url -Status 'Pass' -Code 'OK' -Layers $layers -Evidence @($ev) `
         -Confidence 'Confirmed' -Message ('The location returns a {0} {1} from {2}.' -f $(if ($crl.IsDelta) { 'delta' } else { 'base' }), 'CRL', $crl.Issuer)))
     if ($null -ne $http) { Add-MspkiPublicationLabelFinding -Out $out -Lead $Lead -Url $Url -ContentType ([string]$http.ContentType) -Bytes $bytes }
@@ -873,7 +889,8 @@ function Test-MspkiOcspResponderAnswer {
                 -Notes $grading
         }
         else {
-            $pass = New-MspkiEndpointFinding -Lead $Lead -Url $Url -Status 'Pass' -Code 'OK' -Confidence 'Confirmed' -Layers $l -Evidence @($ev) `
+            $l['ContentStatus'] = 'Unknown'
+            $pass = New-MspkiEndpointFinding -Lead $Lead -Url $Url -Status 'Information' -Code 'OK' -Confidence 'Referenced' -Layers $l -Evidence @($ev) `
                 -Message ('The OCSP responder at {0} answers a valid OCSP request for {1} with a successful response (status "{2}" for a test serial number); its signature could not be checked on this computer.' -f $Url, $ca, $s.CertStatus) `
                 -Notes ('Whether clients accept the answer (its signer and the signer''s certificate) was not checked; see the evidence for why. ' + $grading)
         }
@@ -1143,6 +1160,10 @@ function Test-MspkiCrlHealth {
     if ($status -notin @('Fail', 'Critical') -and $lead.Kind -eq 'FreshestCRL' -and -not $crl.IsDelta) {
         $status = 'Warning'; $code = 'CONTENT_MISMATCH'
         $msg = 'The Freshest CRL location {0} returns a base CRL, not a delta CRL.' -f $Record.Url
+    }
+    if ($status -notin @('Fail', 'Critical') -and $lead.Kind -eq 'CDP' -and $crl.IsDelta -and [string]$lead.Id -notlike 'CA-*') {
+        $status = 'Fail'; $code = 'CONTENT_MISMATCH'
+        $msg = 'The address of the base CRL {0} returns a delta CRL.' -f $Record.Url
     }
     if ($sigOk -eq $false) {
         $status = 'Fail'; $code = 'SIGNATURE_INVALID'

@@ -81,6 +81,8 @@ function Test-MspkiCaCrlPublication {
         if ($r.Crl.CAVersion) { $own = @($cands | Where-Object { $_.Crl.CAVersion -eq $r.Crl.CAVersion }) | Select-Object -First 1 }
         if ($null -eq $own -and $cands.Count -eq 1 -and (-not $r.Crl.CAVersion -or -not $cands[0].Crl.CAVersion)) { $own = $cands[0] }
         if ($null -eq $own) { continue }
+        # CHECK-5 C5-15: a delta CRL where the base CRL belongs (or the other way round) is no publication, whatever its number. The address has its own finding.
+        if ([string]$r.Lead.Kind -in @('CDP', 'FreshestCRL') -and (([string]$r.Lead.Kind -eq 'FreshestCRL') -ne [bool]$r.Crl.IsDelta)) { continue }
 
         $cmp = Compare-MspkiHexNumber $r.Crl.CrlNumber $own.Crl.CrlNumber
         $type = 'base'

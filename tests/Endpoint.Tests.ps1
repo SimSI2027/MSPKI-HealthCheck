@@ -235,9 +235,9 @@ Describe 'HTTP probes against a loopback test server' {
         $ocsp = & $script:newLead "$b/ocsp" 'OCSP'
         InModuleScope MspkiHealthCheck -Parameters @{ A = $aia; Bad = $bad; C = $cdp; M = $miss; O = $ocsp; Root = $script:root.Public } {
             param($A, $Bad, $C, $M, $O, $Root)
-            # Same name alone is not proof: without a way to verify the key the result is Pass but only Referenced, and nothing is followed.
+            # Same name alone is not proof: without a way to verify the key the result is information, never a Pass, and nothing is followed.
             $rn = Test-MspkiLeadEndpoint -Lead $A -Url $A.Url -ExpectedIssuer @($Root.Subject)
-            $rn.Findings[0].Status | Should -Be 'Pass'
+            $rn.Findings[0].Status | Should -Be 'Information'
             $rn.Findings[0].Confidence | Should -Be 'Referenced'
             $rn.Validated | Should -BeFalse
             $ra = Test-MspkiLeadEndpoint -Lead $A -Url $A.Url -ExpectedIssuer @($Root.Subject) -KnownCertificate @{ $Root.Thumbprint = $Root } `
