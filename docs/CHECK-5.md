@@ -64,9 +64,70 @@ Six old ones, drawn by the SHA-256 of `3e12085d7e9da76bb8336cce18bbabba68501baf:
 S-70 (`02a8`, the same as S-46: Web Enrollment without "Require SSL"), S-05 (`06a6`, the HTTPS binding names a certificate that is not there), X-14 (`0806`), X-03 (`0832`), and X-20 (`0aea`).
 R-04 (`092c`) came before X-20 but needs a zone of its own on the name server, which this session may not make.
 
+### 2.2 The score card
+
+Every fault was planted alone, checked with one administrator run and one run of the standard account, restored, and proven restored (the state of the hosts it touched was read before and after:
+no line differed). One restore failed at the first try because my own script named a wrong host; nothing had been left behind.
+
+"In part" means that the cause named first lists several things and the planted one is among them.
+
+| Id | Seen (administrator / standard) | First cause true | False statement in the run |
+|---|---|---|---|
+| N-01 database folder missing | yes / yes | **no**: "stopped for maintenance"; the exit code 3 ("path not found") stands in the evidence, unused | the offered script RP-01 (start the service) cannot help |
+| N-02 service paused | **no / no** | - | - |
+| N-03 CA refuses remote requests | yes / yes | **no** | "A defect in this tool" is named as the cause |
+| N-04 firewall, TCP 135 | yes / yes | yes | - |
+| N-05 every request waits | **no / no** | - | - |
+| N-06 NDES cannot reach its CA | **no / no** (a "Pass" became an "Information" line; exit code and score stay the same) | - | - |
+| N-07 CRL as Base64 text | yes / yes | **no**: "a proxy or a default page answers" | - |
+| N-08 delta CRL at the base address | **no / no** | - | **"serves the same delta CRL number as the CA: it was published correctly"** (Pass) |
+| N-09 file type `.crl` unknown | yes / yes | **no** | **"the CRL file is missing from that web folder", as a confirmed cause**, with RP-20 offered; the file is there |
+| N-10 file permissions | yes / yes | in part | - |
+| N-11 other host name only | yes / yes | in part (the three OCSP findings beside it: no) | - |
+| N-12 two addresses, one dead | **no / no** | - | - |
+| N-13 OCSP requires HTTPS | yes / yes | **no**: "the service is stopped", although the answer was HTTP 403 | - |
+| N-14 responder without a CRL | yes / yes | administrator in part; standard **no** ("the service is stopped") | - |
+| N-15 old TLS versions only | yes / yes | **no**: "no usable certificate" | "no client can connect" (old clients can) |
+| N-16 nobody may enroll | **no / no** | - | - |
+| X-55 weak keys allowed | yes / yes | yes | - |
+| S-70 Web Enrollment over HTTP | yes / yes | yes | - |
+| S-05 binding without its certificate | yes / yes | yes | the cause adds "every TLS handshake is closed"; here the server still answered |
+| X-14 wrong CA certificate | yes / yes | yes | - |
+| X-03 CRL cut off | yes / yes | yes | - |
+| X-20 redirect loop | yes / yes | yes | - |
+
+| | Administrator | Standard account |
+|---|---|---|
+| New faults seen | **10 of 16** | **10 of 16** |
+| New faults, first cause true | **1 of 16**, and 3 in part | **1 of 16**, and 2 in part |
+| Runs of new faults with a false statement | **5 of 16** (N-01, N-03, N-08, N-09, N-15) | **5 of 16**, the same |
+| Old faults seen / first cause true | 6 of 6 / 6 of 6 | 6 of 6 / 6 of 6 |
+
+What this says: the product finds and explains what it was built against. Of faults it has never met it finds about two in three, and then its first explanation is mostly wrong. That is a limit a
+user must be told; the false statements must go.
+
+### 2.3 Findings of the round
+
+**Fix before release** (each says something that is not true)
+
+- **C5-14 (engine, small), N-09.** A CRL that answers 404 while another file of the same folder is served becomes the *confirmed* cause "the CRL file is missing", and a script is offered. A web
+  server also answers 404 for a file type it does not know or refuses. It is a likely cause, not a confirmed one.
+- **C5-15 (engine, small), N-08.** A delta CRL at the address of the base CRL passes as "published correctly": only the number is compared, not whether the address should hold a base CRL.
+- **C5-16 (engine and causes, small), N-03.** 0x80094011 from a CA is the CA's own answer. The run calls it an unexpected error and names "a defect in this tool". It should say: this CA refuses requests from
+  this account or from other computers; look at its interface flags and its permissions.
+- **C5-17 (causes, small), N-01.** The run reads the exit code of the stopped service and does not use it. An exit code other than 0 means that the service failed; "stopped for maintenance" must then not come first, and
+  RP-01 must not be the offered answer.
+- **C5-18 (causes, small), N-11, N-13.** An OCSP address that answers 403 or 404 gets "the responder service is stopped" as its first cause; the same text says that a stopped service gives 500 or an empty 200.
+- **C5-19 (engine, small), N-06.** A proven NDES host that no longer answers SCEP is one "Information" line. No device can enrol, and score and exit code say nothing. It should be a warning at least.
+
+**Later**
+
+- **C5-20 (engine, medium), N-02, N-05, N-12, N-16.** Not seen: a paused CA, a CA that holds every request, a name with a dead second address, a published template in which nobody may enroll (the template table does
+  say "nobody (no Allow entry grants it)", but no finding does).
+- **C5-21 (causes, small), N-07, N-15.** The evidence knows that the CRL is not binary, the first cause does not use it. No cause of the CES finding names TLS versions, and "no client can connect" says too much.
 ## 3. Can a check still say Pass without having checked?
 
-Yes, in two places that matter. The engine writes Pass in 27 places, and works it out in a few more (chains, watch-list, addresses).
+Yes, in three places that matter (the third is C5-15, found by the blind round). The engine writes Pass in 27 places, and works it out in a few more (chains, watch-list, addresses).
 The conditions of all 27 were read. Tried: rights missing, data half read, dates in the past and in the future, a
 certificate that only copies a name, unknown signature algorithms, and a results file that was edited, cut off or of the wrong shape.
 
@@ -92,6 +153,9 @@ directory. That is a fault people really make: the offline root was set up and n
 | **nowhere in the directory** | **Pass, Confirmed: "... and its root are published"**; the evidence below it says "Chain root: not found" |
 
 The existing test covers this case, but looks only at the evidence line, not at the status. `src/Analyzers/AdContainerConsistency.ps1`, line 129.
+A server that dies in the middle: Certificate Services of `sub-ca02` was stopped six seconds into an administrator run, after the CA had been read. The run ended normally and does not mention it. Every
+sentence about that CA was true when it was read, so this is no false Pass.
+
 **C5-06 (Later, engine, small).** "No CA checked signs with SHA-1 or MD5" is a Pass for every algorithm the product does not know, MD2 and MD4 included. It should say "not known".
 
 **C5-07 (Later, engine, small).** A CA certificate at an AIA address whose *name* fits but whose key could not be verified is a Pass (confidence "Referenced"). The note is honest, the status is not. The same with an
@@ -99,6 +163,25 @@ OCSP answer whose signature this computer could not check: Pass, and even "Confi
 
 What held, by reading the code and in the runs of section 2: missing rights are "needs rights", an unreadable container is "could not check", lookalikes are never counted as a CA's own, and a results file that was opened never offers a script.
 
+## 4. The CRL advice
+
+Read: the findings and causes, the Learn page, the user guide's section, and `docs/HOWTO/crl-when-a-ca-is-off.md`.
+
+**Compared with Microsoft.** A base CRL of 6 to 12 months for a root that is off, no delta CRL, an overlap, and publishing by hand to the web and the directory: this is what Microsoft's own two-tier lab guide does
+(26 weeks, `CRLDeltaPeriodUnits 0`) and what its PKI team advises. The warning against switching off the revocation check agrees too. Nothing in the advice contradicts Microsoft.
+
+**My own test**, on the host of `sub-ca01`:
+
+| What the advice says to type | What happened |
+|---|---|
+| `Restart-Service CertSvc`, then `certutil -crl` | failed **3 of 3** times with 0x800706ba (RPC server unavailable); it worked 3 to 7 seconds later |
+| `certutil -urlcache * delete` for "a computer that remembers the failure" | the administrator's own memory went from 12 entries to 0; the memory of the services on that computer kept **all 32**; the command also ended with an error |
+
+**C5-22 (Fix before release, HOWTO and two texts of the causes, small).** The block "Repair it for good" ends with an error for everybody who pastes it: the new long CRL is *not* published, and the reader believes it is. The migration
+runbook was given a waiting loop for exactly this; the HOWTO (line 81), `pqc-pilot-hierarchy.md` (lines 124 and 207) and `Diagnosis.Topics.Pki.psd1` (lines 150 and 481) were not.
+
+**C5-23 (Later, HOWTO and two texts of the causes, small).** The memory that matters for a CA or a web server belongs to the service, not to the administrator. The advice should say so, or say "wait or restart the
+computer".
 ## 5. RP-41 and RP-37, read as an attacker and as a tired administrator
 
 Read only; nothing was run. The way in is narrow and well guarded: the DNS servers of the host's own domain must all say "no such name", the directory must hold no computer account, the
