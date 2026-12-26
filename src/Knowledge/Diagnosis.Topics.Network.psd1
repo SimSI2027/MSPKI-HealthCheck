@@ -341,6 +341,10 @@
                    Fix = @('Copy the file again from the CA, or publish the CRL again, and make the job copy to a temporary name first and rename the file afterwards.')
                    Signals = @(@{ When = 'the file is cut off'; Weight = 45; Because = 'the file says how long it is, and less arrived' }
                                @{ When = 'the file is empty'; Weight = 45; Because = 'the web server answered with a file of 0 bytes' }) }
+                @{ Id = 'text-copy'; Cause = 'The file on the web server was saved as Base64 text (it begins with "-----BEGIN"). Clients expect the binary form (DER) at a CRL address.'
+                   Confirm = @('Open the file in a text editor: readable text that begins with "-----BEGIN" is this cause.')
+                   Fix = @('Copy the original file from %windir%\System32\CertSrv\CertEnroll on the CA, or turn the text back: certutil -decode <TextFile> <NewFile>. Then correct the job that saves the file.')
+                   Signals = @(@{ When = 'the file is Base64 text'; Weight = 45; Because = 'the answer is Base64 text' }) }
                 @{ Id = 'ad-attribute-wrong'; Cause = 'An AD PKI container object holds a value that is not a readable certificate or CRL (corrupted or published by another tool).'
                    Confirm = @('Read the object named in the finding with ADSI Edit (view only) and check the attribute.')
                    Fix = @('Republish the certificate or CRL from the CA that owns the object.')

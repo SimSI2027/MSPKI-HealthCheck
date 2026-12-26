@@ -94,9 +94,9 @@
     }
     'CA_SERVICE_STOPPED' = @{
         Look = 'On the CA host open the System log, source Service Control Manager, and the Application log, source CertificationAuthority: the newest entry says who stopped the service or why it refused to start.'
-        'stopped-by-hand' = @('The service ended with exit code 0: a normal stop.', 'The service ended with an error of its own.', 'stopped with exit code 0 \(a normal stop\)', 'service-specific exit code 0x')
-        'startup-revocation' = @('The exit code of the service is the one for "the revocation server is offline" or "no revocation check".', 'The service ended normally, or its CA is a root.', 'service-specific exit code 0x8009201[23]', 'stopped with exit code 0 \(a normal stop\)|is a root CA: its certificate on the Enrollment Services object is self-signed')
-        'key-or-database' = @('The exit code of the service names a missing file or folder, a database error or a missing key.', 'The service ended normally.', '', 'stopped with exit code 0 \(a normal stop\)')
+        'stopped-by-hand' = @('The service ended with exit code 0: a normal stop.', 'The service ended with an error of its own.', 'stopped with exit code (0 \(a normal stop\)|1077\b)', 'service-specific exit code 0x|stopped with exit code (?!0 \(a normal stop\)|1077\b)\d')
+        'startup-revocation' = @('The exit code of the service is the one for "the revocation server is offline" or "no revocation check".', 'The service ended normally, or its CA is a root.', 'service-specific exit code 0x8009201[23]', 'stopped with exit code (?!1066\b)\d|service-specific exit code 0x(?!8009201[23])|is a root CA: its certificate on the Enrollment Services object is self-signed')
+        'key-or-database' = @('The exit code of the service names a missing file or folder, a database error or a missing key.', 'The service ended normally, or with the error of the revocation check.', 'stopped with exit code (2|3|21|112)\b|service-specific exit code 0x(C8000[0-9A-F]{3}|FFFF[0-9A-F]{4}|8009001[69]|8009000D|8007000[23]|80070015|80070070)', 'stopped with exit code (0 \(a normal stop\)|1077\b)|service-specific exit code 0x8009201[23]')
         'ca-cert-expired' = @('The certificate of the CA has expired.', 'The certificate of the CA is still valid.', '(?m)^Evidence: Linked:.*CA certificate.*expired')
     }
     'CA_SETTINGS_NEEDS_RIGHTS' = @{
@@ -145,6 +145,16 @@
     'EXPECTED_OFFLINE' = @{
         Look = 'Ask the PKI owner whether this root is kept switched off on purpose.'
         'offline-root' = @('The PKI owner keeps this root switched off by design.', 'The CA is an Enterprise CA, or it issues every day.')
+    }
+    'CA_REFUSES_REQUESTS' = @{
+        Look = 'On the CA host run certutil -getreg CA\InterfaceFlags: is IF_NOREMOTEICERTREQUEST in the list? Yes: that is the cause. No: look at the Security tab of the CA.'
+        'no-remote-requests' = @('The interface flags of the CA hold IF_NOREMOTEICERTREQUEST.', 'The interface flags do not hold it.', 'hold IF_NOREMOTEICERTREQUEST \(0x2\): the CA refuses', 'do not hold IF_NOREMOTEICERTREQUEST')
+        'no-request-right' = @('The Security tab of the CA gives the account no Request Certificates right, or denies it.', 'The account has that right on the CA.')
+    }
+    'NDES_NO_SCEP_ANSWER' = @{
+        Look = 'On the NDES server run certutil -ping -config "<CAHost>\<CAName>" for its CA. No answer: NDES cannot reach its CA. An answer: the NDES application itself hangs, and its Application log says why.'
+        'ca-not-reachable-from-ndes' = @('The CA does not answer on the NDES server.', 'The CA answers on the NDES server.')
+        'application-hangs' = @('The CA answers on the NDES server, and the SCEP address still does not.', 'The SCEP address answers on the server itself.')
     }
     'INTERNAL_ERROR' = @{
         Look = 'Run the check again on another computer: the same error there points to a defect of the tool, no error there points to this computer.'
@@ -245,9 +255,10 @@
         'shared-path' = @('The publication settings of two CAs lead to the same file name.', 'Only one CA writes to that file name.')
     }
     'CONTENT_WRONG_TYPE' = @{
-        Look = 'Open the file at the address in a text editor: readable markup is a web page; an empty or short file is a damaged copy.'
-        'error-page' = @('The answer is a web page.', 'The answer is not a web page.', 'the answer is a web page')
-        'file-damaged' = @('The file is empty or shorter than its own first bytes say.', 'The file is complete.', 'the file is cut off|the file is empty')
+        Look = 'Open the file at the address in a text editor: readable markup is a web page; text that begins with "-----BEGIN" is a copy saved as text; an empty or short file is a damaged copy.'
+        'text-copy' = @('The file is Base64 text.', 'The file is binary, or it is a web page.', 'the file is Base64 text', 'the answer is a web page|the file is cut off|the file is empty')
+        'error-page' = @('The answer is a web page.', 'The answer is not a web page.', 'the answer is a web page', 'the file is (Base64 text|cut off|empty)')
+        'file-damaged' = @('The file is empty or shorter than its own first bytes say.', 'The file is complete.', 'the file is cut off|the file is empty', 'the file is Base64 text|the answer is a web page')
         'ad-attribute-wrong' = @('The unreadable value was read from an object in the directory.', 'The value came from a web address.', 'Category=ADContainer|AD:')
     }
     'DNS_NO_ANSWER' = @{
@@ -517,8 +528,9 @@
     }
     'OCSP_ENDPOINT_FAIL' = @{
         Look = 'On the responder look at the service (Get-Service OCSPSvc) and at the pool OCSPISAPIAppPool in IIS Manager. Both running: compare the path of the address with the name of the web application.'
-        'responder-down' = @('The service or its pool is stopped.', 'The service and its pool run.')
-        'path-or-binding' = @('The service and its pool run, and the address with another path or host name answers.', 'The service or its pool is stopped.')
+        'responder-down' = @('The service or its pool is stopped.', 'The service and its pool run, or the server does not answer at all.', '', '\bHTTP 40\d|StatusCode=(TCP_FAIL|TIMEOUT|DNS_FAIL)')
+        'host-silent' = @('No port of the server answers, from no computer.', 'The server answered in this run.', '', '\bHTTP [1-5]\d\d')
+        'path-or-binding' = @('The service and its pool run, and the address with another path or host name answers.', 'The service or its pool is stopped, or the server does not answer at all.', '', '\bHTTP 50\d|StatusCode=(TCP_FAIL|TIMEOUT|DNS_FAIL)')
     }
     'OCSP_UNUSED' = @{
         Look = 'Look at the Extensions tab of the CA (Authority Information Access): is an OCSP address ticked? Then ask whether anybody planned to use the responder.'
@@ -585,12 +597,13 @@
         'other-host' = @('A client lists an address on another server.', 'No client uses an enrollment web service.')
     }
     'CES_CEP_ENDPOINT_FAIL' = @{
-        Look = 'On the web server look at the site, the pools and the https binding in IIS Manager, in this order: a stopped site or pool, then a missing certificate. All fine: the service account and its rights come next.'
-        'kerberos-delegation' = @('The policy service answers, the enrollment service refuses, and the account lacks the delegation or its service name.', 'The account has its service name and the delegation.')
+        Look = 'On the web server look at the site, the pools and the https binding, in this order: a stopped site or pool, then the binding (netsh http show sslcert): does its certificate exist, and is TLS 1.2 switched on? All fine: the service account and its rights come next.'
+        'kerberos-delegation' = @('The policy service answers, the enrollment service refuses, and the account lacks the delegation or its service name.', 'The connection ended before any sign-in, or the account has its service name and the delegation.', '', 'StatusCode=(TLS_\w+|TCP_FAIL|TIMEOUT|DNS_FAIL)')
         'tls-binding' = @('The certificate that the server sends is not trusted, has expired or does not cover the name.', 'The certificate is trusted, valid and covers the name.', 'StatusCode=TLS_(NAME_MISMATCH|UNTRUSTED_ROOT|PARTIAL_CHAIN)', 'before it presents a certificate')
         'service-down' = @('The state of the web service or the site was read on the server and is "stopped".', 'The web service and the site are started.', 'the web service \(W3SVC\) is (?!Running)|the web site that binds [^\n]*'' is Stopped', 'the web site that binds [^\n]*'' is Started|before it presents a certificate|\bHTTP [1-5]\d\d\b')
-        'app-pool-stopped' = @('The server answers HTTP 503: the pool behind the address is stopped.', 'The server gives another answer, or none.', '\bHTTP 503\b')
+        'app-pool-stopped' = @('The server answers HTTP 503: the pool behind the address is stopped.', 'The server gives another answer, or none.', '\bHTTP 503\b', 'StatusCode=(TLS_\w+|TCP_FAIL|TIMEOUT|DNS_FAIL)')
         'no-certificate' = @('The https binding on the server has no certificate, or one without its key.', 'The server sent a certificate.', '', 'StatusCode=TLS_(NAME_MISMATCH|UNTRUSTED_ROOT|PARTIAL_CHAIN)')
+        'tls-versions' = @('The binding or Windows on the server has TLS 1.2 and 1.3 switched off.', 'The handshake got as far as a certificate, or the port does not answer.', '', 'StatusCode=(TLS_(NAME_MISMATCH|UNTRUSTED_ROOT|PARTIAL_CHAIN)|TCP_FAIL|DNS_FAIL)|\bHTTP [1-5]\d\d\b')
         'port-closed' = @('The server answers on another port, or its site is started, and this port does not answer.', 'The port answers.', 'accepted a connection in this run, port \d+ did not answer|TIMEOUT[\s\S]*the web site that binds [^\n]*'' is Started', 'before it presents a certificate|\bHTTP [1-5]\d\d\b')
     }
     'CES_CEP_NOT_A_SERVICE' = @{
@@ -736,11 +749,15 @@
         'response-cache' = @('The time of the answer is older than the request, and the answer is still within its dates.', 'Every request gets a fresh answer.', 'answered from its response cache')
     }
     'OCSP_ERROR_STATUS' = @{
-        Look = 'On the responder look at the service (Get-Service OCSPSvc). Stopped: that is the cause. Running: the Online Responder console shows a warning on the revocation configuration that is broken and says why.'
-        'service-stopped' = @('The state of the service was read on the responder and is "stopped".', 'The service is running, or the responder gave an OCSP answer of its own.', 'OCSPSvc\) on \S+: Stopped', 'OCSPSvc\) on \S+: Running|unauthorized|tryLater|malformedRequest|sigRequired')
-        'no-revocation-config' = @('The responder answers "unauthorized": it has no configuration for this CA.', 'The responder gives another answer.', 'unauthorized')
-        'config-broken' = @('The responder answers "tryLater" or "internalError" while its service runs.', 'The service is stopped, or the answer is "unauthorized".', 'tryLater|(?s)(?=.*internalError)(?=.*OCSPSvc\) on \S+: Running)', 'OCSPSvc\) on \S+: Stopped|unauthorized')
-        'request-refused' = @('The responder answers "malformedRequest" or "sigRequired".', 'The responder gives another answer.', 'malformedRequest|sigRequired')
+        Look = 'HTTP 403 or 404: on the responder open IIS Manager and look at the application ocsp: its SSL settings, its address rules, and the host names of its site. Any other answer: look at the service (Get-Service OCSPSvc). Stopped: that is the cause. Running: the Online Responder console names the revocation configuration that is broken.'
+        'service-stopped' = @('The state of the service was read on the responder and is "stopped".', 'The service is running, or the responder gave an OCSP answer of its own.', 'OCSPSvc\) on \S+: Stopped', 'OCSPSvc\) on \S+: Running|unauthorized|tryLater|malformedRequest|sigRequired|\bHTTP 40\d')
+        'no-revocation-config' = @('The responder answers "unauthorized": it has no configuration for this CA.', 'The responder gives another answer.', 'unauthorized', 'tryLater|internalError|malformedRequest|sigRequired|\bHTTP [45]\d\d')
+        'config-broken' = @('The responder answers "tryLater" or "internalError" while its service runs.', 'The service is stopped, or the web server refused the request before the responder saw it.', 'tryLater|(?s)(?=.*internalError)(?=.*OCSPSvc\) on \S+: Running)', 'OCSPSvc\) on \S+: Stopped|unauthorized|\bHTTP 40\d')
+        'https-required' = @('The same address works with https, or the IIS log shows 403.4.', 'The answer is not HTTP 403.', '', '\bHTTP (?!403\b)\d{3}\b')
+        'access-rule' = @('The IIS log shows 401 or 403.6 for the request, or has no line for it.', 'The answer is neither HTTP 401 nor 403.', '', '\bHTTP (?!40[13]\b)\d{3}\b')
+        'site-not-serving-name' = @('No binding of a site on the server has this host name.', 'The answer is not HTTP 404.', '', '\bHTTP (?!404\b)\d{3}\b')
+        'application-missing' = @('The site that serves this host name has no application ocsp.', 'The answer is not HTTP 404.', '', '\bHTTP (?!404\b)\d{3}\b')
+        'request-refused' = @('The responder answers "malformedRequest" or "sigRequired".', 'The responder gives another answer.', 'malformedRequest|sigRequired', 'unauthorized|tryLater|internalError|\bHTTP [45]\d\d')
     }
     'OCSP_REVOKED_ANSWERED_GOOD' = @{
         Look = 'Compare "this update" of the answer with the date of the newest CRL: an older answer comes from the cache or from an old CRL.'

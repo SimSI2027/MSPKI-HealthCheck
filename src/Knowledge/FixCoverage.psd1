@@ -22,6 +22,7 @@
         CA_GENERATION_UNKNOWN = @{ Coverage = 'NothingToRepair'; Why = 'A note that the generation could not be told apart; nothing is broken.' }
         CA_HOST_NOT_RESOLVED_HERE = @{ Coverage = 'Guided'; Why = 'The cause is on this computer or in DNS and is not known from here: check name resolution first. Nothing is removed because a name did not resolve.' }
         CA_NAME_NOT_ON_HOST = @{ Coverage = 'Guided'; Why = 'The repair is changing or deleting AD objects; the product never deletes and never recommends deletion.' }
+        CA_REFUSES_REQUESTS = @{ Coverage = 'Guided'; Why = 'A setting or a permission of the CA that somebody may have chosen: who may enroll here is a decision.' }
         CA_NO_ANSWER = @{ Coverage = 'Guided'; Why = 'The cause is not known from here (service, firewall or host); a person must look on the CA host first.' }
         CA_NO_HOSTNAME = @{ Coverage = 'Guided'; Why = 'An AD object without its host name: which host is meant is a decision.' }
         CA_NO_TEMPLATES = @{ Coverage = 'Guided'; Why = 'Which templates a CA should publish is a decision.' }
@@ -108,6 +109,7 @@
         LOCAL_CERT_EXPIRING = @{ Coverage = 'Guided'; Why = 'Renewal creates keys: never a script.' }
         LOCAL_STORE_MISSING = @{ Coverage = 'NothingYet'; Why = '' }
         NDES_ADMIN_OPEN = @{ Coverage = 'Guided'; Why = 'IIS authentication of the NDES admin page: a security setting a person must choose.' }
+        NDES_NO_SCEP_ANSWER = @{ Coverage = 'Guided'; Why = 'The cause lies between the NDES server and its CA, or in the NDES application: a person must look on the NDES server first.' }
         NDES_CA_NO_ANSWER = @{ Coverage = 'Guided'; Why = 'The fix is the CA''s (its own finding offers the script); NDES needs no change.' }
         NDES_CANDIDATE_UNCONFIRMED = @{ Coverage = 'NothingToRepair'; Why = 'A note about weak evidence.' }
         NDES_NOT_DISCOVERED = @{ Coverage = 'NothingToRepair'; Why = 'Nothing found is not a fault.' }

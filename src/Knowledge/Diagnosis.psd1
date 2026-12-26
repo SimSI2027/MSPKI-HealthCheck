@@ -106,6 +106,8 @@
     RuleTopics = @{
         'cert-publishers-not-checked' = 'CERT_PUBLISHERS_NOT_CHECKED'
         'ca-audit-not-read'           = 'CA_AUDIT_NOT_READ'
+        'ca-refuses-requests'         = 'CA_REFUSES_REQUESTS'
+        'ndes-no-scep-answer'         = 'NDES_NO_SCEP_ANSWER'
         'ca-audit-partly-checked'     = 'CA_AUDIT_PARTLY_CHECKED'
         'ndes-templates-not-read'     = 'NDES_TEMPLATES_NOT_READ'
         'ndes-template-unpublished'   = 'NDES_TEMPLATE_UNPUBLISHED'

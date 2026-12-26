@@ -17,7 +17,7 @@ function Get-MspkiWrongContentText {
     <#
     .SYNOPSIS
     Says in plain words what an address returned instead of a CRL or a CA certificate: nothing, a web page, a file that was cut off (its own
-    length field asks for more bytes than arrived), or something else. Returns '' when nothing can be said. Pure: looks at the bytes only.
+    length field asks for more bytes than arrived), Base64 text, or something else. Returns '' when nothing can be said. Pure: looks at the bytes only.
     #>
     [CmdletBinding()]
     param([AllowNull()][AllowEmptyCollection()][byte[]]$Bytes, [string]$ContentType = '')
@@ -34,6 +34,9 @@ function Get-MspkiWrongContentText {
         if ($want -gt $n) { return ('the file is cut off: it says that it is {0} bytes long, and {1} bytes arrived' -f $want, $n) }
         return ''
     }
+    # C5-21: Base64 text of a DER object: a PEM header, or only Base64 letters that start as a DER SEQUENCE does.
+    $start = ([System.Text.Encoding]::ASCII.GetString($Bytes, 0, [Math]::Min(512, $n))).TrimStart([char]0x3F, ' ', [char]9, [char]13, [char]10)
+    if ($start -match '^-----BEGIN [A-Z0-9 ]+-----' -or $start -cmatch '^M[A-P][A-Za-z0-9+/=\s]{40,}$') { return 'the file is Base64 text and not a binary file' }
     $head = ([System.Text.Encoding]::ASCII.GetString($Bytes, 0, [Math]::Min(512, $n))).TrimStart([char]0x3F, ' ', [char]9, [char]13, [char]10)
     if ($head -match '(?i)^<(!doctype html|html|head|\?xml|!--|body|script)') { return 'the answer is a web page' }
     return ''

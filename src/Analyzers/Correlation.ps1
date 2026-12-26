@@ -156,6 +156,17 @@ function Add-MspkiFindingCorrelation {
     # LAB-7: the CA that issued a CRL is the finding's Target (its name, or its full subject in older results). RelatedCA also names the CAs
     # whose own certificates point at that CRL: a run called a CRL of the root "a CRL of" the subordinate CA under it.
     $issuerOf = { param($f) $t = [string]$f.Target; $cnOf = [regex]::Match($t, '(?i)(?:^|,)\s*CN=([^,]+)'); @($(if ($cnOf.Success) { $cnOf.Groups[1].Value.Trim() } else { $t.Trim() }) | Where-Object { $_ }) }
+    # C5-16: why a CA refuses requests. Its interface flags, read on its host in this run (administrator only), say it when the flag is there.
+    foreach ($f in @($all | Where-Object { $null -ne $_.PSObject.Properties['Rule'] -and [string]$_.Rule -eq 'ca-refuses-requests' })) {
+        foreach ($c in @($all | Where-Object { [string]$_.Category -eq 'CA' -and [string]$_.Target -eq [string]$f.Target })) {
+            $fl = @($c.Evidence | Where-Object { [string]$_ -match '^InterfaceFlags: 0x[0-9A-Fa-f]+' })[0]
+            if (-not $fl) { continue }
+            $v = [Convert]::ToInt64(([regex]::Match([string]$fl, '0x([0-9A-Fa-f]+)')).Groups[1].Value, 16)
+            $say = $(if (($v -band 0x2) -ne 0) { 'hold IF_NOREMOTEICERTREQUEST (0x2): the CA refuses every request from another computer' } else { 'do not hold IF_NOREMOTEICERTREQUEST (0x2): the refusal is about the account and not about the computer' })
+            if (Add-MspkiFindingEvidenceLine -Finding $f -Line ('Linked: the interface flags of this CA, read on its host in this run (0x{0:X}, finding {1}), {2}.' -f $v, [string]$c.Id, $say)) { $added++ }
+            break
+        }
+    }
     # A key-based-renewal service that is still published but no longer runs was retired: setting the CA's flag is then the wrong repair. The
     # cause stays only when one of the published addresses answered in this run.
     foreach ($f in $all) {

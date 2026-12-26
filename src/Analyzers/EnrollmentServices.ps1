@@ -317,10 +317,10 @@ function Test-MspkiEnrollmentEndpoint {
             if (-not $constructed) {
                 if ($tls.Code -eq 'TLS_HANDSHAKE_FAIL' -and -not $tls.Subject) {
                     # BUILD-4 E4 (C3-10): the server ended the handshake before it presented any certificate (no usable certificate
-                    # bound, or a protocol it refuses): no client can connect, whatever it trusts.
+                    # bound, or a protocol it refuses). C5-21: a client with other TLS versions may still connect, so only this computer is spoken for.
                     $out.State = 'Failing'
-                    [void]$out.Findings.Add((& $mk 'Fail' $tls.Code ('{0} endpoint {1} accepts connections, but the server ends every TLS handshake before it presents a certificate: no client can connect (Failing).' -f $label, $n.Host) @(('TLS error: {0}' -f $tls.Error), 'The server presented no certificate, so this is not a trust question of this computer.') ))
-                    $out.Findings[$out.Findings.Count - 1].Notes = 'The TLS finding of this host (Identity) names what the handshake showed; the usual cause is an HTTPS binding without a usable certificate.'
+                    [void]$out.Findings.Add((& $mk 'Fail' $tls.Code ('{0} endpoint {1} accepts connections, but the server ends the TLS handshake before it presents a certificate: this computer cannot connect, and no client with the same TLS versions can (Failing).' -f $label, $n.Host) @(('TLS error: {0}' -f $tls.Error), ('TLS versions this computer offered: {0} (those that Windows has switched off are not sent).' -f $tls.OfferedProtocols), 'The server presented no certificate, so this is not a trust question of this computer.') ))
+                    $out.Findings[$out.Findings.Count - 1].Notes = 'The TLS finding of this host (Identity) names what the handshake showed; it is an HTTPS binding without a usable certificate, or a server that offers only TLS versions this computer does not use.'
                 }
                 else {
                     $tf = Get-MspkiTlsFailureText -Tls $tls -HostName $n.Host

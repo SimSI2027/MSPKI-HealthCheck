@@ -139,7 +139,7 @@ Describe 'C3-10: a published CES whose server closes every TLS handshake is a fa
         $f = @(& $script:cesProbe ([pscustomobject]@{ Code = 'TLS_HANDSHAKE_FAIL'; Error = 'Authentication failed because the remote party has closed the transport stream.'; ChainErrors = @(); NameMatch = $null; Subject = ''; Issuer = ''; NotAfter = ''; Protocol = '' }))
         $f.Count | Should -Be 1
         $f[0].Status | Should -Be 'Fail'
-        $f[0].Message | Should -Match 'no client can connect'
+        $f[0].Message | Should -Match 'this computer cannot connect'
     }
     It 'stays a warning when the server presents a certificate that this computer does not trust' {
         $f = @(& $script:cesProbe ([pscustomobject]@{ Code = 'TLS_UNTRUSTED_ROOT'; Error = 'chain'; ChainErrors = @('UntrustedRoot'); NameMatch = $true; Subject = 'CN=enroll.corp.example.test'; Issuer = 'CN=Example-Sub-CA2'; NotAfter = '2027-01-01'; Protocol = 'Tls12' }))

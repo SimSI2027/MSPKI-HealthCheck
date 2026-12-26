@@ -168,7 +168,7 @@ function Test-MspkiNdesHost {
     $layers['TcpStatus'] = 'Pass'
     $scheme = $tr.Chosen.Scheme; $port = $tr.Chosen.Port
     [void]$ev.Add(('Transport chosen: {0} on port {1}' -f $scheme, $port))
-    $resp = Invoke-MspkiNdesProbe -HostName $hostName -Scheme $scheme -Port $port -TimeoutMs $ms -IncludeAdmin:$IncludeAdminProbe
+    $resp = Invoke-MspkiNdesProbe -HostName $hostName -Scheme $scheme -Port $port -TimeoutMs $ms -FirstTimeoutMs $(if ($Info.Origin -in @('Referenced', 'Probable')) { 30000 } else { 0 }) -IncludeAdmin:$IncludeAdminProbe
     [void]$ev.Add(('HTTP proxy: {0}' -f $resp.GetCACaps.ProxyMode))
 
     $confirmed = $false
@@ -254,6 +254,15 @@ function Test-MspkiNdesHost {
             $(if ($d1 -and $d2) { 'The HTTP driver of Windows answered both requests itself (HTTP 503): the IIS application pool that serves the SCEP path is not running. Only GetCACaps and GetCACert were sent; nothing was enrolled.' } else { 'A server error (HTTP 500) means the NDES application itself failed: the site and the SCEP path exist (a missing path answers 404). Only GetCACaps and GetCACert were sent; nothing was enrolled.' })
         if ($drv) { Add-MspkiConfirmedCause -Finding $ff -Cause 'ndes-pool-stopped' -Evidence $drv }
         [void]$findings.Add($ff)
+        return $result
+    }
+    # C5-19: a known NDES server whose web server takes the connection and whose SCEP address never answers is an outage. A server that gave NDES
+    # up answers 404 at once; one that waits has the application, and the application waits for something (most often its CA).
+    if ([string]$caps.Code -eq 'TIMEOUT' -and [string]$cc.Code -eq 'TIMEOUT' -and @('Referenced', 'Probable') -contains [string]$Info.Origin) {
+        $f = & $mk $(if ($Info.Origin -eq 'Referenced') { 'Fail' } else { 'Warning' }) 'TIMEOUT' ('NDES on {0} ({1}) accepts connections, but its SCEP service gave no answer within 30 seconds, so devices cannot enroll through it now.' -f $hostName, $why0) $conf @($extra) `
+            'A server without NDES answers "not found" at once. Only GetCACaps and GetCACert were sent; nothing was enrolled.'
+        $f | Add-Member -NotePropertyName Rule -NotePropertyValue 'ndes-no-scep-answer' -Force
+        [void]$findings.Add($f)
         return $result
     }
     $st = 'Information'; if ($Info.Origin -eq 'Referenced') { $st = 'Fail' }

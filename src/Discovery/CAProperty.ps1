@@ -362,6 +362,8 @@ function Get-MspkiCaRpcFailureDiagnosis {
     if ($svcRead -and -not $ServiceState.Running) {
         return [pscustomobject]@{
             Kind = 'ServiceNotRunning'; Status = 'Fail'; StatusCode = 'SERVICE_STOPPED'; Confidence = 'Confirmed'; Layer = 'Fail'; Severity = 'High'; Outcome = 'ServiceStopped'; ServiceStateRead = [string]$ServiceState.State
+            # C5-17: only a service that ended normally, or that nobody started, is repaired by starting it.
+            NormalStop = ($null -ne $ServiceState.PSObject.Properties['ExitRead'] -and [bool]$ServiceState.ExitRead -and [int64]$ServiceState.ExitCode -in @(0, 1077))
             Message = ('Certificate Services on the CA host {0} is not running (service state: {1}), so {2} was not read. While the service is down the CA issues no certificates and publishes no new CRLs.' -f $HostName, $ServiceState.State, $caText)
             Evidence = @(@($svcLine, (Get-MspkiCaServiceExitLine -ServiceState $ServiceState), $timing | Where-Object { $_ }) + $(if ($IsRoot) { @('This CA is a root CA: its certificate on the Enrollment Services object is self-signed, so it never checks the revocation of its own certificate.') }
                 elseif ($IssuerName) { @(('This CA''s certificate is issued by {0}: at start-up the CA checks the revocation of its own certificate against that CA''s CRL.' -f $IssuerName)) } else { @() }))
@@ -555,8 +557,9 @@ function Get-MspkiCAProperty {
             -Message $Diag.Message -Notes $Diag.Notes -Remediation $Diag.Remediation -Evidence ($triedEvidence + $Diag.Evidence + $MoreEvidence)
         # FINISH-1 (D23): the cause is confirmed only when the service state was READ on the CA host and is exactly "Stopped" (not
         # stopping, starting or paused: a script that starts the service would act on a state that is still changing).
-        if ($Diag.Kind -eq 'ServiceNotRunning' -and $null -ne $Diag.PSObject.Properties['ServiceStateRead'] -and [string]$Diag.ServiceStateRead -eq 'Stopped') {
-            Add-MspkiConfirmedCause -Finding $made -Cause 'ca-service-stopped' -Evidence ('The state of Certificate Services was read on the CA host {0} in this run: Stopped.' -f $CA.DnsHostName)
+        # C5-17 (D114): a service that ended with an error stops again, so its exit code must say that it was stopped normally or never started.
+        if ($Diag.Kind -eq 'ServiceNotRunning' -and $null -ne $Diag.PSObject.Properties['ServiceStateRead'] -and [string]$Diag.ServiceStateRead -eq 'Stopped' -and $null -ne $Diag.PSObject.Properties['NormalStop'] -and $Diag.NormalStop) {
+            Add-MspkiConfirmedCause -Finding $made -Cause 'ca-service-stopped' -Evidence ('The state of Certificate Services was read on the CA host {0} in this run: Stopped, and its exit code says that it did not end with an error.' -f $CA.DnsHostName)
         }
         return $made
     }
@@ -593,6 +596,13 @@ function Get-MspkiCAProperty {
                 -Message ('The host {0} answered, but no Certification Authority named {1} was found there (HRESULT 0x{2}).' -f $CA.DnsHostName, $CA.Name, $hr) `
                 -Evidence ($triedEvidence + @(('HResult: 0x{0}' -f $hr), ('Message: {0}' -f $raw.Fatal.Message))) `
                 -Notes 'The Enrollment Services object in AD names a CA that this host does not answer for. The Certificate Services service may be stopped or uninstalled, the CA may have been renamed or moved, or the AD object may be left over. If other CAs on the same kind of host answer, compare the CA name with the one shown by the CA itself.'
+        }
+        elseif ($hr -eq '80094011') {
+            # CHECK-5 C5-16: the CA itself answered. It takes no request from this account on this computer, so nobody in the same position enrolls.
+            $f = New-MspkiFinding @common -Status 'Warning' -StatusCode 'PERMISSION_DENIED' -Confidence 'Confirmed' -Severity 'Medium' -Rule 'ca-refuses-requests' -Layers @{ DiscoveryStatus = 'Pass'; DnsStatus = 'Pass'; TcpStatus = 'Pass'; ContentStatus = 'PermissionDenied' } `
+                -Message ('The CA {0} on {1} answered and refused the request of this account, so its settings were not read. Users and computers that get the same answer cannot enroll through this CA.' -f $CA.Name, $CA.DnsHostName) `
+                -Evidence ($triedEvidence + @(('Answer of the CA itself: 0x{0} (the CA does not take requests from this account or this computer).' -f $hr), 'Certificate Services runs and the network path works: the answer came from the CA.', ('Message: {0}' -f $raw.Fatal.Message))) `
+                -Notes ('The account running the tool needs {0} (or its Request Certificates permission), and the CA must take requests from other computers.' -f (Get-MspkiRightPhrase -Kind CaRead -Name ([string]$CA.Name)))
         }
         elseif ($hr -eq '80040154') {
             $f = New-MspkiFinding @common -Status 'Skipped' -StatusCode 'NOT_APPLICABLE' -Confidence 'Referenced' -Layers @{ DiscoveryStatus = 'Skipped' } `

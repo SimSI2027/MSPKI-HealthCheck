@@ -397,6 +397,21 @@
                    Fix = @('Correct the time zone and let Windows Time set the clock.') }
             ) }
 
+        # CHECK-5 C5-16: the CA's own answer 0x80094011.
+        'CA_REFUSES_REQUESTS' = @{
+            Title = 'The CA refuses requests from this account or this computer'
+            What = 'The CA answered, so its service runs and the network works, and it refused the request. A user or computer that gets the same answer cannot enroll or renew through this CA. It is a setting of the CA, not an outage.'
+            Sources = @('S01', 'S04', 'S18')
+            Causes = @(
+                @{ Id = 'no-remote-requests'; Cause = 'The CA is set to refuse every request that comes from another computer (interface flag IF_NOREMOTEICERTREQUEST). Then nobody can enroll, except on the CA host itself.'
+                   Confirm = @('On the CA host (view only): certutil -getreg CA\InterfaceFlags: is IF_NOREMOTEICERTREQUEST in the list?')
+                   Fix = @('If nobody wants it this way: certutil -setreg CA\InterfaceFlags -IF_NOREMOTEICERTREQUEST on the CA host, then restart Certificate Services.')
+                   Signals = @(@{ When = 'hold IF_NOREMOTEICERTREQUEST'; Weight = 60; Because = 'the interface flags were read on the CA host in this run, and this flag is set' }) }
+                @{ Id = 'no-request-right'; Cause = 'The security of the CA gives this account no right to request certificates (Request Certificates), or denies it.'
+                   Confirm = @('On the CA host (view only): Certification Authority console > the CA > Properties > Security: does Authenticated Users, or a group of this account, have Request Certificates, and is no Deny set?')
+                   Fix = @('Give the group that should enroll Request Certificates on the Security tab of the CA (Authenticated Users is the default), or leave it if only named groups may enroll here.') }
+            ) }
+
         'INTERNAL_ERROR' = @{
             Title = 'The tool hit an unexpected error'
             What = 'Something the tool did not expect happened while it ran one check. It is more likely a fault in this tool than a problem in the PKI, so the check was skipped and the run went on.'

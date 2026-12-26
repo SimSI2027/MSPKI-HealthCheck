@@ -147,6 +147,20 @@
                    Fix = @('Configure the responder to include its signing certificate in its answers, or sign with a delegated OCSP signing certificate of the CA.')
                    Signals = @(@{ When = 'signer could not be identified'; Weight = 60; Because = 'no key the tool holds verifies the signature of the answer' }) }
             ) }
+        # CHECK-5 C5-19: a known NDES server that takes the connection and never answers a SCEP request.
+        'NDES_NO_SCEP_ANSWER' = @{
+            Title = 'The NDES server takes the connection, but its SCEP service does not answer'
+            What = 'The web server of a known NDES host works, and a SCEP request to it gets no answer. Phones, routers and Intune devices that enroll through it get no certificate while this lasts.'
+            Sources = @('S06', 'S05', 'S04', 'S40')
+            Causes = @(
+                @{ Id = 'ca-not-reachable-from-ndes'; Cause = 'NDES cannot reach its CA, so every request waits: the CA is stopped, or a firewall between the two servers blocks the way. The CA can work for every other computer at the same time.'
+                   Confirm = @('On the NDES server (read only): certutil -ping -config "<CAHost>\<CAName>": no answer there is this cause.', 'On the CA host (view only): Get-NetFirewallRule -Direction Inbound -Action Block -Enabled True.')
+                   Fix = @('Start the CA, or let the NDES server reach TCP 135 and the dynamic RPC ports of the CA. Then recycle the application pool SCEP.') }
+                @{ Id = 'application-hangs'; Cause = 'The NDES application itself hangs: it is still starting, waits for a revocation check that needs the network, or the server is overloaded.'
+                   Confirm = @('On the NDES server (view only): Application log, source NetworkDeviceEnrollmentService.', 'Run the health check again after five minutes: an answer then means that it was still starting.')
+                   Fix = @('Recycle the application pool SCEP. If it hangs again, repair what its log names (most often an address of a CRL that this server cannot reach).') }
+            ) }
+
         'OCSP_ERROR_STATUS' = @{
             Title = 'The OCSP responder answers a valid request with an error'
             What = 'The tool sent the responder one anonymous, valid OCSP request for a certificate of the CA that names it, and got an error instead of a signed answer. Every client that asks this responder gets the same: it waits, then falls back to the CRLs (when the certificate names them) or fails the revocation check.'
@@ -166,6 +180,18 @@
                    Confirm = @('Online Responder Management: the status of the revocation configuration and of its signing certificate.', 'The Application log of the responder host (source Microsoft-Windows-OnlineResponder*).')
                    Fix = @('After an outage of the CA: when the CA answers again, restart the Online Responder service on its host. It then asks for its signing certificate again.', 'Otherwise renew or re-enroll the OCSP signing certificate and make sure the CA''s CRL addresses in the revocation configuration answer.')
                    Signals = @(@{ When = 'tryLater|internalError'; Weight = 40; Because = 'the responder answered "tryLater" or "internalError"' }, @{ When = 'OCSPSvc\) on \S+: Running'; Weight = 30; Because = 'the Online Responder service was read on its host in this run as running, so the fault is in what it serves' }) }
+                @{ Id = 'https-required'; Cause = 'The web server refuses plain HTTP for the address of the responder (IIS: "Require SSL" on the site or on the application ocsp; HTTP 403). An OCSP address must work over plain HTTP: a client cannot check the certificate of an HTTPS site before it has the answer.'
+                   Confirm = @('On the responder (view only): IIS Manager > the application ocsp > SSL Settings: is "Require SSL" on?', 'Open the same address with https: an answer there means that plain HTTP is refused on purpose.')
+                   Fix = @('Switch "Require SSL" off for the application ocsp.') }
+                @{ Id = 'access-rule'; Cause = 'An address rule, a sign-in setting or a device in front of the web server (a firewall, a proxy) refuses the request (HTTP 401 or 403).'
+                   Confirm = @('On the responder (view only): IIS Manager > the application ocsp > IP Address and Domain Restrictions, and Authentication: is Anonymous on?', 'The newest IIS log: no line for the request means that a device in front answered.')
+                   Fix = @('Allow anonymous access and all client addresses for the application ocsp, or correct the rule in the device in front.') }
+                @{ Id = 'site-not-serving-name'; Cause = 'The web server answers, but no site of it serves this host name (its bindings name another one), so the address gives "not found" (HTTP 404).'
+                   Confirm = @('On the responder (view only): IIS Manager > the site > Bindings: does one of them have this host name, or none at all?')
+                   Fix = @('Add a binding for the host name of the address to the site that holds the application ocsp.') }
+                @{ Id = 'application-missing'; Cause = 'The site answers, and it has no application ocsp: the web part of the Online Responder was never installed or was removed, or the address has another path (HTTP 404).'
+                   Confirm = @('On the responder (view only): IIS Manager > the site: is there an application ocsp?')
+                   Fix = @('Install the web part again (certutil -vocsproot on the responder), or correct the address on the CA for new certificates.') }
                 @{ Id = 'request-refused'; Cause = 'The responder refuses this kind of request (answer "malformedRequest" or "sigRequired"): it may not accept the GET form or a SHA-1 CertID, or it demands signed requests.'
                    Confirm = @('Run certutil -url <a certificate that names this responder> and choose OCSP: a working Windows client request succeeds where this one fails.')
                    Fix = @('Allow unsigned requests in the responder settings; for a third-party responder check its request policy.')
@@ -526,6 +552,10 @@
                    Confirm = @('On the server (view only): netsh http show sslcert, and compare the certificate hash with the certificates in Cert:\LocalMachine\My.', 'IIS Manager > the site > Bindings > https (view): is a certificate selected?')
                    Fix = @('Select a valid certificate that names the host in the https binding of the site.')
                    Signals = @(@{ When = 'before it presents a certificate'; Weight = 60; Because = 'the server ended the connection without showing any certificate' }) }
+                @{ Id = 'tls-versions'; Cause = 'The server and this computer have no TLS version in common: the server offers only old versions (TLS 1.0, 1.1) that this computer has switched off, or only new ones that it does not know.'
+                   Confirm = @('On the server (view only): netsh http show sslcert shows for the binding whether TLS 1.2 or 1.3 is switched off there.', 'On the server (view only): the keys under HKLM\SYSTEM\CurrentControlSet\Control\SecurityProviders\SCHANNEL\Protocols, and the Schannel events in the System log.')
+                   Fix = @('Allow TLS 1.2 (and 1.3 where the server has it) on the binding and in Windows on the server.')
+                   Signals = @(@{ When = 'before it presents a certificate'; Weight = 45; Because = 'the server ended the connection before it showed a certificate, which it also does when no TLS version fits' }) }
                 @{ Id = 'port-closed'; Cause = 'The server is on, but this one port does not answer: a firewall, on the server or on the way to it, blocks the port, or the web site behind it is stopped.'
                    Confirm = @('Test-NetConnection <Host> -Port 443, from here and from a computer in the server network.', 'On the server (view only): Get-Website shows the state of the sites; Get-NetFirewallRule -Direction Inbound -Action Block -Enabled True shows rules that block.')
                    Fix = @('Remove the rule that blocks the port (or have the network team open it), or start the web site.')

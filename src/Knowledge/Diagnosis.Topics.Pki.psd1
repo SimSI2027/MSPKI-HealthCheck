@@ -437,6 +437,9 @@
                 @{ Id = 'responder-down'; Cause = 'The Online Responder service or its web application is stopped or broken.'
                    Confirm = @('On the responder (owner): the Online Responder console shows the array and revocation configuration status; System and Application logs for OCSP events (17 means no CRL data, 23 a missing signing certificate, 26 an expired signing certificate).')
                    Fix = @('Refresh revocation data, assign or renew the signing certificate, or fix the web application.') }
+                @{ Id = 'host-silent'; Cause = 'The server of the address does not answer at all: it is off, its web service is stopped, its name leads nowhere, or a firewall blocks the port.'
+                   Confirm = @('Test-NetConnection <Host> -Port 80, from here and from a computer in the server network.')
+                   Fix = @('Start the server or its web service, correct the DNS record, or open the port.') }
                 @{ Id = 'path-or-binding'; Cause = 'The URL has the wrong path or host header.'
                    Confirm = @('Compare the URL with the one in the AIA extension; the usual path ends in /ocsp.')
                    Fix = @('Correct the extension for new certificates.') }

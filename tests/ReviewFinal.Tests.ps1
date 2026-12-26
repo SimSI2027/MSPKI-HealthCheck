@@ -80,12 +80,12 @@ Describe 'Error state and degraded runs (F-25, F-37)' {
         $v = Get-MspkiGuiRunErrorView -Problem 'The domain controller could not be reached (LDAP bind timed out after 5 s).' -Domain 'corp.example.test'
         @($v.Causes | Where-Object { $_.Check -match '<DomainDnsName>' }).Count | Should -Be 0
     }
-    It 'makes "no domain controller found" and "did not answer" one observed action when Active Directory was not read' {
+    It 'makes "no domain controller found" and "did not answer" one action when Active Directory was not read' {
         $f = @((& $script:F 'F1' 'ADDependency' 'Warning' 'DC_NOT_FOUND' @('AD:RootDSE') 'No domain controller could be found.'), (& $script:F 'F2' 'ADDependency' 'Error' 'DIRECTORY_UNAVAILABLE' @('AD:Forest') 'The specified domain either does not exist or could not be contacted.'))
         $a = Get-MspkiGuiNextAction -Findings $f -AdRead $false
         $a.Total | Should -Be 1
         @($a.Items)[0].Count | Should -Be 2
-        @($a.Items)[0].Observed | Should -BeTrue
+        @($a.Items)[0].Observed | Should -BeFalse -Because 'neither answer proves why (D114)'
         (Get-MspkiGuiNextAction -Findings $f).Total | Should -Be 2
     }
 }

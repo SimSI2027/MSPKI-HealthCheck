@@ -25,14 +25,14 @@ function Get-MspkiCoverageCaFacts {
         $name = [string]$ca.Name
         $cn = $(if ($null -ne $ca.PSObject.Properties['CommonName'] -and [string]$ca.CommonName) { [string]$ca.CommonName } else { $name })
         $unread = @($Findings | Where-Object {
-                $null -ne $_ -and [string]$_.Category -eq 'CA' -and ([string]$_.Status -in @('Skipped', 'Error', 'Fail') -or [string]$_.StatusCode -eq 'CA_NO_ANSWER') -and [string]$_.Target -eq $name -and
+                $null -ne $_ -and [string]$_.Category -eq 'CA' -and ([string]$_.Status -in @('Skipped', 'Error', 'Fail') -or [string]$_.StatusCode -in @('CA_NO_ANSWER', 'PERMISSION_DENIED')) -and [string]$_.Target -eq $name -and
                 @($_.Sources | ForEach-Object { [string]$_ }) -contains 'CA:GetCAProperty'
             })[0]
         $why = ''; $whyText = ''
         if ($null -ne $unread) {
             # FIX-1 item 1.1: one reason per class, by status code: refused, CA service not running, cause not known, not tried, unreachable.
             switch ([string]$unread.StatusCode) {
-                'PERMISSION_DENIED' { $why = 'Refused'; $whyText = 'the CA host turned down this account' }
+                'PERMISSION_DENIED' { $why = 'Refused'; $whyText = $(if ([string]$unread.Status -eq 'Warning') { 'the CA refused the request of this account' } else { 'the CA host turned down this account' }) }
                 'SERVICE_STOPPED' { $why = 'ServiceStopped'; $whyText = 'Certificate Services is not running on the CA host' }
                 'CA_NO_ANSWER' { $why = 'Unknown'; $whyText = 'the CA did not answer and the cause is not known (its service may be stopped, or its host refuses this account)' }
                 'NOT_APPLICABLE' { $why = 'NotTried'; $whyText = 'network checks were turned off' }

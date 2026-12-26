@@ -150,11 +150,14 @@ function Get-MspkiCaServiceExitLine {
     }
     $spec = [uint32]([int64]$ServiceState.SpecificExitCode -band 0xFFFFFFFFL)
     $mode = $(if ([string]$ServiceState.StartMode) { ', start mode {0}' -f $ServiceState.StartMode } else { '' })
-    $known = @{ [uint32]2148081683 = 'the revocation server was offline'; [uint32]2148081682 = 'no revocation check could be made' }
+    $known = @{ [uint32]2148081683 = 'the revocation server was offline'; [uint32]2148081682 = 'no revocation check could be made'; [uint32]2148073494 = 'the key of the CA was not found' }
+    # The Windows error numbers a service ends with, in plain words (CHECK-5 C5-17).
+    $plain = @{ 2 = 'a file was not found'; 3 = 'a folder was not found'; 5 = 'access was refused'; 21 = 'a drive was not ready'; 112 = 'a disk was full'; 1067 = 'the service ended by itself, unexpectedly'; 1077 = 'nobody has tried to start it since the computer started' }
     if ([int64]$ServiceState.ExitCode -eq 1066 -and $spec -ne 0) {
         $what = $(if ($known.ContainsKey($spec)) { ' ({0})' -f $known[$spec] } else { '' })
         return ('Certificate Services on {0} stopped with the service-specific exit code 0x{1:X8}{2}{3} (read on the CA host in this run).' -f $ServiceState.HostName, $spec, $what, $mode)
     }
     if ([int64]$ServiceState.ExitCode -eq 0) { return ('Certificate Services on {0} stopped with exit code 0 (a normal stop){1} (read on the CA host in this run).' -f $ServiceState.HostName, $mode) }
-    return ('Certificate Services on {0} stopped with exit code {1}{2} (read on the CA host in this run).' -f $ServiceState.HostName, $ServiceState.ExitCode, $mode)
+    $words = $(if ($plain.ContainsKey([int]$ServiceState.ExitCode)) { ' ({0})' -f $plain[[int]$ServiceState.ExitCode] } else { '' })
+    return ('Certificate Services on {0} stopped with exit code {1}{2}{3} (read on the CA host in this run).' -f $ServiceState.HostName, $ServiceState.ExitCode, $words, $mode)
 }

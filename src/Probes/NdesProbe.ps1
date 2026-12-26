@@ -212,13 +212,15 @@ function Invoke-MspkiNdesProbe {
         [Parameter(Mandatory = $true)][ValidateSet('http', 'https')][string]$Scheme,
         [ValidateRange(0, 65535)][int]$Port = 0,
         [ValidateRange(100, 600000)][int]$TimeoutMs = 5000,
+        # The first request may wait longer: an NDES application that was idle needs up to half a minute to start.
+        [ValidateRange(0, 600000)][int]$FirstTimeoutMs = 0,
         [switch]$IncludeAdmin
     )
     $out = [ordered]@{ AdminAnonymous = $null }
     $names = @('GetCACaps', 'GetCACert')
     if ($IncludeAdmin) { $names += 'AdminAnonymous' }
     foreach ($name in $names) {
-        $out[$name] = Send-MspkiNdesRequest -Name $name -HostName $HostName -Scheme $Scheme -Port $Port -TimeoutMs $TimeoutMs
+        $out[$name] = Send-MspkiNdesRequest -Name $name -HostName $HostName -Scheme $Scheme -Port $Port -TimeoutMs $(if ($name -eq 'GetCACaps' -and $FirstTimeoutMs -gt $TimeoutMs) { $FirstTimeoutMs } else { $TimeoutMs })
     }
     return [pscustomobject]$out
 }

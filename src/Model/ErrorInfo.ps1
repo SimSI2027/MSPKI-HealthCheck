@@ -6,6 +6,7 @@ $script:MspkiHResultClass = @{
     '80070005' = 'PermissionDenied'   # E_ACCESSDENIED
     '8007052E' = 'PermissionDenied'   # ERROR_LOGON_FAILURE
     '80072098' = 'PermissionDenied'   # ERROR_DS_INSUFF_ACCESS_RIGHTS
+    '80094011' = 'PermissionDenied'   # CERTSRV_E_ENROLL_DENIED (the CA itself refuses the request)
     '80072030' = 'NotFound'           # ERROR_DS_NO_SUCH_OBJECT
     '80070490' = 'NotFound'           # ERROR_NOT_FOUND
     '80070002' = 'NotFound'           # ERROR_FILE_NOT_FOUND

@@ -13,7 +13,7 @@
 @{
     Causes = @{
         'ca-service-stopped'            = @{
-            Alone     = 'The state itself was read. Whatever stopped the service, it must be started; when it stops again, the reason is in the logs of the CA host.'
+            Alone     = 'The exit code was read too: the service was stopped normally, or nobody has started it since the computer started. A service that ended with an error is not this cause, because it would stop again.'
             Class     = 'Repair'
             Statement = 'Certificate Services on the CA host is stopped.'
             Evidence  = 'The state of the Certificate Services service was read on the CA host in this run and is "Stopped".'
