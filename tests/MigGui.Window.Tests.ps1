@@ -269,6 +269,10 @@ BeforeAll {
             & $click $ui.BtnMgCopyStep
             $r.CopiedStep = $(if ($script:Copied.Count -gt $n0 + 1) { [string]$script:Copied[$script:Copied.Count - 1] } else { '' }); $r.CopyTextOfView = [string]$fill.CopyText
             $r.CopiesMade = $script:Copied.Count - $n0
+            # A step done by hand says so and has no button for a command (FIX-5).
+            $byHand = @($v.Runbook.Steps | Where-Object { -not $_.HasCommand })[0]; $r.CopyButtonOfCommand = [string]$ui.BtnMgCopyCommand.Visibility
+            [void](Open-MspkiGuiMigrationStep -Number ([int]$byHand.Number)); & $settle
+            $r.HandButton = [string]$ui.BtnMgCopyCommand.Visibility; $r.HandText = (& $words $ui.TxtMgCommand)
             # Previous and Next walk the steps across the phases.
             [void](Open-MspkiGuiMigrationStep -Number 1); & $settle
             $r.PrevAtFirst = [bool]$ui.BtnMgPrev.IsEnabled
@@ -628,6 +632,9 @@ Describe 'MIG-GUI steps 3 and 4: what depends on it, and the runbook' {
         $script:W.FillRuns | Should -Match '^<.+>'
         $script:W.FillRunsMarked | Should -Be @($script:W.FillRuns -split '\|').Count
         $script:W.FillPanel | Should -Be 'Visible'; $script:W.FillList | Should -Be $script:W.FillOfView
+    }
+    It 'a step done by hand says so and has no button for a command' {
+        $script:W.CopyButtonOfCommand | Should -Be 'Visible'; $script:W.HandButton | Should -Be 'Collapsed'; $script:W.HandText | Should -Match '^By hand \(this step has no command\): \S'
     }
     It 'copies one step at a time: its command, or the step as text' {
         $script:W.CopiedCommand | Should -BeExactly $script:W.FillCommandOfView

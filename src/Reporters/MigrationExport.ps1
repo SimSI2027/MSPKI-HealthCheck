@@ -98,7 +98,7 @@ function ConvertTo-MspkiMigrationMarkdown {
                 & $ln ('- Account: {0} ({1})' -f (& $m $s.Account), $s.Context)
                 foreach ($r in @($s.Rights)) { & $ln ('- Right needed: {0} on {1}. Least privilege: {2} Source: {3}{4}' -f (& $m $r.Right), (& $m $r.Where), (& $m $r.LeastPrivilege), (& $m $r.Source), $(if ($r.Verified -ne 'yes') { ' (verify)' } else { '' })) }
                 & $ln ('- Why: {0}' -f (& $m $s.Why))
-                if ($s.Command) { & $ln '- Command (documentation: run it yourself):'; & $ln ''; & $ln '```powershell'; & $ln $s.Command; & $ln '```'; & $ln '' }
+                if ($s.Command) { & $ln '- Command (documentation: run it yourself):'; & $ln ''; & $ln '```powershell'; & $ln $s.Command; & $ln '```'; & $ln '' } else { & $ln ('- By hand (this step has no command): {0}' -f (& $m $(if ($s.ByHand) { $s.ByHand } else { 'as described above.' }))) }
                 & $ln ('- Expected: {0}' -f (& $m $s.Expected))
                 & $ln ('- How to check: {0}' -f (& $m $s.Check))
                 if ($s.RollbackPoint) { & $ln ('- Rollback point: {0}' -f (& $m $s.RollbackPoint)) }
@@ -166,7 +166,7 @@ function ConvertTo-MspkiMigrationHtml {
                 & $a ('<div class="step"><p class="v">{0}. {1} <span class="muted">({2})</span></p><p>Machine: {3}<br>Account: {4} ({5})' -f $s.Number, (& $e $s.What), (& $e $s.Id), (& $e $s.MachineText), (& $e $s.Account), (& $e $s.Context))
                 foreach ($r in @($s.Rights)) { & $a ('<br>Right needed: {0} on {1}. Least privilege: {2} Source: {3}{4}' -f (& $e $r.Right), (& $e $r.Where), (& $e $r.LeastPrivilege), (& $e $r.Source), $(if ($r.Verified -ne 'yes') { ' (verify)' } else { '' })) }
                 & $a ('<br>Why: {0}</p>' -f (& $e $s.Why))
-                if ($s.Command) { & $a ('<pre>{0}</pre>' -f (& $e $s.Command)) }
+                if ($s.Command) { & $a ('<pre>{0}</pre>' -f (& $e $s.Command)) } else { & $a ('<p>By hand (this step has no command): {0}</p>' -f (& $e $(if ($s.ByHand) { $s.ByHand } else { 'as described above.' }))) }
                 & $a ('<p>Expected: {0}<br>How to check: {1}{2}</p></div>' -f (& $e $s.Expected), (& $e $s.Check), $(if ($s.RollbackPoint) { '<br>Rollback point: ' + (& $e $s.RollbackPoint) } else { '' }))
             }
         }

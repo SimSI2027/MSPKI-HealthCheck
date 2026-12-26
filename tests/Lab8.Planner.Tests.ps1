@@ -47,7 +47,7 @@ Describe 'A CA plan names the services on other servers that work with the CA' {
     }
     It 'has a step per service on that service''s own server, with the old and the new configuration string, a rollback and the delegation' {
         $ids = & $script:Steps $script:CaPlan
-        foreach ($id in 'P-24', 'X-29', 'X-30', 'X-31', 'X-34', 'R-07', 'D-07') { $ids | Should -Contain $id }
+        foreach ($id in 'P-24', 'P-26', 'P-27', 'X-29', 'X-30', 'X-31', 'X-34', 'R-07', 'D-07') { $ids | Should -Contain $id }
         $ids | Should -Not -Contain 'X-35'
         $c = & $script:Step $script:CaPlan 'X-29'
         $c.MachineText | Should -Be 'enroll01.corp.example.test'
@@ -59,8 +59,8 @@ Describe 'A CA plan names the services on other servers that work with the CA' {
         (& $script:Step $script:CaPlan 'X-30').Command | Should -Match ([regex]::Escape($script:NewCfg))
         (& $script:Step $script:CaPlan 'X-31').MachineText | Should -Be 'resp01.corp.example.test'
         (& $script:Step $script:CaPlan 'X-34').What | Should -Match 'RPCSS/ca09\.corp\.example\.test'
-        (& $script:Step $script:CaPlan 'R-07').Command | Should -Match ([regex]::Escape($script:OldCfg))
-        foreach ($id in 'P-24', 'X-29', 'X-30', 'X-31', 'X-34', 'R-07', 'D-07') { $s = & $script:Step $script:CaPlan $id; @($s.Rights | Where-Object { $_.Right -and $_.Where }).Count | Should -BeGreaterThan 0 -Because $id; ('{0}{1}{2}' -f $s.What, $s.Why, $s.Command) | Should -Not -Match '\{(if:|\w+\})' -Because $id }
+        (& $script:Step $script:CaPlan 'R-07').ByHand | Should -Match ([regex]::Escape($script:OldCfg))
+        foreach ($id in 'P-24', 'P-26', 'P-27', 'X-29', 'X-30', 'X-31', 'X-34', 'R-07', 'D-07') { $s = & $script:Step $script:CaPlan $id; @($s.Rights | Where-Object { $_.Right -and $_.Where }).Count | Should -BeGreaterThan 0 -Because $id; ('{0}{1}{2}{3}' -f $s.What, $s.Why, $s.Command, $s.ByHand) | Should -Not -Match '\{(if:|\w+\})' -Because $id }
     }
     It 'comes after the CA runs on its new server' {
         (& $script:Step $script:CaPlan 'X-29').Number | Should -BeGreaterThan (& $script:Step $script:CaPlan 'X-09').Number

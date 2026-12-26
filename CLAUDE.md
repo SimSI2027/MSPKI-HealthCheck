@@ -327,6 +327,16 @@ An optional Fix mode (remediation, off by default, a separate module) is being d
   be installed and removed for that test CA; in the end nothing of it is left.
 - **D113. No machine is renamed for the proof.** A new name breaks certificates, service names and web services, and would prove nothing that is needed.
 
+### Owner decisions of 2026-12-26 (standing; given for session FIX-5 of that day; record in `docs/FIX-5.md`)
+- **D114. The first cause.** The product calls a cause THE cause only when evidence of this run separates it from the others. Otherwise it says in plain
+  words that several causes fit, lists them, and gives the one quick look that decides between them. A fix script is offered only for a cause that this
+  run confirmed by evidence no other listed cause would also produce. "Not known yet" is a good answer; a wrong first cause is a fault.
+- **D115. Speed tests measure one way (completes D97).** All of them measure the same way and may clear memory before each sample. The limits stay.
+- **D116. A runbook step is one of two things:** a command that runs as copied, or a manual step that says so and has no "Copy command".
+- **D117. Second real move.** Authorised with a new throw-away CA whose name contains the name of its server, on the two hosts of the first move and under
+  the same rules (no default templates, empty template list, exports before and after, nothing left). No existing CA is moved.
+- **D118. DIR-2.** A live directory cycle for the removal scripts whose text changes (RP-37 to RP-41), with test objects only, exported before and equal after.
+
 ## Hard rules (never break these)
 1. **The scan engine is read-only. The only exception is the Remediation module, which acts only when the user has turned on Fix
    mode and confirmed one specific fix.** The scan engine never installs, enrolls, requests, revokes, publishes, restarts, repairs or

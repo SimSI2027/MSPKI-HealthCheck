@@ -181,8 +181,10 @@ function New-MspkiMigrationRunbook {
         $scope = $(if ($s.ContainsKey('Scope')) { [string]$s.Scope } else { 'CA' })
         if ($RoleOnly -and $scope -eq 'CA') { continue }
         # 'Rule:MR-nn/<Case>' (DAY-3 D71): only when the rule applies with that case (MR-01: Directory, Name, Address).
-        $on = switch -regex ($w) { '^Always$' { $true } '^Enterprise$' { -not $off } '^Online$' { -not $off } '^Offline$' { $off } '^Rule:(MR-\d+)$' { $ruleOn.ContainsKey($Matches[1]) } '^Rule:(MR-\d+/\w+)$' { $ruleCase.ContainsKey($Matches[1]) } '^WebFiles$' { ($roles -contains 'WebPublishing' -or $ruleCase.ContainsKey('MR-02/Files')); break } '^Role:Any$' { $roles.Count -gt 0; break } '^Role:Any/NoCA$' { ($roles.Count -gt 0 -and [bool]$RoleOnly); break } '^Role:(\w+)$' { $roles -contains $Matches[1] } '^Role:(\w+(?:/\w+)+)$' { @($Matches[1] -split '/' | Where-Object { $roles -contains $_ }).Count -gt 0 } default { $false } }
+        $on = switch -regex ($w) { '^Always$' { $true } '^Enterprise$' { -not $off } '^Online$' { -not $off } '^Offline$' { $off } '^Rule:(MR-\d+)$' { $ruleOn.ContainsKey($Matches[1]) } '^Rule:(MR-\d+/\w+)$' { $ruleCase.ContainsKey($Matches[1]) } '^WebFiles$' { ($roles -contains 'WebPublishing' -or $ruleCase.ContainsKey('MR-02/Files')); break } '^Role:Any$' { $roles.Count -gt 0; break } '^Role:Any/NoCA$' { ($roles.Count -gt 0 -and [bool]$RoleOnly); break } '^Role:Services/NoCA$' { ([bool]$RoleOnly -and @($roles | Where-Object { $_ -ne 'WebPublishing' }).Count -gt 0); break } '^Role:WebPublishing/NoCA$' { ([bool]$RoleOnly -and $roles -contains 'WebPublishing'); break } '^Role:(\w+)$' { $roles -contains $Matches[1] } '^Role:(\w+(?:/\w+)+)$' { @($Matches[1] -split '/' | Where-Object { $roles -contains $_ }).Count -gt 0 } default { $false } }
         if (-not $on) { continue }
+        # FIX-5: a step only for a service account without a password (a group managed service account).
+        if ([string]$s.Only -eq 'ManagedAccount' -and -not ([string]$ph.NdesAccountsFirst).EndsWith('$')) { continue }
         $n++
         # An offline root is a standalone CA with no network: its CA administrators are its local Administrators, on the old and the new
         # computer alike, so the online CA's rights (source and target local Administrators, CA Administrator) become that one right.
@@ -190,19 +192,19 @@ function New-MspkiMigrationRunbook {
         if ($off) { $rk = @($rk | ForEach-Object { if ($_ -in @('LocalAdminSource', 'LocalAdminTarget', 'CaAdmin')) { 'OfflineRootAdmin' } else { $_ } } | Select-Object -Unique) }
         $rights = @($rk | ForEach-Object { $r = $kb.Rights[[string]$_]; [pscustomobject][ordered]@{ Key = [string]$_; Right = [string]$r.Name; Where = [string]$r.Where; LeastPrivilege = [string]$r.LeastPrivilege; Source = [string]$r.Source; Verified = [string]$r.Verified } })
         $cmd = Expand-MspkiMigrationText ([string]$(if ($s.ContainsKey('CommandManagedAccount') -and ([string]$ph.NdesAccountsFirst).EndsWith('$')) { $s.CommandManagedAccount } else { $s.Command })) $ph -Command
-        $all = @((Expand-MspkiMigrationText ([string]$s.What) $ph), (Expand-MspkiMigrationText ([string]$s.Why) $ph), $cmd, (Expand-MspkiMigrationText ([string]$s.Expected) $ph), (Expand-MspkiMigrationText ([string]$s.Check) $ph))
+        $all = @((Expand-MspkiMigrationText ([string]$s.What) $ph), (Expand-MspkiMigrationText ([string]$s.Why) $ph), $cmd, (Expand-MspkiMigrationText ([string]$s.Expected) $ph), (Expand-MspkiMigrationText ([string]$s.Check) $ph), (Expand-MspkiMigrationText ([string]$s.ByHand) $ph))
         [void]$steps.Add([pscustomobject][ordered]@{
                 Number = $n; Id = [string]$s.Id; Phase = [string]$s.Phase; When = $w
                 Machine = [string]$s.Machine; MachineText = [string]$machineText[[string]$s.Machine]
                 Account = ((@($rights | ForEach-Object { $r = $_; if (@($rights | Where-Object { $_.Right -eq $r.Right }).Count -gt 1) { $r.Right + ' on ' + $r.Where } else { $r.Right } })) -join ' + '); Context = [string]$s.Context; Rights = $rights
-                What = $all[0]; Why = $all[1]; Command = $cmd; Expected = $all[3]; Check = $all[4]; RollbackPoint = (Expand-MspkiMigrationText ([string]$s.Rollback) $ph)
+                What = $all[0]; Why = $all[1]; Command = $cmd; ByHand = $all[5]; Expected = $all[3]; Check = $all[4]; RollbackPoint = (Expand-MspkiMigrationText ([string]$s.Rollback) $ph)
                 Touches = @($s.Touches); Unresolved = (@($all | Where-Object { $_ -match '<UNRESOLVED:' }).Count -gt 0)
             })
     }
     # Rollback references name step numbers once they are known.
     $num = @{}; foreach ($s in $steps) { $num[$s.Id] = $s.Number }
     foreach ($s in $steps) {
-        foreach ($p in 'What', 'Why', 'Command', 'Expected', 'Check', 'RollbackPoint') {
+        foreach ($p in 'What', 'Why', 'Command', 'ByHand', 'Expected', 'Check', 'RollbackPoint') {
             # C4-12: {if:<step>|text|other text}: the first when this plan has the step, the other when it has not.
             $s.$p = [regex]::Replace([string]$s.$p, '\{if:([PSCXVRD]-\d\d)\|([^|{}]*)\|([^|{}]*)\}', { param($m) if ($num.ContainsKey($m.Groups[1].Value)) { $m.Groups[2].Value } else { $m.Groups[3].Value } })
             if ($p -eq 'Command') { continue }
@@ -396,7 +398,7 @@ function New-MspkiMigrationPlan {
         # C4-10: what became of the "before" file (Compare-MspkiMigrationBeforeFile); $null when none was given.
         BeforeFile = $null
         Plans = @($plans); Cards = @($kb.Cards.Keys | Sort-Object | ForEach-Object { [pscustomobject][ordered]@{ Id = $_; Title = [string]$kb.Cards[$_].Title; Text = [string]$kb.Cards[$_].Text } })
-        NotCovered = @('Consumers outside the PKI (checklist, MR-20); other client networks (checklist, MR-19); folder (NTFS) permissions of the publishing paths (checklist, MR-15); whether other forests use the enrolment web services (checklist, MR-09).')
+        NotCovered = @('Consumers outside the PKI (checklist, MR-20); other client networks (checklist, MR-19); folder (NTFS) permissions of the publishing paths (checklist, MR-15); whether other forests use the enrolment web services (checklist, MR-09).', 'A CA in a failover cluster is not covered: Microsoft''s guide has steps of its own for it (shared disks, the cluster resource, rights for every node), and this plan has none of them.')
         Limits = @('Read-only: nothing was changed and no command was run.', 'Migration results never change the PKI score or the exit code.', [string]$kb.NetworkNote)
     }
 }

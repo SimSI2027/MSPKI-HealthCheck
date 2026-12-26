@@ -79,7 +79,7 @@ Describe 'What the target needs before the CA writes to it' {
     }
     It 'the registry file is edited by a command, and the step says what cannot be seen in it' {
         $x = & $script:StepOf 'plain' 'X-09'
-        $x.Command | Should -Match '-replace "CA01", "CA03"'
+        $x.Command | Should -Match 'CAServerName.*"ca03\.corp\.example\.test"'
         $x.Why | Should -Match 'hex'
     }
 }

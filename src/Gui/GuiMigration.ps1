@@ -187,7 +187,7 @@ function Get-MspkiGuiMigrationStepText {
     foreach ($r in @($Step.Rights)) { [void]$lines.Add(('Right: {0} on {1}. {2}' -f $r.Right, $r.Where, $r.Least)) }
     [void]$lines.Add('Why: ' + [string]$Step.Why)
     if ($Step.HasCommand) { [void]$lines.Add('Command (read it, then run it yourself):'); [void]$lines.Add([string]$Step.Command) }
-    else { [void]$lines.Add('Command: none, this step is done by hand.') }
+    else { [void]$lines.Add([string]$Step.NoCommand) }
     [void]$lines.Add('Expected result: ' + [string]$Step.Expected)
     [void]$lines.Add('How to check: ' + [string]$Step.Check)
     [void]$lines.Add('Way back: ' + [string]$Step.Rollback)
@@ -620,7 +620,7 @@ function Get-MspkiGuiMigrationView {
     $total = $stepsIn.Count
     $steps = @(foreach ($s in $stepsIn) {
             $cmd = [string]$s.Command
-            $allText = @([string]$s.What, [string]$s.Why, $cmd, [string]$s.Expected, [string]$s.Check, [string]$s.RollbackPoint) -join "`n"
+            $allText = @([string]$s.What, [string]$s.Why, $cmd, [string](Get-MspkiGuiMigrationProp $s 'ByHand'), [string]$s.Expected, [string]$s.Check, [string]$s.RollbackPoint) -join "`n"
             $fill = @([regex]::Matches($allText, $script:MspkiGuiMigFillPattern) | ForEach-Object { $_.Value } | Select-Object -Unique)
             $rs = @(Get-MspkiGuiMigrationProp $s 'Rights' | Where-Object { $null -ne $_ } | ForEach-Object {
                     [pscustomobject]@{ Right = [string]$_.Right; Where = [string]$_.Where; Least = [string]$_.LeastPrivilege; Text = ('{0}, on {1}' -f [string]$_.Right, [string]$_.Where); LeastText = ('Least privilege: ' + [string]$_.LeastPrivilege) } })
@@ -629,7 +629,7 @@ function Get-MspkiGuiMigrationView {
                 Number = [int]$s.Number; Id = [string]$s.Id; Phase = [string]$s.Phase; PhaseTitle = [string]$phaseTitle[[string]$s.Phase]
                 Head = ('Step {0} of {1}' -f [int]$s.Number, $total); What = [string]$s.What
                 Machine = [string]$s.MachineText; AccountText = ('{0} ({1})' -f [string]$s.Account, ([string]$s.Context).ToLowerInvariant()); Rights = $rs
-                Why = [string]$s.Why; Command = $cmd; HasCommand = [bool]$cmd.Trim(); NoCommand = 'No command: this step is done by hand.'
+                Why = [string]$s.Why; Command = $cmd; HasCommand = [bool]$cmd.Trim(); NoCommand = ('By hand (this step has no command): ' + $(if (Get-MspkiGuiMigrationProp $s 'ByHand') { [string](Get-MspkiGuiMigrationProp $s 'ByHand') } else { 'as described above.' }))
                 Expected = [string]$s.Expected; Check = [string]$s.Check
                 Rollback = $(if ([string]$s.RollbackPoint) { [string]$s.RollbackPoint } elseif ([string]$s.Phase -eq 'Rollback') { 'This step is itself part of the way back.' } else { 'The plan names no way back for this step.' })
                 Fill = @($fill); FillCount = $fill.Count; HasFill = ($fill.Count -gt 0)
@@ -688,7 +688,7 @@ function Get-MspkiGuiMigrationView {
         Groups = $groups; HasGroups = ($groups.Count -gt 0); Components = $components
         Consumers = @(Get-MspkiGuiMigrationProp $Knowledge 'Consumers' | Where-Object { $_ } | ForEach-Object { [string]$_ })
         NetworkNote = [string](Get-MspkiGuiMigrationProp $Knowledge 'NetworkNote')
-        Limits = @(Get-MspkiGuiMigrationProp $Plan 'Limits' | Where-Object { $_ } | Select-Object -First 2 | ForEach-Object { [string]$_ })
+        Limits = @(@(Get-MspkiGuiMigrationProp $Plan 'Limits' | Where-Object { $_ } | Select-Object -First 2) + @(Get-MspkiGuiMigrationProp $Plan 'NotCovered' | Where-Object { [string]$_ -match 'failover cluster' }) | ForEach-Object { [string]$_ })
         Evidence = (Get-MspkiGuiMigrationEvidenceView -Evidence (Get-MspkiGuiMigrationProp $Plan 'OfflineRootEvidence'))
         Map = $map; DependRows = $depRows; Coexistence = $coexRows; HasCoexistence = ($coexRows.Count -gt 0)
         DependLead = ('{0} and {1}, in three states: now, during the cutover and after.' -f (Format-MspkiGuiCount -Count $depRows.Count -Singular 'object'), (Format-MspkiGuiCount -Count @($map.Links).Count -Singular 'link'))

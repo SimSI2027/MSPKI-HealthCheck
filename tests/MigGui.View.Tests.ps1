@@ -186,7 +186,7 @@ Describe 'Step 4: the runbook' {
         $s.CopyText | Should -Match 'Way back: ' ; $s.CopyText | Should -Match 'read it, then run it yourself'
         ([regex]::Matches($s.CopyText, '(?m)^Step \d+')).Count | Should -Be 1
         $hand = @($script:V.Runbook.Steps | Where-Object { -not $_.HasCommand })[0]
-        if ($null -ne $hand) { $hand.CopyText | Should -Match 'Command: none, this step is done by hand\.' }
+        if ($null -ne $hand) { $hand.CopyText | Should -Match 'By hand \(this step has no command\): \S' }
     }
     It 'no command of the runbook holds a password, and no step text names an internal label' {
         foreach ($s in @($script:V.Runbook.Steps)) { $s.Command | Should -Not -Match '(?i)-p\s+(?!\*)\S|password\s*=\s*\S' -Because $s.Id }

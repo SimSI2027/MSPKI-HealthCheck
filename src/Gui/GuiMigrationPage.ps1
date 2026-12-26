@@ -620,6 +620,8 @@ function Show-MspkiGuiMigrationStep {
     Set-MspkiGuiMigrationInline -Block $ui.TxtMgStepRollback -Text ([string]$s.Rollback)
     $ui.MgFillPanel.Visibility = $(if ($s.HasFill) { 'Visible' } else { 'Collapsed' })
     $live = (-not $m.Loaded)
+    # A step done by hand has no command to copy, so it has no button for it.
+    $ui.BtnMgCopyCommand.Visibility = $(if ($s.HasCommand) { 'Visible' } else { 'Collapsed' })
     $ui.BtnMgCopyCommand.IsEnabled = ($live -and [bool]$s.HasCommand)
     $ui.BtnMgCopyStep.IsEnabled = $live
     $ui.BtnMgCopyCommand.ToolTip = $(if (-not $live) { 'Off: these results were opened from a file. Run the health check to copy from a plan of your own run.' } elseif ($s.HasCommand) { 'Copy the command of this one step. Nothing is run.' } else { 'This step has no command: it is done by hand.' })

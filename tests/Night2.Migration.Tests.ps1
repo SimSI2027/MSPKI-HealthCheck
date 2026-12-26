@@ -137,7 +137,7 @@ Describe 'Configuration rules (MR-06, MR-07, MR-13)' {
         (& $script:Rule $p 'MR-06').Result | Should -Be 'Blocker'
         (& $script:Rule $p 'MR-06').Message | Should -Match 'Example\.CustomExit'
         & $script:Steps $p | Should -Contain 'S-05'
-        @($p.Plans[0].Runbook.Steps | Where-Object Id -eq 'S-05')[0].Command | Should -Match '<UNRESOLVED:'
+        @($p.Plans[0].Runbook.Steps | Where-Object Id -eq 'S-05')[0].ByHand | Should -Match '<UNRESOLVED:'
     }
     It 'MR-07: CAPolicy.inf present adds the copy steps; absent leaves them out' {
         $p = & $script:Plan (& $script:NewRun)
