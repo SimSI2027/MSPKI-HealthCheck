@@ -104,7 +104,7 @@ Describe 'The CA-side reader reads what a CA move needs (D66)' {
     It 'uses read methods and file names and sizes only: never a write method, never file content' {
         [void](& $script:RunReader (& $script:NewReg) $script:Files)
         @($global:N2Calls | Where-Object { $_ -notlike 'CIM:*' } | Select-Object -Unique | Sort-Object) | ForEach-Object { $_ | Should -BeIn @('GetBinaryValue', 'GetDWORDValue', 'GetMultiStringValue', 'GetStringValue') }
-        foreach ($c in @($global:N2Calls | Where-Object { $_ -like 'CIM:*' })) { $c | Should -Match '^CIM:CIM_DataFile:' ; $c | Should -Match ':(Name,FileSize,Extension|Name,FileSize,LastModified)$' }
+        foreach ($c in @($global:N2Calls | Where-Object { $_ -like 'CIM:*' -and $_ -ne "CIM:Win32_Service:Name='CertSvc':Name,State" })) { $c | Should -Match '^CIM:CIM_DataFile:' ; $c | Should -Match ':(Name,FileSize,Extension|Name,FileSize,LastModified)$' }
     }
     It 'contains no file share, UNC path, remote command or write in the reader' {
         $t = InModuleScope MspkiHealthCheck { $script:MspkiCaConfigReader.ToString() }

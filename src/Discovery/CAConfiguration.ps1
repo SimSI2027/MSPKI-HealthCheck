@@ -66,6 +66,9 @@ $script:MspkiCaConfigReader = {
             $pk = '{0}\PolicyModules\{1}' -f $base, $v.PolicyModule
             $ef = & $get 'GetDWORDValue' $pk 'EditFlags'
             $v.EditFlagsRead = ((& $rc $ef) -eq 0); if ($v.EditFlagsRead) { $v.EditFlags = [int64]$ef.uValue }
+            # CHECK-5 C5-20: what the policy module does with every request (issue, hold, refuse).
+            $rd = & $get 'GetDWORDValue' $pk 'RequestDisposition'
+            $v.RequestDispositionRead = ((& $rc $rd) -eq 0); if ($v.RequestDispositionRead) { $v.RequestDisposition = [int64]$rd.uValue }
             $dx = & $get 'GetMultiStringValue' $pk 'DisableExtensionList'
             $v.DisableExtensionListRead = ((& $rc $dx) -eq 0 -or (& $rc $dx) -eq 1)
             $v.DisableExtensionList = @($(if ((& $rc $dx) -eq 0) { @($dx.sValue | ForEach-Object { [string]$_ }) } else { @() }))
@@ -89,6 +92,9 @@ $script:MspkiCaConfigReader = {
             foreach ($n in @('CNGHashAlgorithm', 'CNGPublicKeyAlgorithm')) { $x = & $get 'GetStringValue' $ck $n; if ((& $rc $x) -eq 0) { $v[$n] = [string]$x.sValue } }
             $ha = & $get 'GetDWORDValue' $ck 'HashAlgorithm'; if ((& $rc $ha) -eq 0) { $v.HashAlgorithm = [int64]$ha.uValue }
         }
+        # CHECK-5 C5-20: a paused CA still answers every read, so its service state is read here too (one query of one named service).
+        try { $sv = @(Get-CimInstance @on -ClassName 'Win32_Service' -Filter "Name='CertSvc'" -Property @('Name', 'State') -OperationTimeoutSec $OperationSeconds -ErrorAction Stop)[0]; if ($null -ne $sv) { $v.ServiceState = [string]$sv.State } }
+        catch { $v.ServiceState = '' }
         $sd = & $get 'GetBinaryValue' $base 'Security'
         $v.SecurityRead = ((& $rc $sd) -eq 0)
         if ($v.SecurityRead) { $v.Security = [byte[]]@($sd.uValue) }
@@ -200,6 +206,7 @@ function Get-MspkiCaConfiguration {
     $o = [ordered]@{ CA = $name; HostName = $hostName; Outcome = 'Skipped'; Detail = ''; ActiveCa = ''; AuditFilter = $null; AuditFilterRead = $false
         AuditFilterMissing = $false; InterfaceFlags = $null; InterfaceFlagsRead = $false; PolicyModule = ''; EditFlags = $null; EditFlagsRead = $false
         DisableExtensionList = @(); DisableExtensionListRead = $false; Security = $null; SecurityRead = $false; ElapsedMs = [int64]0
+        ServiceState = ''; RequestDisposition = $null; RequestDispositionRead = $false
         OsRead = $false; OsBuild = ''; OsUbr = $null; OsProductName = ''; OsDisplayVersion = ''; OsEditionID = ''; OsInstallationType = ''
         CspRead = $false; CspProvider = ''; CspProviderType = $null; CNGHashAlgorithm = ''; CNGPublicKeyAlgorithm = ''; HashAlgorithm = $null
         Migration = $null }
@@ -223,7 +230,7 @@ function Get-MspkiCaConfiguration {
         $v = $raw.Values
         if ($null -ne $v) {
             foreach ($k in @('AuditFilter', 'AuditFilterRead', 'AuditFilterMissing', 'InterfaceFlags', 'InterfaceFlagsRead', 'PolicyModule', 'EditFlags', 'EditFlagsRead',
-                    'DisableExtensionListRead', 'SecurityRead', 'OsRead', 'OsBuild', 'OsUbr', 'OsProductName', 'OsDisplayVersion', 'OsEditionID',
+                    'DisableExtensionListRead', 'SecurityRead', 'ServiceState', 'RequestDisposition', 'RequestDispositionRead', 'OsRead', 'OsBuild', 'OsUbr', 'OsProductName', 'OsDisplayVersion', 'OsEditionID',
                     'OsInstallationType', 'CspRead', 'CspProvider', 'CspProviderType', 'CNGHashAlgorithm', 'CNGPublicKeyAlgorithm', 'HashAlgorithm')) { if ($v.ContainsKey($k)) { $o[$k] = $v[$k] } }
             if ($v.ContainsKey('DisableExtensionList')) { $o.DisableExtensionList = @($v.DisableExtensionList) }
             if ($v.ContainsKey('Security') -and $null -ne $v.Security) { $o.Security = [byte[]]@($v.Security) }

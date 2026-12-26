@@ -24,6 +24,25 @@
                    Signals = @(@{ When = 'Category=(AIA|CDP|OCSP)'; Weight = 10; Because = 'the name comes from a certificate or CA URL setting' }) }
             ) }
 
+        'NAME_DEAD_ADDRESS' = @{
+            Title = 'One of the addresses behind a name does not answer'
+            What = 'DNS gives several addresses for this name, and at least one of them has nothing behind it. Which one a computer takes is chance, so downloads are slow or fail now and then, and nobody can repeat the problem.'
+            Sources = @('S42', 'S14')
+            Causes = @(
+                @{ Id = 'old-record'; Cause = 'The address belongs to a server that is gone or got another address, and its DNS record was left behind.'
+                   Confirm = @('DNS console (view only): the A records of the name: which server does each address belong to?')
+                   Fix = @('Delete the record of the address that is no longer in use.') }
+                @{ Id = 'server-off'; Cause = 'The address belongs to one of several servers that share the work, and that server is switched off or cut off.'
+                   Confirm = @('Test-Connection <Address>, and Test-NetConnection <Address> -Port 445: does the server answer on anything?')
+                   Fix = @('Start the server, or take its address out of DNS until it is back.') }
+                @{ Id = 'web-service-off'; Cause = 'The server of that address runs, and its web site is stopped or does not listen on this address.'
+                   Confirm = @('On that server (view only): IIS Manager > Sites: is the site started, and does its binding cover this address?')
+                   Fix = @('Start the site, or correct its binding.') }
+                @{ Id = 'firewall-one'; Cause = 'A firewall blocks the port on that one server.'
+                   Confirm = @('On that server (view only): Get-NetFirewallRule -Direction Inbound -Action Block -Enabled True.')
+                   Fix = @('Open the port as on the other servers.') }
+            ) }
+
         'TCP_UNREACHABLE' = @{
             Title = 'A host does not accept connections on a port'
             What = 'The name resolved, but opening a TCP connection to the port failed. Either nothing listens there, or something on the path refuses it.'

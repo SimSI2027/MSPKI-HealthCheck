@@ -398,6 +398,29 @@
             ) }
 
         # CHECK-5 C5-16: the CA's own answer 0x80094011.
+        'CA_SERVICE_PAUSED' = @{
+            Title = 'The service of the CA is paused'
+            What = 'Somebody or something paused Certificate Services. The CA can still answer and issue while it is paused, so this is a setting to put back and not an outage. Monitoring that asks for a running service raises an alarm.'
+            Sources = @('S01', 'S46')
+            Causes = @(
+                @{ Id = 'paused'; Cause = 'A person, a script or a backup program paused the service and did not resume it.'
+                   Confirm = @('On the CA host (view only): Get-Service CertSvc shows Paused.', 'System log of the CA host, source Service Control Manager, around the time it was paused.')
+                   Fix = @('On the CA host: Services console > Active Directory Certificate Services > Resume.') }
+            ) }
+
+        'CA_REQUEST_HANDLING' = @{
+            Title = 'The CA is set to hold or to refuse every request'
+            What = 'The request handling of the CA applies to every template. Users and devices that expect a certificate at once get none.'
+            Sources = @('S46', 'S27')
+            Causes = @(
+                @{ Id = 'holds-all'; Cause = 'The CA is set to put every request in "Pending Requests" until a CA manager approves it.'
+                   Confirm = @('CA console > the CA > Properties > Policy Module > Properties > Request Handling: "Set the certificate request status to pending" is chosen.', 'CA console > Pending Requests: do requests wait there?')
+                   Fix = @('If nobody wants it this way: choose "Follow the settings in the certificate template, if applicable" there, and restart Certificate Services. Approve the requests that wait. A single template that needs an approval has its own setting (Issuance Requirements).') }
+                @{ Id = 'refuses-all'; Cause = 'The CA is set to refuse every request (often on a CA that is being retired).'
+                   Confirm = @('On the CA host (view only): certutil -getreg policy\RequestDisposition shows REQDISP_DENY.', 'Ask the PKI owner whether this CA should still issue.')
+                   Fix = @('If it should issue: choose "Follow the settings in the certificate template, if applicable" on the Request Handling tab of the policy module, and restart Certificate Services.') }
+            ) }
+
         'CA_REFUSES_REQUESTS' = @{
             Title = 'The CA refuses requests from this account or this computer'
             What = 'The CA answered, so its service runs and the network works, and it refused the request. A user or computer that gets the same answer cannot enroll or renew through this CA. It is a setting of the CA, not an outage.'

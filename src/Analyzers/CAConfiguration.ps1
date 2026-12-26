@@ -204,6 +204,26 @@ function Test-MspkiCaConfiguration {
             [void]$cleanEv.Add(('EDITF_ENABLERENEWONBEHALFOF (key-based renewal): {0}; no CES for key-based renewal is published for this CA' -f $(if ($ef -band $script:MspkiEditfRenewOnBehalf) { 'set' } else { 'not set' })))
         }
     }
+    # CHECK-5 C5-20: the service is paused. Measured in the lab: a paused CA still answers and still handles requests, so this is never
+    # called an outage.
+    if ($null -ne $c.PSObject.Properties['ServiceState'] -and [string]$c.ServiceState -eq 'Paused') {
+        [void]$findings.Add((New-MspkiFinding @common -Status 'Warning' -StatusCode 'CONFIG_MISMATCH' -Confidence 'Confirmed' -Severity 'Low' -Rule 'ca-service-paused' -Layers @{ DiscoveryStatus = 'Warning' } `
+            -Message ('Certificate Services on {0} ({1}) is paused. A paused CA can still answer and issue, so users may notice nothing; the pause ends when the service is resumed or started again.' -f $hostName, $name) `
+            -Evidence @(('Service CertSvc on {0}: Paused (Win32_Service over WinRM, read-only, in this run)' -f $hostName)) `
+            -Notes 'A service is paused by a person, a script or a backup program, never by a fault of the CA itself. Monitoring shows it as not running.'))
+    }
+    # CHECK-5 C5-20: request handling of the policy module (0 hold, 1 issue, 2 refuse, 3 as the request says; 0x100 holds first).
+    if ($null -ne $c.PSObject.Properties['RequestDispositionRead'] -and $c.RequestDispositionRead -and $msPolicy) {
+        $rd = [int64]$c.RequestDisposition; $low = $rd -band 0xFF
+        $does = $(if ($low -eq 2) { 'refuses every request' } elseif (($rd -band 0x100) -or $low -eq 0) { 'holds every request until a CA manager approves it' } else { '' })
+        if ($does) {
+            [void]$findings.Add((New-MspkiFinding @common -Status 'Warning' -StatusCode 'CONFIG_MISMATCH' -Confidence 'Confirmed' -Severity 'Medium' -Rule 'ca-request-handling' -Layers @{ DiscoveryStatus = 'Pass' } `
+                -Message ('{0} {1}: that is the request handling set on the CA. Automatic enrollment, renewal and devices get no certificate from it {2}.' -f $name, $does, $(if ($low -eq 2) { 'while it is set' } else { 'until somebody approves each request' })) `
+                -Evidence @($readEv, ('Policy module: {0}; RequestDisposition: 0x{1:X} (the CA {2})' -f $c.PolicyModule, $rd, $does)) `
+                -Notes 'Some organisations set this on purpose for a CA that issues only a few certificates by hand. For a CA that serves users and computers it is almost always a mistake.'))
+        }
+        else { [void]$clean.Add('request handling: the CA does not hold or refuse every request'); [void]$cleanEv.Add(('RequestDisposition: 0x{0:X}' -f $rd)) }
+    }
     # ESC11.
     if ($c.InterfaceFlagsRead) {
         $ifl = [int64]$c.InterfaceFlags

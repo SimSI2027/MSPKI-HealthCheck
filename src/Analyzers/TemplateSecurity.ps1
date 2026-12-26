@@ -395,6 +395,13 @@ function Test-MspkiTemplateEnrollmentRisk {
         $isPub = $published.ContainsKey($key)
         $cas = @(); $viaCa = $false
         if ($isPub) { $cas = @($published[$key].Cas); $viaCa = [bool]$published[$key].CA }
+        # CHECK-5 C5-20: a published template whose own list of rights was read and grants Enroll to nobody.
+        if ($isPub -and -not $t.AclError -and @($t.Acl | Where-Object { $_ }).Count -gt 0 -and (Get-MspkiTemplateRightSummary -Template $t -Right Enroll) -like 'nobody*') {
+            [void]$findings.Add((New-MspkiFinding @common -Target $t.Name -Endpoint $t.DistinguishedName -RelatedCA ($cas -join ', ') -Status 'Warning' -StatusCode 'CONFIG_MISMATCH' -Severity 'Medium' -Confidence 'Confirmed' `
+                -Rule 'template-nobody-enrolls' -Sources @('AD:CertificateTemplates', 'AD:EnrollmentServices:certificateTemplates') -Layers @{ DiscoveryStatus = 'Pass' } `
+                -Message ('The template {0} is published on {1}, but nobody has the right to enroll for it: every request for it is refused.' -f $t.Name, ($cas -join ', ')) `
+                -Evidence @(('Published on: {0}' -f ($cas -join ', ')), ('Access list of the template, read from Active Directory in this run: {0} entries, none of them grants Enroll' -f @($t.Acl).Count))))
+        }
         $suppressed = New-Object System.Collections.ArrayList
         $hits = (Get-MspkiTemplatePatternMatch -Template $t -Facts $facts -AllFacts $allFacts -Published $published -OidLinks $oidLinks -Suppressed $suppressed)
         $suppressedText = ''

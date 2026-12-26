@@ -15,6 +15,16 @@
                    Fix = @('Wait for replication or fix it.') }
             ) }
 
+        'TEMPLATE_NOBODY_ENROLLS' = @{
+            Title = 'A published template in which nobody may enroll'
+            What = 'The CA offers the template, and no entry of its access list gives anybody the Enroll right. Users and computers do not see it, and a request for it is refused.'
+            Sources = @('S27', 'S46')
+            Causes = @(
+                @{ Id = 'no-enroll-entry'; Cause = 'The Enroll right was never given in this template, or it was removed.'
+                   Confirm = @('Certificate Templates console > the template > Security: does any entry have Enroll ticked?')
+                   Fix = @('If the template is needed: give Enroll to the group that should use it. If it is no longer needed: take it out of the CA''s list of templates to issue.') }
+            ) }
+
         'CA_NO_TEMPLATES' = @{
             Title = 'An Enterprise CA publishes no certificate template'
             What = 'The list of templates on the CA''s Enrollment Services object in AD is empty (and, when the CA was read, the CA itself reports none). Clients find the templates of a CA only through that list, so nobody can enroll from this CA. It still renews its own certificate and publishes CRLs.'

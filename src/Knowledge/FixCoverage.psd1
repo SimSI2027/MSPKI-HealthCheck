@@ -22,6 +22,10 @@
         CA_GENERATION_UNKNOWN = @{ Coverage = 'NothingToRepair'; Why = 'A note that the generation could not be told apart; nothing is broken.' }
         CA_HOST_NOT_RESOLVED_HERE = @{ Coverage = 'Guided'; Why = 'The cause is on this computer or in DNS and is not known from here: check name resolution first. Nothing is removed because a name did not resolve.' }
         CA_NAME_NOT_ON_HOST = @{ Coverage = 'Guided'; Why = 'The repair is changing or deleting AD objects; the product never deletes and never recommends deletion.' }
+        CA_SERVICE_PAUSED = @{ Coverage = 'Guided'; Why = 'One command on the CA host puts it back; who paused it, and why, must be asked first.' }
+        CA_REQUEST_HANDLING = @{ Coverage = 'Guided'; Why = 'Some CAs hold or refuse requests on purpose: whether this one should is a decision.' }
+        TEMPLATE_NOBODY_ENROLLS = @{ Coverage = 'Guided'; Why = 'Who may enroll, or whether the template is still needed, is a decision.' }
+        NAME_DEAD_ADDRESS = @{ Coverage = 'Guided'; Why = 'Which address is out of use is known only to the owner of the servers; the product never deletes a DNS record.' }
         CA_REFUSES_REQUESTS = @{ Coverage = 'Guided'; Why = 'A setting or a permission of the CA that somebody may have chosen: who may enroll here is a decision.' }
         CA_NO_ANSWER = @{ Coverage = 'Guided'; Why = 'The cause is not known from here (service, firewall or host); a person must look on the CA host first.' }
         CA_NO_HOSTNAME = @{ Coverage = 'Guided'; Why = 'An AD object without its host name: which host is meant is a decision.' }

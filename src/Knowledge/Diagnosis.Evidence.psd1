@@ -146,6 +146,26 @@
         Look = 'Ask the PKI owner whether this root is kept switched off on purpose.'
         'offline-root' = @('The PKI owner keeps this root switched off by design.', 'The CA is an Enterprise CA, or it issues every day.')
     }
+    'CA_SERVICE_PAUSED' = @{
+        Look = 'Run Get-Service CertSvc on the CA host: Paused is the whole cause, and Resume in the Services console ends it.'
+        'paused' = @('The service manager of the CA host shows the service as paused.', 'The service manager shows it as running or stopped.', 'Service CertSvc on \S+: Paused')
+    }
+    'CA_REQUEST_HANDLING' = @{
+        Look = 'In the CA console open the properties of the CA, Policy Module, Properties, Request Handling: the choice there is the cause. Then ask the PKI owner whether it is wanted.'
+        'holds-all' = @('The request handling of the CA is set to pending.', 'The request handling is set to refuse, or follows the template.', 'RequestDisposition: 0x[0-9A-F]+ \(the CA holds every request')
+        'refuses-all' = @('The request handling of the CA is set to deny.', 'The request handling is set to pending, or follows the template.', 'RequestDisposition: 0x[0-9A-F]+ \(the CA refuses every request')
+    }
+    'TEMPLATE_NOBODY_ENROLLS' = @{
+        Look = 'Open the Security tab of the template: no entry has Enroll ticked. Then decide: give the right to a group, or take the template off the CA.'
+        'no-enroll-entry' = @('The access list of the template has no entry that grants Enroll.', 'An entry of the access list grants Enroll.', 'none of them grants Enroll')
+    }
+    'NAME_DEAD_ADDRESS' = @{
+        Look = 'Ask who owns the address that does not answer: look it up in the DNS console and try another port of it (Test-NetConnection <Address> -Port 445). Nobody owns it: delete its record. A server answers there: its web site or its firewall is the cause.'
+        'old-record' = @('No server in use has this address any more.', 'A computer answered at this address.', '', 'the computer there refused the connection')
+        'server-off' = @('The address belongs to a server in use, and that server answers on no port.', 'A computer answered at this address.', '', 'the computer there refused the connection')
+        'web-service-off' = @('The server answers on other ports, and its web site is stopped or has no binding for this address.', 'The server answers on no port.')
+        'firewall-one' = @('The server answers on other ports, and a rule blocks this one.', 'No rule of the server or on the way blocks this port.')
+    }
     'CA_REFUSES_REQUESTS' = @{
         Look = 'On the CA host run certutil -getreg CA\InterfaceFlags: is IF_NOREMOTEICERTREQUEST in the list? Yes: that is the cause. No: look at the Security tab of the CA.'
         'no-remote-requests' = @('The interface flags of the CA hold IF_NOREMOTEICERTREQUEST.', 'The interface flags do not hold it.', 'hold IF_NOREMOTEICERTREQUEST \(0x2\): the CA refuses', 'do not hold IF_NOREMOTEICERTREQUEST')

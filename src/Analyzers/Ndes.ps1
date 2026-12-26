@@ -261,7 +261,7 @@ function Test-MspkiNdesHost {
     if ([string]$caps.Code -eq 'TIMEOUT' -and [string]$cc.Code -eq 'TIMEOUT' -and @('Referenced', 'Probable') -contains [string]$Info.Origin) {
         $f = & $mk $(if ($Info.Origin -eq 'Referenced') { 'Fail' } else { 'Warning' }) 'TIMEOUT' ('NDES on {0} ({1}) accepts connections, but its SCEP service gave no answer within 30 seconds, so devices cannot enroll through it now.' -f $hostName, $why0) $conf @($extra) `
             'A server without NDES answers "not found" at once. Only GetCACaps and GetCACert were sent; nothing was enrolled.'
-        $f | Add-Member -NotePropertyName Rule -NotePropertyValue 'ndes-no-scep-answer' -Force
+        Set-MspkiFindingRule -Finding $f -Rule 'ndes-no-scep-answer'
         [void]$findings.Add($f)
         return $result
     }

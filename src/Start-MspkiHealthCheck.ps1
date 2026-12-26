@@ -284,6 +284,10 @@ function Start-MspkiHealthCheck {
                     -Target 'NDES' -Sources 'Run' -Action 'checking NDES / SCEP' -Stage 'Run'))
             }
             $inventory | Add-Member -NotePropertyName 'NdesHosts' -NotePropertyValue $ndesHosts -Force
+            # CHECK-5 C5-20: every address of the web names used above, on the port already used.
+            try { foreach ($f in @(Get-MspkiDeadAddressFinding -Findings @($findings) -TimeoutSeconds $TimeoutSeconds -SkipNetwork:$SkipNetwork)) { [void]$findings.Add($f) } }
+            catch [System.OperationCanceledException] { throw }
+            catch { Write-MspkiLog -Level Warning -Message ('The single addresses of the web names were not tried: {0}' -f $_.Exception.Message) }
             Add-MspkiStageTiming -Stage 'Probe:NDES' -Stopwatch $sw
             if ($IncludeIssuedCertificates) {
                 # Opt-in issued-certificate inventory (REQUIREMENTS IC-01 to IC-05): read-only, paged, capped, cancellable.

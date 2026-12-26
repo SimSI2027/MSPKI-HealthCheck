@@ -1521,6 +1521,60 @@ function Add-MspkiOcspServiceState {
     return $n
 }
 
+function Get-MspkiDeadAddressFinding {
+    <#
+    .SYNOPSIS
+    CHECK-5 C5-20: a web name that this run used, that has several addresses, and of which at least one answers and at least one does not.
+
+    .DESCRIPTION
+    A program connects to one address of a name; which one is chance. This run may have met a good one while other computers meet the dead
+    one. One TCP connection to each IPv4 address that DNS already gave in this run (at most 8 for a name), on the port already used; nothing
+    is sent. Findings of the same name and port that failed get the reason as their rule; else one Warning is returned for the name.
+    IPv6 addresses are not judged: this computer may have no IPv6 at all.
+    #>
+    [CmdletBinding()]
+    param([AllowEmptyCollection()][object[]]$Findings = @(), [int]$TimeoutSeconds = 5, [switch]$SkipNetwork)
+    if ($SkipNetwork) { return @() }
+    $names = [ordered]@{}
+    foreach ($f in @($Findings | Where-Object { $null -ne $_ -and [string]$_.Category -in @('AIA', 'CDP', 'CRL', 'OCSP', 'CEP', 'CES', 'NDES') -and [string]$_.Status -in @('Pass', 'Warning', 'Fail', 'Critical') -and [string]$_.TcpStatus })) {
+        $u = $null
+        if (-not [uri]::TryCreate([string]$f.Endpoint, [UriKind]::Absolute, [ref]$u) -or $u.Scheme -notin @('http', 'https')) { continue }
+        $k = '{0}|{1}' -f $u.Host.ToLowerInvariant(), $u.Port
+        if (-not $names.Contains($k)) { $names[$k] = New-Object System.Collections.ArrayList }
+        [void]$names[$k].Add($f)
+    }
+    foreach ($k in $names.Keys) {
+        $hostName, $port = $k -split '\|'
+        $dns = Get-MspkiProbeCacheEntry -Key ('dns|{0}' -f (ConvertTo-MspkiHostName $hostName))
+        if ($null -eq $dns -or [string]$dns.Status -ne 'Pass') { continue }
+        $all = @(@($dns.Addresses) | ForEach-Object { [string]$_ } | Where-Object { $_ -match '^\d{1,3}(\.\d{1,3}){3}$' } | Sort-Object -Unique)
+        if ($all.Count -lt 2) { continue }
+        $good = @(); $dead = @(); $refused = $false; $lines = @()
+        foreach ($a in @($all | Select-Object -First 8)) {
+            $t = Test-MspkiTcpPort -HostName $a -Port ([int]$port) -TimeoutMs ([math]::Max(1000, $TimeoutSeconds * 1000))
+            if ([string]$t.Status -eq 'Pass') { $good += $a; $lines += ('Address {0}: answers on TCP {1}' -f $a, $port) }
+            else { $dead += $a; if ($t.Refused) { $refused = $true }; $lines += ('Address {0}: {1} on TCP {2}' -f $a, $(if ($t.Refused) { 'the computer there refused the connection' } else { 'no answer' }), $port) }
+        }
+        if ($all.Count -gt 8) { $lines += ('{0} more address(es) were not tried.' -f ($all.Count - 8)) }
+        if ($good.Count -eq 0 -or $dead.Count -eq 0) { continue }
+        $text = 'The name {0} has {1} addresses, and {2} of them ({3}) {4} on TCP port {5}. A computer that gets such an address first waits or fails; another one notices nothing.' -f `
+            $hostName, $all.Count, $dead.Count, ($dead -join ', '), $(if ($dead.Count -eq 1) { 'does not answer' } else { 'do not answer' }), $port
+        $failed = @($names[$k] | Where-Object { [string]$_.TcpStatus -in @('Fail', 'Timeout') })
+        foreach ($f in $failed) {
+            $f.Message = ('{0} {1}' -f ([string]$f.Message).TrimEnd(), $text)
+            $f.Evidence = [string[]](@($f.Evidence) + $lines)
+            $f | Add-Member -NotePropertyName 'Rule' -NotePropertyValue 'name-dead-address' -Force
+            # Another address of the same name answers, so this is not one stopped web site behind the name.
+            [void](Remove-MspkiConfirmedCause -Finding $f -Cause 'web-site-stopped')
+        }
+        if ($failed.Count -gt 0) { continue }
+        $first = $names[$k][0]
+        New-MspkiFinding -Stage 'Probe' -Category ([string]$first.Category) -Role ([string]$first.Role) -Scope ([string]$first.Scope) -Target $hostName -Endpoint ([string]$first.Endpoint) -Status 'Warning' -StatusCode 'TCP_FAIL' `
+            -Severity 'Medium' -Confidence 'Confirmed' -Rule 'name-dead-address' -Sources @('Probe:DNS', 'Probe:TCP') -Layers @{ DnsStatus = 'Pass'; TcpStatus = 'Fail' } -Message $text -Evidence $lines `
+            -Notes 'Tried from this computer only. A network device can answer differently for other computers.'
+    }
+}
+
 function Invoke-MspkiEndpointAnalysis {
     <#
     .SYNOPSIS
