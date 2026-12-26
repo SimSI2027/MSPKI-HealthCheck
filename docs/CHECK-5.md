@@ -66,8 +66,8 @@ R-04 (`092c`) came before X-20 but needs a zone of its own on the name server, w
 
 ## 3. Can a check still say Pass without having checked?
 
-Yes, in one place that matters. The engine writes Pass in 27 places, and works it out in a few more (chains, watch-list, addresses). The condition of 16 of the 27 was
-read, those with the broadest wording first; the other 11 were not. Tried: rights missing, data half read, dates in the past and in the future, a
+Yes, in two places that matter. The engine writes Pass in 27 places, and works it out in a few more (chains, watch-list, addresses).
+The conditions of all 27 were read. Tried: rights missing, data half read, dates in the past and in the future, a
 certificate that only copies a name, unknown signature algorithms, and a results file that was edited, cut off or of the wrong shape.
 
 **C5-02 (Fix before release, engine, small).** The check "the CRL of the root lasts N days" looks only at how long the CRL was *made* to last, not at what is left of it.
@@ -82,9 +82,20 @@ Run through the product's own path with a root that is an online Enterprise CA a
 Its own evidence line says "expired" under the first Pass. Another finding does report the expired CRL, so a user sees the fault and, beside it, the opposite. The check for an offline
 root is right for an expired CRL (Critical), and also says Pass for one that starts tomorrow. `src/Analyzers/HierarchyHealth.ps1`, `Test-MspkiOnlineRootCrl`.
 
+**C5-12 (Fix before release, engine, small).** "The current CA certificate of <CA> **and its root are published** in the AD PKI containers" is Pass, Confirmed, also when the root was found nowhere in the
+directory. That is a fault people really make: the offline root was set up and nobody published its certificate. Proven with the product's function and the data of its own test:
+
+| The root's certificate | What the check says |
+|---|---|
+| in the container for trusted roots | Pass (right) |
+| known, but not in that container | a warning (right) |
+| **nowhere in the directory** | **Pass, Confirmed: "... and its root are published"**; the evidence below it says "Chain root: not found" |
+
+The existing test covers this case, but looks only at the evidence line, not at the status. `src/Analyzers/AdContainerConsistency.ps1`, line 129.
 **C5-06 (Later, engine, small).** "No CA checked signs with SHA-1 or MD5" is a Pass for every algorithm the product does not know, MD2 and MD4 included. It should say "not known".
 
-**C5-07 (Later, engine, small).** A CA certificate at an AIA address whose *name* fits but whose key could not be verified is a Pass (confidence "Referenced"). The note is honest, the status is not.
+**C5-07 (Later, engine, small).** A CA certificate at an AIA address whose *name* fits but whose key could not be verified is a Pass (confidence "Referenced"). The note is honest, the status is not. The same with an
+OCSP answer whose signature this computer could not check: Pass, and even "Confirmed" (`EndpointHealth.ps1`, line 876).
 
 What held, by reading the code and in the runs of section 2: missing rights are "needs rights", an unreadable container is "could not check", lookalikes are never counted as a CA's own, and a results file that was opened never offers a script.
 
@@ -141,3 +152,6 @@ revision, 1 withdrawn), pages and keys, every switch and default, the ten report
 **C5-10 (Fix before release, documents, small).** README "Status" names the check of 12 December as the last independent one, and speaks of test round 2 throughout. For the next release it must name this check and its result.
 
 **C5-11 (Later, documents, small).** The user guide says only of three removal scripts what they save and restore, and names `-NoValidCertificateLeft` only for AIA and CDP. RP-37 and RP-41 are offered now too.
+
+**C5-13 (Later, documents, small).** `docs/TESTING.md`: the list of files in a run folder names 5 of the 11; step 2 of the keyboard check gives the page order from before "CAs and templates" was
+added; the page still describes test round 2 (the version, the file names and the release address must be renewed with the release, see C5-10).
