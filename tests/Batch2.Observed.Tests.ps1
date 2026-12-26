@@ -21,7 +21,7 @@ BeforeAll {
 }
 
 Describe 'Item 5: the NTAuth walkthrough observes only what this run saw' {
-    It 'ranks "rebuilt or reinstalled" first, observed, when both generations are V0.0 and the CA was not read (round-0 lab shape)' {
+    It 'ranks "rebuilt or reinstalled" first, as a hint and not as proof, when both generations are V0.0 and the CA was not read (round-0 lab shape)' {
         $r = & $script:Diagnose @(
             (& $script:Gen 'AA01' 'Current' 'Referenced' 'cACertificate on the Enrollment Services object' 'V0.0' 0 $true 2026),
             (& $script:Gen 'AA02' 'Historical' 'Inferred' 'Inferred: belongs to the CA but is not the cACertificate on the Enrollment Services object' 'V0.0' 0 $false 2026))
@@ -29,7 +29,7 @@ Describe 'Item 5: the NTAuth walkthrough observes only what this run saw' {
         @($r.Finding.Evidence) -join ' ' | Should -Match 'same version: fits a reinstall'
         $top = @($r.Diagnosis.Causes)[0]
         $top.Id | Should -Be 'earlier-installation'
-        $top.Supported | Should -BeTrue
+        $top.Supported | Should -BeFalse -Because 'the CA was not read (D114)'
         (@($top.Because) -join ' ') | Should -Match 'same CA version'
         $ren = @($r.Diagnosis.Causes | Where-Object { $_.Id -eq 'renewal-leftover' })[0]
         $ren.Supported | Should -BeFalse

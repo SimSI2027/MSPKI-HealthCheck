@@ -132,7 +132,11 @@ function Get-MspkiLdapObject {
         # but whose own directory it does not model answers like a domain controller that is down. Any other host is still a gap.
         $namedDc = @($d.Objects | Where-Object { $_.Dn -match '^CN=[^,]+,CN=Servers,CN=[^,]+,CN=Sites,' -and @($_.Attrs['dnshostname']) -contains $srv }).Count -gt 0
         Assert-MspkiSimKnown (($d.Unreachable -contains $srv) -or $namedDc) ('a directory bind to {0}' -f $srv)
-        throw (New-Object System.Runtime.InteropServices.COMException('The server is not operational.', -2147016646))
+        # The Configuration partition is the same on every domain controller of a forest, so a named one that is not down answers for it.
+        $conf = ([string]$d.RootDse.configurationNamingContext).ToLowerInvariant()
+        if (($d.Unreachable -contains $srv) -or -not $conf -or -not $BaseDN.Trim().ToLowerInvariant().EndsWith($conf)) {
+            throw (New-Object System.Runtime.InteropServices.COMException('The server is not operational.', -2147016646))
+        }
     }
     $base = $BaseDN.Trim()
     $denied = $d.Denied[$base.ToLowerInvariant()]

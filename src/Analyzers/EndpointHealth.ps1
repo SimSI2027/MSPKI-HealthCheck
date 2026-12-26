@@ -575,7 +575,7 @@ function Test-MspkiLeadEndpoint {
                 -Confidence 'Referenced' -Message ('The AIA location returns a certificate with the expected name ({0}); its key could not be verified.' -f $cert.Subject) `
                 -Notes 'The name matches, but nothing proved that this is the right key. Links inside this certificate are not followed.'))
         }
-        if ($null -ne $http) { Add-MspkiPublicationLabelFinding -Out $out -Lead $Lead -Url $Url -ContentType ([string]$http.ContentType) -Bytes $bytes }
+        if ($null -ne $http) { Add-MspkiPublicationLabelFinding -Out $out -Lead $Lead -Url $Url -ContentType ([string]$http.ContentType) -Bytes $bytes -Server ([string]$http.Server) }
         return $out
     }
 
@@ -603,7 +603,7 @@ function Test-MspkiLeadEndpoint {
     }
     [void]$out.Findings.Add((New-MspkiEndpointFinding -Lead $Lead -Url $Url -Status 'Pass' -Code 'OK' -Layers $layers -Evidence @($ev) `
         -Confidence 'Confirmed' -Message ('The location returns a {0} {1} from {2}.' -f $(if ($crl.IsDelta) { 'delta' } else { 'base' }), 'CRL', $crl.Issuer)))
-    if ($null -ne $http) { Add-MspkiPublicationLabelFinding -Out $out -Lead $Lead -Url $Url -ContentType ([string]$http.ContentType) -Bytes $bytes }
+    if ($null -ne $http) { Add-MspkiPublicationLabelFinding -Out $out -Lead $Lead -Url $Url -ContentType ([string]$http.ContentType) -Bytes $bytes -Server ([string]$http.Server) }
     return $out
 }
 
@@ -1040,16 +1040,18 @@ function Add-MspkiPublicationLabelFinding {
     Adds one Warning (Low) to an endpoint result when Get-MspkiPublicationLabelIssue finds a wrong label or encoding.
     #>
     [CmdletBinding()]
-    param([Parameter(Mandatory = $true)]$Out, [Parameter(Mandatory = $true)]$Lead, [Parameter(Mandatory = $true)][string]$Url, [string]$ContentType = '', [byte[]]$Bytes = $null)
+    param([Parameter(Mandatory = $true)]$Out, [Parameter(Mandatory = $true)]$Lead, [Parameter(Mandatory = $true)][string]$Url, [string]$ContentType = '', [byte[]]$Bytes = $null, [string]$Server = '')
     $issue = Get-MspkiPublicationLabelIssue -Kind ([string]$Lead.Kind) -ContentType $ContentType -Bytes $Bytes
     if ($null -eq $issue) { return }
     $labelFinding = (New-MspkiEndpointFinding -Lead $Lead -Url $Url -Status 'Warning' -Code 'CONTENT_WRONG_TYPE' -Severity 'Low' -Confidence 'Confirmed' `
-        -Layers @{ HttpStatus = 'Pass'; ContentStatus = 'Warning' } -Evidence @(@('URL: ' + $Url) + @($issue.Evidence)) -Message $issue.Message `
+        -Layers @{ HttpStatus = 'Pass'; ContentStatus = 'Warning' } -Evidence @(@('URL: ' + $Url) + @($issue.Evidence) + @('Server header: {0}' -f $(if ($Server) { $Server } else { '(none)' }))) -Message $issue.Message `
         -Notes 'The file itself was read and checked (see the other finding for this address). This is about how the web server labels or encodes it.')
     # FINISH-1 (D23): "the web server sends another content type" is confirmed here and only here: this run downloaded the file, it
     # is a valid CRL or CA certificate, and the answer carried the content type shown. Base64 text alone is another cause (no stamp).
-    if ($issue.LabelWrong) {
-        Add-MspkiConfirmedCause -Finding $labelFinding -Cause 'http-content-type-wrong' -Evidence ('{0} answered in this run with a valid {1} and the content type {2}; RFC 5280 asks for {3}.' -f $Url, $issue.What, $issue.ContentType, $issue.Wanted)
+    # A proxy or another product in front of the web server can put its own label on the file: the MIME list of the site is the cause only when
+    # IIS itself gave the answer.
+    if ($issue.LabelWrong -and $Server -match 'Microsoft-IIS') {
+        Add-MspkiConfirmedCause -Finding $labelFinding -Cause 'http-content-type-wrong' -Evidence ('{0} answered in this run with a valid {1} and the content type {2}; RFC 5280 asks for {3}. The answer came from {4} itself.' -f $Url, $issue.What, $issue.ContentType, $issue.Wanted, $Server)
     }
     [void]$Out.Findings.Add($labelFinding)
 }
@@ -1270,11 +1272,15 @@ function Add-MspkiDnsAliasMissingCause {
         if (-not $answers.ContainsKey($h)) { $answers[$h] = Get-MspkiForestDnsAnswer -HostName $h -Inventory $Inventory -TimeoutSeconds $TimeoutSeconds }
         $d = $answers[$h]
         if ($null -eq $d -or [string]$d.State -ne 'NoSuchName') { continue }
+        # One address alone can hold a typing error, which gives the same answer. Two different addresses with the same name do not.
+        $named = @($Findings | Where-Object { $null -ne $_ -and [string]$_.Endpoint -match ('^(?i)https?://' + [regex]::Escape($h) + '(?=[:/]|$)') } | ForEach-Object { ([string]$_.Endpoint).ToLowerInvariant() } | Select-Object -Unique).Count
         $said = (@($d.Answers) | Where-Object { $null -ne $_ } | ForEach-Object { '{0}: {1}' -f $_.Server, $_.Detail }) -join '; '
         $ev = ('The DNS servers of this forest, asked directly ({0}), say that {1} does not exist{2}; the name lies in a DNS domain of this forest, so the record that this address needs is missing from the zone, not only from this computer''s view.' -f (@($d.Servers) -join ', '), $h, $(if ($said) { ' (' + $said + ')' } else { '' }))
         $f.Evidence = [string[]](@($f.Evidence) + $ev)
         # The failed lookup and the authoritative "no such name" are both this run's own observations.
         $f.Confidence = 'Confirmed'
+        if ($named -lt 2) { $f.Evidence = [string[]](@($f.Evidence) + ('Only one address of this run names {0}: a typing error in that address would give the same answer.' -f $h)); $n++; continue }
+        $ev += (' {0} different addresses of this run name it, so it is not a typing error in one of them.' -f $named)
         Add-MspkiConfirmedCause -Finding $f -Cause 'dns-alias-missing' -Evidence $ev
         $n++
     }
@@ -1432,8 +1438,10 @@ function Add-MspkiWebFileMissingCause {
     <#
     .SYNOPSIS
     FIX-6 C (D23, cause crl-file-missing-on-web, RP-20): a CRL address that answered HTTP 404 is a file missing from the web folder only
-    when the run has a second fact: the same folder (same scheme, host, port and path) served another file of the same CA in this run, so
-    the site and the folder work; and the file name needs no double escaping (no plus sign), or IIS itself said 404.0 (no such file).
+    when the run has these facts too: the same folder (same scheme, host, port and path) served another file of the same CA in this run, so
+    the site and the folder work; the file name is the one Windows gives the CRL of this CA, so the address holds no wrong name; and either
+    IIS itself said 404.0 (no such file), or that folder served another CRL and the name holds no plus sign, so neither a file type that the
+    web server does not know (404.3) nor double escaping (404.11) is behind the answer.
     Pure: it reads the findings it is given and contacts nothing. Returns how many findings got the cause.
     #>
     [CmdletBinding()]
@@ -1459,14 +1467,22 @@ function Add-MspkiWebFileMissingCause {
         $zero = (@($f.Evidence) -match '^IIS substatus: 404\.0(?![0-9])').Count -gt 0
         $plus = ($url -match '\+|%2[Bb]')
         if ($plus -and -not $zero) { continue }
+        # Any other reason that IIS names (404.3 unknown file type, 404.7 refused ending, 404.11 double escaping) is the cause itself.
+        if (-not $zero -and (@($f.Evidence) -match '^IIS substatus: 404\.\d').Count -gt 0) { continue }
         $mine = @(& $casOf $f)
         if ($mine.Count -eq 0) { continue }
         $other = @($served | Where-Object { [string]$_.Endpoint -ne $url -and (& $folderOf ([string]$_.Endpoint)) -eq $folder -and @(& $casOf $_ | Where-Object { $mine -contains $_ }).Count -gt 0 }) | Sort-Object { @(& $casOf $_).Count } | Select-Object -First 1
         if ($null -eq $other) { continue }
+        $crlServed = @($served | Where-Object { [string]$_.Endpoint -ne $url -and (& $folderOf ([string]$_.Endpoint)) -eq $folder -and [string]$_.Endpoint -match '\.crl(\?|$)' }).Count -gt 0
+        $leaf = [System.Uri]::UnescapeDataString(($url -split '[?#]')[0].Split('/')[-1]).ToLowerInvariant()
+        $usual = ($leaf -match '^(?<n>.+?)(\(\d+\))?\+?\.crl$' -and @($mine) -contains $Matches['n'])
         $f.Evidence = [string[]](@($f.Evidence) + ('The same folder served another file in this run that the addresses of this CA lead to (a file of the CA itself is preferred): {0} ({1}, HTTP 200; CA(s): {2}).' -f $other.Endpoint, $other.Category, $other.RelatedCA))
+        if (-not $usual) { $f.Evidence = [string[]](@($f.Evidence) + 'The file name in the address is not the one that Windows gives the CRL of this CA, so the address may simply hold a wrong name.'); continue }
+        $f.Evidence = [string[]](@($f.Evidence) + 'The file name in the address is the one that Windows gives the CRL of this CA.')
+        if (-not $zero -and -not $crlServed) { $f.Evidence = [string[]](@($f.Evidence) + 'No CRL came from this folder in this run, only other files: the web server may not know the file type .crl, which gives the same answer.'); continue }
         # The 404 itself is this run's own observation; with the second fact the claim "the file is missing there" is confirmed.
         $f.Confidence = 'Confirmed'
-        $why = $(if ($zero) { 'IIS answered 404.0 (no such file)' } else { 'the file name needs no double escaping' })
+        $why = $(if ($zero) { 'IIS answered 404.0 (no such file)' } else { 'the folder also served another CRL, and the file name needs no double escaping' })
         Add-MspkiConfirmedCause -Finding $f -Cause 'crl-file-missing-on-web' -Evidence ('{0} answered HTTP 404 in this run while the same folder served {1} (a file that the addresses of the same CA lead to), and {2}: the CRL file is missing from that web folder.' -f $url, $other.Endpoint, $why)
         $n++
     }

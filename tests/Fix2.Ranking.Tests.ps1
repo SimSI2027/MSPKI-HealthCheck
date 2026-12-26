@@ -49,11 +49,11 @@ Describe 'FIX-2 B5 (N1-05): a stopped subordinate CA' {
             Get-MspkiCaServiceExitLine -ServiceState $st | Should -Match 'exit code .* not read'
         }
     }
-    It 'ranks it first, "Most likely", when the issuer''s CRL has expired in this run' {
+    It 'ranks it first, but does not call it the cause, when the issuer''s CRL has expired in this run and the exit code was not read (D114)' {
         $s = & $script:stopped
         $d = & $script:diagAfterLink @($s, (& $script:crl 'Critical' 'OBJECT_EXPIRED' ('base CRL of {0} at ldap:///CN=Example-Root-CA,CN=CDP has expired' -f $script:issuer)))
         @($d.Causes)[0].Id | Should -Be 'startup-revocation'
-        @($d.Causes)[0].Likelihood | Should -Be 'Most likely'
+        $d.Conclusion | Should -Be 'SeveralFit'; @($d.Causes)[0].Likelihood | Should -Be 'Possible'
     }
 }
 

@@ -254,7 +254,7 @@
             What = 'A renewal-only CES with key-based renewal is published for this CA. In that mode CES submits each renewal itself, in the name of the client whose existing key signed it, and the CA accepts such requests only when its policy module flag EDITF_ENABLERENEWONBEHALFOF is set. The flag is not set, so these renewals are refused. New enrolments through the other endpoints are not affected.'
             Sources = @('S12')
             Causes = @(
-                @{ Id = 'flag-reset'; Cause = 'The flag was never set when key-based renewal was built, or it was lost: the policy module settings were reset, the CA was restored or rebuilt from an older configuration, or someone removed it while cleaning up edit flags.'
+                @{ Id = 'flag-reset'; ConfirmedBy = @('ca-kbr-flag-missing'); Cause = 'The flag was never set when key-based renewal was built, or it was lost: the policy module settings were reset, the CA was restored or rebuilt from an older configuration, or someone removed it while cleaning up edit flags.'
                    Confirm = @('On the CA host (owner, read only): certutil -getreg policy\EditFlags lists EDITF_ENABLERENEWONBEHALFOF when it is set.')
                    Fix = @('On the CA host (owner): certutil -setreg policy\EditFlags +EDITF_ENABLERENEWONBEHALFOF, then restart Certificate Services (back up the policy module registry key first).') }
                 @{ Id = 'kbr-retired'; Cause = 'Key-based renewal was retired on purpose but its CES address is still published.'
@@ -527,7 +527,7 @@
             What = 'The Enrollment Services object of a CA exists, but its host is proven not to exist any more (the DNS servers of its own domain, asked directly, have no record of it and the directory holds no computer account for it), or its host does not answer and every CA certificate has expired. The CA is probably decommissioned without cleanup.'
             Sources = @('S33', 'S12')
             Causes = @(
-                @{ Id = 'decommissioned-ca'; Cause = 'The CA was shut down without removing its AD objects (Enrollment Services, AIA, CDP, KRA).'
+                @{ Id = 'decommissioned-ca'; ConfirmedBy = @('ca-host-retired'); Cause = 'The CA was shut down without removing its AD objects (Enrollment Services, AIA, CDP, KRA).'
                    Confirm = @('Confirm with the PKI owner that the CA is retired and that no valid certificate depends on its CRL.')
                    Fix = @('Follow the decommission steps: keep the CRL published until the last certificate expires, then remove the objects.')
                    Signals = @(@{ When = 'every CA certificate for it has expired'; Weight = 25; Because = 'every certificate of this CA has expired' }) }
@@ -551,7 +551,7 @@
                    Confirm = @('Resolve-DnsName <CAHost> -DnsOnly -Server <DnsServerOfTheDomain>', 'On the CA host: ipconfig /all (its addresses and the DNS servers it uses).')
                    Fix = @('Register the record again from the CA host (ipconfig /registerdns), or create the A record in the zone. Clients cannot enroll until the name resolves.')
                    Signals = @(@{ When = 'still holds a computer account'; Weight = 25; Because = 'the directory still holds a computer account for the host' }) }
-                @{ Id = 'ca-retired-not-proven'; Cause = 'The CA was retired and its directory objects were left. This run found no proof of that.'
+                @{ Id = 'ca-retired-not-proven'; ConfirmedBy = @('ca-host-retired'); Cause = 'The CA was retired and its directory objects were left. This run found no proof of that.'
                    Confirm = @('Ask the PKI owner whether the CA is retired.', 'Run the check where the DNS servers of the domain answer: only then can the tool tell a retired host from a lookup fault.')
                    Fix = @('Remove nothing because one computer could not resolve a name. If the PKI owner confirms the retirement, follow the decommission steps: keep the CRL published until the last certificate expires, then remove the objects.') }
             ) }
@@ -573,7 +573,7 @@
             What = 'CN=<CA>,CN=AIA holds the CA certificate that clients download (through ldap:// AIA addresses) to build chains. It belongs to a CA whose host does not answer. While certificates that CA issued can still be valid it is needed; after that it is a leftover.'
             Sources = @('S55', 'S33')
             Causes = @(
-                @{ Id = 'ca-retired-aia-kept'; Cause = 'The CA was retired (or its server removed) and its AIA object was left on purpose, for the certificates it issued, or forgotten.'
+                @{ Id = 'ca-retired-aia-kept'; ConfirmedBy = @('ca-host-retired'); Cause = 'The CA was retired (or its server removed) and its AIA object was left on purpose, for the certificates it issued, or forgotten.'
                    Confirm = @('Confirm with the PKI owner that the CA is retired.', 'Check the date in the evidence: until when certificates it issued can be valid (the issued-certificate inventory of the CA, if its database still exists, gives the real date).')
                    Fix = @('Keep it while certificates of the CA can still be valid. After that, export it and remove it: catalog fix script "Remove a leftover AIA object of a retired CA".')
                    Signals = @(@{ When = 'Every CA certificate of'; Weight = 20; Because = 'every CA certificate of the CA has expired' }) }
@@ -587,7 +587,7 @@
             What = 'CN=<CA>,CN=<host>,CN=CDP holds the CRL that clients read through ldap:// CDP addresses. Its CA does not answer, so nobody publishes a new CRL there: when the CRL passes its next update, revocation checks of the CA''s certificates fail.'
             Sources = @('S55', 'S33')
             Causes = @(
-                @{ Id = 'ca-retired-cdp-kept'; Cause = 'The CA was retired and its CDP object was left for the certificates it issued (correct while they are valid), or forgotten.'
+                @{ Id = 'ca-retired-cdp-kept'; ConfirmedBy = @('ca-host-retired'); Cause = 'The CA was retired and its CDP object was left for the certificates it issued (correct while they are valid), or forgotten.'
                    Confirm = @('Confirm with the PKI owner that the CA is retired.', 'Read the CRL''s next update in the CRL finding of this CA, and compare it with the date until which its certificates can be valid (evidence).')
                    Fix = @('While its certificates can still be valid: make sure a final CRL with a long validity is published there (before the CA is removed). After that: export and remove the object, and its host container when it is empty (catalog fix script "Remove a leftover CDP object of a retired CA").')
                    Signals = @(@{ When = 'Every CA certificate of'; Weight = 20; Because = 'every CA certificate of the CA has expired' }) }
@@ -601,7 +601,7 @@
             What = 'CN=<CA>,CN=KRA lists the key recovery agent certificates. Its CA does not answer, so there is no CA to recover keys from: the object is a leftover. Keys archived by that CA are in its database or backup, not in this object.'
             Sources = @('S55')
             Causes = @(
-                @{ Id = 'ca-retired-kra-kept'; Cause = 'The CA was retired and its KRA object was not removed (uninstalling a CA does not remove it).'
+                @{ Id = 'ca-retired-kra-kept'; ConfirmedBy = @('ca-host-retired'); Cause = 'The CA was retired and its KRA object was not removed (uninstalling a CA does not remove it).'
                    Confirm = @('Confirm with the PKI owner that the CA is retired and that its database backup (with any archived keys) is kept where the key recovery policy says.')
                    Fix = @('Export and remove the object: catalog fix script "Remove a leftover KRA object of a retired CA".') }
                 @{ Id = 'host-temporarily-down'; Cause = 'The CA host is down for a reason that is not permanent, or this computer cannot reach it.'
@@ -614,7 +614,7 @@
             What = 'Domain controllers accept smart card and certificate logon only from CAs in NTAuthCertificates. A CA whose host is gone is still trusted for logon there: anyone with a copy of its key (an old backup, a disk of a removed server) could issue logon certificates.'
             Sources = @('S55', 'S41', 'S24')
             Causes = @(
-                @{ Id = 'ca-retired-ntauth-kept'; Cause = 'The CA was retired and its certificate was not removed from NTAuth (uninstalling a CA does not remove it).'
+                @{ Id = 'ca-retired-ntauth-kept'; ConfirmedBy = @('ca-host-retired'); Cause = 'The CA was retired and its certificate was not removed from NTAuth (uninstalling a CA does not remove it).'
                    Confirm = @('Confirm with the PKI owner that the CA is retired and that nobody still signs in with certificates it issued (smart cards, Windows Hello for Business certificate trust, 802.1X).', 'certutil -viewstore -enterprise NTAuth lists what NTAuth trusts (read-only).')
                    Fix = @('Move users to logon certificates from the CA that stays, then remove only this certificate from NTAuth (export first): catalog fix script "Remove a retired CA''s certificate from NTAuth".')
                    Signals = @(@{ When = 'Every CA certificate of'; Weight = 10; Because = 'every CA certificate of the CA has expired' }) }
@@ -628,7 +628,7 @@
             What = 'CN=<CA>,CN=Certification Authorities makes every computer of the forest trust the root. Its CA does not answer. Removing it is the last step of retiring a hierarchy, after every certificate under the root has expired or been replaced.'
             Sources = @('S55', 'S33')
             Causes = @(
-                @{ Id = 'ca-retired-root-kept'; Cause = 'The root CA was retired (or its server removed) and its trusted-root entry was kept, on purpose for the certificates under it, or forgotten.'
+                @{ Id = 'ca-retired-root-kept'; ConfirmedBy = @('ca-host-retired'); Cause = 'The root CA was retired (or its server removed) and its trusted-root entry was kept, on purpose for the certificates under it, or forgotten.'
                    Confirm = @('Confirm with the PKI owner that the root and every CA under it are retired, and that no valid certificate chains to it.', 'An offline root does not answer on purpose: in that case it is not a leftover.')
                    Fix = @('Remove it last, after every certificate under it has expired or been replaced (export the certificate first; the clean-up is the PKI owner''s guided step: certutil -dspublish removal is not offered as a script, because removing a root changes the trust of every computer of the forest).') }
                 @{ Id = 'host-temporarily-down'; Cause = 'The CA host is down for a reason that is not permanent, or this computer cannot reach it.'

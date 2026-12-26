@@ -317,7 +317,7 @@ Describe 'Ranking uses what the tool observed' {
     It 'without any observation the order is the order of the knowledge file, and the finding says so (Basis Typical)' {
         $d = & $script:Diag (& $script:NewF -Category 'CA' -Status 'Warning' -Code 'CONFIG_RISK' -Message 'a setting')
         $d.Basis | Should -Be 'Typical'
-        $d.BasisNote | Should -Match 'only reflects how common'
+        $d.BasisNote | Should -Match 'only says how common'
         $d.Causes[0].Id | Should -Be $script:Kb.Topics['CONFIG_RISK'].Causes[0].Id
         @($d.Causes | ForEach-Object { $_.Rank }) -join ',' | Should -Be ((1..@($d.Causes).Count) -join ',')
     }
@@ -399,7 +399,8 @@ Describe 'The section reaches results.json, the HTML report and the GUI' {
         $v.HasDiagnosis | Should -BeTrue
         $v.DiagTitle | Should -Match 'DCOM'
         @($v.DiagCauses).Count | Should -BeGreaterThan 3
-        $v.DiagCauses[0].IsTop | Should -BeTrue
+        $v.DiagCauses[0].IsTop | Should -BeFalse -Because 'nothing in this run proves the first cause (D114)'
+        $v.DiagCausesHeading | Should -Be 'Several causes fit'
         $v.DiagCauses[0].ConfirmText | Should -Not -BeNullOrEmpty
         $v.DiagCauses[0].FixText | Should -Not -BeNullOrEmpty
         $v.DiagSources | Should -Match 'https://learn\.microsoft\.com/'

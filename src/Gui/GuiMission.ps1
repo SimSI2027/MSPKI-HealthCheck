@@ -466,7 +466,7 @@ function Get-MspkiGuiNextAction {
 
     .DESCRIPTION
     A group's priority: its worst status (Critical 100, Fail 80, Error 50, Warning 30) + 4 x the severity rank + 2 per finding (at most 5).
-    Each action opens its worst finding (Tag). The cause wording is the knowledge base's own ("Most likely" only when observed).
+    Each action opens its worst finding (Tag). One cause is named ("Most likely") only when this run found it (owner decision D114).
     Returns Total (all actions) and Items (the first -Max).
     #>
     [CmdletBinding()]
@@ -503,9 +503,13 @@ function Get-MspkiGuiNextAction {
         if ($null -ne $d) {
             if ($d.Title) { $title = [string]$d.Title }
             $top = @($d.Causes)[0]
+            # One cause is named only when this run found it; otherwise the row says that several fit and names the look that decides.
+            $end = $(if ($null -ne $d.PSObject.Properties['Conclusion']) { [string]$d.Conclusion } else { '' })
+            $look = $(if ($null -ne $d.PSObject.Properties['QuickLook']) { [string]$d.QuickLook } else { '' })
             if ($null -ne $top) { $cause = '{0}: {1}' -f $top.Likelihood, $top.Cause }
+            if ($end -eq 'SeveralFit' -and $look) { $cause = 'Several causes fit. One look decides: {0}' -f $look }
+            elseif ($end -eq 'SeveralSeen') { $cause = 'More than one cause was seen: {0}' -f ((@($d.Causes) | Where-Object { Test-MspkiGuiCauseSupported -Cause $_ } | ForEach-Object { [string]$_.Cause }) -join ' And: ') }
             $observed = ($null -ne $top -and (Test-MspkiGuiCauseSupported -Cause $top))
-            if (-not $AdRead -and $noDc -contains [string]$d.Topic -and $null -ne $top) { $observed = $true; $cause = 'Most likely: {0}' -f $top.Cause }
         }
         # LAB-7: the server is named, so the first line of the Overview says which one to look at.
         if ($null -ne $d -and [string]$d.Topic -eq 'PKI_HOST_SILENT') {

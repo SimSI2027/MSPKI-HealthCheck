@@ -7,7 +7,7 @@ $script:MspkiTemplateProperties = @('cn', 'displayName', 'distinguishedName', 'w
     'pKIExtendedKeyUsage', 'msPKI-Certificate-Application-Policy', 'msPKI-RA-Application-Policies', 'msPKI-RA-Policies',
     'msPKI-Certificate-Policy', 'nTSecurityDescriptor', 'pKIExpirationPeriod', 'pKIOverlapPeriod', 'msPKI-Minimal-Key-Size',
     # PQC-1 (Quantum Readiness, design section 3): the key provider list, key spec and compatibility flags.
-    'pKIDefaultCSPs', 'pKIDefaultKeySpec', 'msPKI-Private-Key-Flag')
+    'pKIDefaultCSPs', 'pKIDefaultKeySpec', 'msPKI-Private-Key-Flag', 'msPKI-Supersede-Templates')
 
 function ConvertFrom-MspkiPkiPeriod {
     <#
@@ -116,6 +116,8 @@ function ConvertFrom-MspkiTemplateRecord {
         KeySpec               = $($v = & $g 'pKIDefaultKeySpec'; if ($null -ne $v) { [int](ConvertTo-MspkiUInt32 $v) } else { $null })
         KeyFlag        = $($v = & $g 'msPKI-Private-Key-Flag'; if ($null -ne $v) { ConvertTo-MspkiUInt32 $v } else { $null })
         CryptoSettings        = (ConvertFrom-MspkiTemplateCryptoSetting -Value $raApp)
+        # The names of the templates that this one replaces (the tab "Superseded Templates").
+        Supersedes            = [string[]]@(ConvertTo-MspkiStringList (& $m 'msPKI-Supersede-Templates'))
     }
 }
 

@@ -34,7 +34,10 @@ function Read-MspkiCertPublishersGroup {
         $bytes = New-Object byte[] $sid.BinaryLength; $sid.GetBinaryForm($bytes, 0)
         $g = @(Get-MspkiLdapObject -Server $Server -BaseDN $dn -Scope Subtree -Filter ('(objectSid={0})' -f (ConvertTo-MspkiLdapBinaryFilter -Bytes $bytes)) -Properties @('distinguishedName', 'sAMAccountName', 'member') -TimeoutSeconds $TimeoutSeconds)
         if ($g.Count -eq 0) { return [pscustomobject]@{ Domain = $Domain; Status = 'NotFound'; GroupDN = ''; Name = ''; Members = @(); Error = 'No group with the relative ID 517 was found.' } }
-        return [pscustomobject]@{ Domain = $Domain; Status = 'Found'; GroupDN = [string]@($g[0]['distinguishedname'])[0]; Name = [string]@($g[0]['samaccountname'])[0]
+        # A group inside this group can hold the CA (members of other domains are not seen here): asked once, so "not a member" is a fact.
+        $gdn = [string]@($g[0]['distinguishedname'])[0]; $nested = -1
+        try { $nested = @(Get-MspkiLdapObject -Server $Server -BaseDN $dn -Scope Subtree -Filter ('(&(objectCategory=group)(memberOf={0}))' -f (ConvertTo-MspkiLdapFilterValue $gdn)) -Properties @('distinguishedName') -TimeoutSeconds $TimeoutSeconds).Count } catch [System.OperationCanceledException] { throw } catch { $nested = -1 }
+        return [pscustomobject]@{ Domain = $Domain; Status = 'Found'; NestedGroups = $nested; DomainDN = $dn; GroupDN = $gdn; Name = [string]@($g[0]['samaccountname'])[0]
             Members = @($g[0]['member'] | ForEach-Object { [string]$_ }); Error = ''; Sid = $sid.Value }
     }
     catch [System.OperationCanceledException] { throw }
@@ -85,18 +88,22 @@ function Test-MspkiCertPublishersMembership {
             # loss only as a condition, and the evidence says so.
             elseif ($toDs.Count -gt 0) { $st = 'Warning'; $conf = 'Confirmed'; $msg += (' It publishes {0} template(s) that store certificates in AD ({1}); users or computers of {2} that enrol on them get no directory copy.' -f $toDs.Count, ($toDs -join ', '), $g.Domain) }
             else { $st = 'Information'; $conf = 'Confirmed'; $msg += ' None of its published templates stores certificates in AD today, so nothing is lost yet; add it before such a template is published.' }
+            # Can one of the direct members be a group that holds the CA? No, when every member is the computer account of a known CA, or the
+            # domain says that no group is a member and no member comes from another domain.
+            $others = @($g.Members | Where-Object { $x = [string]$_; $x -and @($CAs | Where-Object { $null -ne $_ -and [string]$_.ComputerDN -ieq $x }).Count -eq 0 })
+            $nestOut = ($others.Count -eq 0 -or ($null -ne $g.PSObject.Properties['NestedGroups'] -and [int]$g.NestedGroups -eq 0 -and @($others | Where-Object { -not ([string]$_).EndsWith(',' + [string]$g.DomainDN, [System.StringComparison]::OrdinalIgnoreCase) }).Count -eq 0))
             $cpFinding = (New-MspkiFinding @common -Status $st -StatusCode 'CONFIG_MISMATCH' -Confidence $conf -Severity $(if ($st -eq 'Warning') { 'Medium' } else { 'Low' }) `
                 -Message $msg `
                 -Evidence @(@(('CA computer account: {0} (host {1}; its domain {2})' -f $ca.ComputerDN, $ca.Host, $ownDomain), ('Group: {0} ({1}), {2} direct member(s); the CA is not one of them' -f $g.GroupDN, $g.Name, @($g.Members).Count),
                     ('Published templates that store certificates in AD (enrolment flag 0x8): {0}' -f $(if ($toDs.Count) { $toDs -join ', ' } else { 'none' })),
                     $(if (-not $own -and $toDs.Count -gt 0) { 'Whether users or computers of {0} enrol on these templates is not known from here; the membership itself was read in this run.' -f $g.Domain } else { '' }),
-                    $(if ($own -and $tokRead) { 'The CA computer''s token groups (its groups of its own domain, nested ones included) were read in this run: none of them is this group.' } else { 'Only direct membership was read: a CA added through a nested group is not seen (setup and the Microsoft steps add the CA directly).' }),
+                    $(if ($own -and $tokRead) { 'The CA computer''s token groups (its groups of its own domain, nested ones included) were read in this run: none of them is this group.' } elseif ($nestOut) { 'Nested membership ruled out: none of the direct members is a group.' } else { 'A direct member may be a group that holds the CA: only direct membership was read, so this is not ruled out.' }),
                     ('Domain: {0}' -f $g.Domain)) | Where-Object { $_ }) `
                 -Notes 'Certificates are still issued; only their copy in the directory (userCertificate) is missing, so features that look certificates up in AD (for example EFS recovery agents, S/MIME address books, credential roaming) do not see them.')
             # FINISH-1 (D23): confirmed here and only here: the group of that domain was read (Status Found, its direct members listed)
             # and the CA's computer account, also read, is not one of them. Its own domain without the token groups is Inferred (A6B-32):
             # Add-MspkiConfirmedCause stamps nothing on it (AUDIT-6A A6A-17).
-            Add-MspkiConfirmedCause -Finding $cpFinding -Cause 'ca-not-in-cert-publishers' -Evidence ('The direct members of the Cert Publishers group of {0} ({1}) and the computer account of {2} were read in this run: the account is not among the {3} direct member(s).' -f $g.Domain, $g.GroupDN, $ca.Name, @($g.Members).Count)
+            if ($nestOut -or ($own -and $tokRead)) { Add-MspkiConfirmedCause -Finding $cpFinding -Cause 'ca-not-in-cert-publishers' -Evidence ('The direct members of the Cert Publishers group of {0} ({1}) and the computer account of {2} were read in this run: the account is not among the {3} direct member(s), and not in a group among them.' -f $g.Domain, $g.GroupDN, $ca.Name, @($g.Members).Count) }
             [void]$out.Add($cpFinding)
         }
         foreach ($u in $unread) {

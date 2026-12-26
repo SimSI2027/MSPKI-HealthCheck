@@ -170,7 +170,9 @@ function Test-MspkiLocalTemplateUnpublished {
     finding, or $null.
     #>
     [CmdletBinding()]
-    param([Parameter(Mandatory = $true)]$Info, $Template, [AllowEmptyCollection()][string[]]$PublishedNames = @(), [int]$CAsRead = 0)
+    param([Parameter(Mandatory = $true)]$Info, $Template, [AllowEmptyCollection()][string[]]$PublishedNames = @(), [int]$CAsRead = 0,
+        # The names of published templates that replace this one, or $null when the templates were not read.
+        [AllowNull()][AllowEmptyCollection()][string[]]$SupersededBy = $null)
     if ($null -eq $Template -or $CAsRead -lt 1 -or $Info.Expired) { return $null }
     $name = [string]$Template.Name
     if (@($PublishedNames | Where-Object { $_ -ieq $name }).Count -gt 0) { return $null }
@@ -178,10 +180,12 @@ function Test-MspkiLocalTemplateUnpublished {
         -Status 'Warning' -StatusCode 'NOT_CONFIGURED' -Severity 'Medium' -Confidence 'Confirmed' `
         -Sources @(('Local:CertStore:{0}' -f $Info.Store), 'Certificate:TemplateExtension', 'AD:EnrollmentServices:certificateTemplates') `
         -Message ('The certificate {0} ({1}) cannot be renewed: its template {2} is published by no Enterprise CA. It stays valid until {3}; after that this computer has no certificate of that kind.' -f $Info.Subject, $Info.Store, $name, ([string]$Info.NotAfter).Substring(0, 10)) `
-        -Evidence @(('Template in the certificate: {0}{1}' -f $name, $(if ($Template.Oid) { ' (' + $Template.Oid + ')' } else { '' })), ('Enterprise CAs read: {0}; templates they publish: {1}' -f $CAsRead, $(if (@($PublishedNames).Count) { (@($PublishedNames) | Sort-Object) -join ', ' } else { 'none' })), ('Valid until {0}' -f $Info.NotAfter)) `
+        -Evidence @(('Template in the certificate: {0}{1}' -f $name, $(if ($Template.Oid) { ' (' + $Template.Oid + ')' } else { '' })), ('Enterprise CAs read: {0}; templates they publish: {1}' -f $CAsRead, $(if (@($PublishedNames).Count) { (@($PublishedNames) | Sort-Object) -join ', ' } else { 'none' })), ('Valid until {0}' -f $Info.NotAfter),
+            $(if ($null -eq $SupersededBy) { 'Whether a published template supersedes it was not read.' } elseif (@($SupersededBy).Count) { 'Superseded: the published template(s) {0} replace this one, so it may be unpublished on purpose.' -f (@($SupersededBy) -join ', ') } else { 'No published template supersedes it.' })) `
         -Notes 'Autoenrollment and renewal requests need a CA that publishes the template. A template is often unpublished during a clean-up or a migration while certificates from it are still in use.')
     # FIX-6 (RP-35, D23): the template object and every CA's list were read in this run.
-    Add-MspkiConfirmedCause -Finding $f -Cause 'template-unpublished-in-use' -Evidence ('The certificate {0} names the template {1}, whose object was read from AD, and none of the {2} Enterprise CA(s) read in this run publishes it.' -f $Info.Subject, $name, $CAsRead)
+    # A template that a published one replaces is often unpublished on purpose: publishing it again is then the wrong repair, so no cause.
+    if ($null -ne $SupersededBy -and @($SupersededBy).Count -eq 0) { Add-MspkiConfirmedCause -Finding $f -Cause 'template-unpublished-in-use' -Evidence ('The certificate {0} names the template {1}, whose object was read from AD, and none of the {2} Enterprise CA(s) read in this run publishes it. No published template supersedes it.' -f $Info.Subject, $name, $CAsRead) }
     return $f
 }
 
@@ -273,7 +277,7 @@ function Invoke-MspkiLocalEvidenceAnalysis {
             [void]$out.Add((& $mk @{ Target = ('{0} [{1}]' -f $i.Subject, $i.Thumbprint); Status = 'Information'; StatusCode = 'OK'; Confidence = $o.Confidence
                 Sources = @(('Local:CertStore:{0}' -f $sp), 'Local:EventLog:Lifecycle', 'Certificate:TemplateExtension')
                 Message = ('How {0} ({1}) got here: {2}.' -f $i.Subject, $sp, $o.How); Evidence = $evd; EntityIds = @(@($id, $issuerId) | Where-Object { $_ }) }))
-            $unpub = Test-MspkiLocalTemplateUnpublished -Info $i -Template $tpl -PublishedNames $publishedNames -CAsRead $casRead
+            $unpub = Test-MspkiLocalTemplateUnpublished -Info $i -Template $tpl -PublishedNames $publishedNames -CAsRead $casRead -SupersededBy @($templates | Where-Object { $publishedNames -contains [string]$_.Name -and $null -ne $_.PSObject.Properties['Supersedes'] -and $null -ne $tpl -and @($_.Supersedes) -contains [string]$tpl.Name } | ForEach-Object { [string]$_.Name })
             if ($null -ne $unpub) { $unpub.EntityIds = @(@($id) | Where-Object { $_ }); [void]$out.Add($unpub) }
         }
         if ($other -gt 0) { Write-MspkiLog -Message ('{0}: {1} certificate(s) from issuers outside this forest''s PKI (not analysed)' -f $sp, $other) }

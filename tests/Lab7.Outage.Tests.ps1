@@ -28,7 +28,8 @@ Describe 'LAB-7: a server that answers on no port is the first thing the user re
         $f.Diagnosis.Topic | Should -Be 'PKI_HOST_SILENT'
         (& $script:Ev $f) | Should -Match 'Linked: root-ca01\.corp\.example\.test answered on none of the ports this run tried \(TCP 135, 445, 80 and 443\)'
         @($f.Diagnosis.Causes)[0].Id | Should -Be 'host-off'
-        @($f.Diagnosis.Causes)[0].Supported | Should -BeTrue
+        @($f.Diagnosis.Causes)[0].Supported | Should -BeFalse -Because 'a retired server and a cut path look the same from here (D114)'
+        $f.Diagnosis.Conclusion | Should -Be 'SeveralFit'; $f.Diagnosis.QuickLook | Should -Match '^Look at the server itself'
         @($f.Diagnosis.Causes | ForEach-Object Id) | Should -Contain 'path-filtered' -Because 'the run cannot rule it out'
     }
     It 'a CRL is linked to the CA that issued it, never to a CA that only uses it' {
@@ -53,7 +54,7 @@ Describe 'LAB-7: a server that answers on no port is the first thing the user re
         $a = Get-MspkiGuiNextAction -Findings $script:fs -Max 100
         $a.Items[0].Title | Should -Be 'The server root-ca01.corp.example.test does not answer at all'
         $a.Items[0].Tag | Should -Be 'F0014'
-        $a.Items[0].Cause | Should -Match '^Most likely: The server is switched off'
+        $a.Items[0].Cause | Should -Match '^Several causes fit\. One look decides: Look at the server itself .*Off or hanging: switch it on'
         $a.Items[0].Explains | Should -Be 5
         foreach ($t in 'A CRL has expired', 'Certificate Services is not running on the CA host', 'An OCSP URL does not answer', 'The CA has not published a new CRL on time') {
             $x = @($a.Items | Where-Object { $_.Title -like ($t + '*') })

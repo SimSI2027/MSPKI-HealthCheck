@@ -173,7 +173,7 @@ Describe 'LAB-7: whose CA it is, only as far as this run shows it' {
         ($o[0].Message + $o[0].Diagnosis.Title) | Should -Not -Match 'gone|no longer|uninstalled'
         $o[0].Diagnosis.Topic | Should -Be 'NTAUTH_CA_GONE'
         @($o[0].Diagnosis.Causes)[0].Id | Should -Be 'ntauth-added-on-purpose'
-        @($o[0].Diagnosis.Causes)[0].Supported | Should -BeTrue
+        @($o[0].Diagnosis.Causes)[0].Supported | Should -BeFalse -Because 'only the PKI owner knows it (D114)'; $o[0].Diagnosis.QuickLook | Should -Match '^Ask the PKI owner'
         @($o[0].Diagnosis.Causes)[0].Cause | Should -Match 'cloud CA'; @($o[0].Diagnosis.Causes)[0].Cause | Should -Match 'another forest'; @($o[0].Diagnosis.Causes)[0].Cause | Should -Match 'smart-card'
         @(& $script:Pass $fs).Count | Should -Be 0
     }

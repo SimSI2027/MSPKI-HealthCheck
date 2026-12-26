@@ -31,6 +31,10 @@ function Get-MspkiDiagnosisKnowledge {
             $topics[$k] = $part[$k]; $topicFile[$k] = $file.Name
         }
     }
+    # What proves and what rules out each cause (Diagnosis.Evidence.psd1). A folder without the file proves nothing, so no cause ever leads.
+    $evidence = @{}
+    $evidenceFile = Join-Path $root 'Diagnosis.Evidence.psd1'
+    if (Test-Path -LiteralPath $evidenceFile) { $evidence = Import-PowerShellDataFile -LiteralPath $evidenceFile }
     $kb = [pscustomobject]@{
         Version   = [string]$main.Updated
         Schema    = [int]$main.SchemaVersion
@@ -40,6 +44,7 @@ function Get-MspkiDiagnosisKnowledge {
         RuleTopics = $(if ($main.ContainsKey('RuleTopics')) { $main.RuleTopics } else { @{} })
         Topics    = $topics
         TopicFile = $topicFile
+        Evidence  = $evidence
     }
     if ($useDefault) { $script:MspkiDiagnosisKb = $kb }
     return $kb
@@ -127,9 +132,14 @@ function Get-MspkiRankedCause {
     .SYNOPSIS
     Ranks the causes of a topic for one finding. The order in the knowledge file is the prior (the first cause is the most common one);
     every signal that matches the finding's own text moves a cause up or down. Returns the causes best first.
+
+    .DESCRIPTION
+    Owner decision D114: a signal is a hint and never more. A cause is Proven only when this run read the evidence that the evidence table
+    (Diagnosis.Evidence.psd1) names for it, or when the engine confirmed it (ConfirmedBy); it is Excluded when this run read what rules it out.
     #>
     [CmdletBinding()]
-    param([Parameter(Mandatory = $true)]$Topic, [Parameter(Mandatory = $true)][string]$SearchText, [AllowEmptyCollection()][string[]]$Confirmed = @())
+    param([Parameter(Mandatory = $true)]$Topic, [Parameter(Mandatory = $true)][string]$SearchText, [AllowEmptyCollection()][string[]]$Confirmed = @(), $Evidence = $null)
+    $seen = { param([string]$Pattern) if (-not $Pattern) { return $false }; try { return [regex]::IsMatch($SearchText, $Pattern, [System.Text.RegularExpressions.RegexOptions]::IgnoreCase) } catch { return $false } }
     $causes = @($Topic.Causes)
     $n = $causes.Count
     $ranked = New-Object System.Collections.ArrayList
@@ -139,6 +149,7 @@ function Get-MspkiRankedCause {
         $because = New-Object System.Collections.Generic.List[string]
         $matched = 0
         $support = 0
+        $proven = $false
         if ($c.ContainsKey('Signals')) {
             foreach ($s in @($c.Signals)) {
                 $hit = $false
@@ -151,9 +162,16 @@ function Get-MspkiRankedCause {
         }
         # A cause that this run confirmed (ConfirmedBy names its id in FixCauses.psd1) leads the list: what was proven beats every hint.
         if ($c.ContainsKey('ConfirmedBy') -and @(@($c.ConfirmedBy) | Where-Object { $Confirmed -contains [string]$_ }).Count -gt 0) {
-            $score += 1000; $matched++; $support += 1000; $because.Insert(0, 'this run confirmed it (see the evidence)')
+            $score += 1000; $matched++; $support += 1000; $proven = $true; $because.Insert(0, 'this run confirmed it (see the evidence)')
         }
-        [void]$ranked.Add([pscustomobject]@{ Index = $i; Score = $score; Matched = $matched; Support = $support; Cause = $c; Because = @($because) })
+        $row = @($(if ($null -ne $Evidence -and $Evidence.ContainsKey([string]$c.Id)) { $Evidence[[string]$c.Id] }))
+        $excluded = (-not $proven -and $row.Count -ge 4 -and (& $seen ([string]$row[3])))
+        if (-not $proven -and -not $excluded -and $row.Count -ge 3 -and (& $seen ([string]$row[2]))) {
+            $proven = $true; $score += 500
+            if ($because.Count -eq 0) { $because.Add([string]$row[0]) }
+        }
+        if ($excluded) { $score -= 500; $because.Clear(); $because.Add('ruled out by this run: ' + [string]$row[1]) }
+        [void]$ranked.Add([pscustomobject]@{ Index = $i; Score = $score; Matched = $matched; Support = $support; Cause = $c; Because = @($because); Proven = $proven; Excluded = $excluded })
     }
     return @($ranked | Sort-Object -Property @{ Expression = 'Score'; Descending = $true }, @{ Expression = 'Index'; Descending = $false })
 }
@@ -166,8 +184,10 @@ function Get-MspkiFindingDiagnosis {
 
     .DESCRIPTION
     Returns $null for a finding that is passing. A finding that already carries a Diagnosis (results.json written by this version)
-    gets that one back; -Recompute builds it again from the knowledge base. Causes are probable, never proven: Basis says whether an
-    observation of the tool separated them ("Observed") or the order only reflects how common each cause is ("Typical").
+    gets that one back; -Recompute builds it again from the knowledge base. Conclusion says how far this run got: "Known" (its evidence
+    fits one cause of the list and no other), "SeveralSeen" (it holds evidence for more than one), "OneLeft" (it rules out all but one),
+    "Usual" (the topic has one cause and this run did not prove it) or "SeveralFit" (it cannot tell). QuickLook is the look that decides.
+    Basis is "Observed" for the first two and "Typical" for the others.
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory = $true)]$Finding, [switch]$Recompute, $Knowledge = $null)
@@ -194,27 +214,35 @@ function Get-MspkiFindingDiagnosis {
     if ($null -eq $res) { return $null }
     $topic = $Knowledge.Topics[$res.Topic]
     $text = Get-MspkiDiagnosisSearchText -Finding $Finding
-    $ranked = @(Get-MspkiRankedCause -Topic $topic -SearchText $text -Confirmed @(Get-MspkiFindingConfirmedCause -Finding $Finding | ForEach-Object { [string]$_.Cause }))
-    # A cause is "supported" when what this run observed adds at least 10 points for it; weaker hints are listed but do not change the wording.
-    $observed = (@($ranked | Where-Object { $_.Support -ge 10 }).Count -gt 0)
+    $table = $(if ($null -ne $Knowledge.PSObject.Properties['Evidence'] -and $null -ne $Knowledge.Evidence) { $Knowledge.Evidence[[string]$res.Topic] } else { $null })
+    $look = $(if ($null -ne $table -and $table.ContainsKey('Look')) { [string]$table.Look } else { '' })
+    $ranked = @(Get-MspkiRankedCause -Topic $topic -SearchText $text -Evidence $table -Confirmed @(Get-MspkiFindingConfirmedCause -Finding $Finding | ForEach-Object { [string]$_.Cause }))
+    # Owner decision D114: one cause leads only when the evidence of this run fits it and no other cause of the list.
+    $nProven = @($ranked | Where-Object { $_.Proven }).Count
+    $open = @($ranked | Where-Object { -not $_.Excluded }).Count
+    $conclusion = $(if ($nProven -eq 1) { 'Known' } elseif ($nProven -gt 1) { 'SeveralSeen' } elseif ($ranked.Count -eq 1) { 'Usual' } elseif ($open -eq 1) { 'OneLeft' } else { 'SeveralFit' })
+    $observed = ($nProven -gt 0)
     $out = New-Object System.Collections.ArrayList
     $rank = 0
     foreach ($r in $ranked) {
         $rank++
         $c = $r.Cause
-        # The wording follows the support of THIS cause: "most likely" / "likely" only when something observed backs it; otherwise the order is
-        # only how common the cause is, and it says so.
-        $supported = ($r.Support -ge 10)
-        $like = $(if ($rank -eq 1) { if ($supported) { 'Most likely' } else { 'Most common' } }
-                  elseif ($rank -le 3) { if ($supported) { 'Likely' } else { 'Common' } }
-                  else { 'Possible' })
+        # The wording follows the proof of THIS cause. Without one the words only say how common the cause is.
+        $supported = [bool]$r.Proven
+        $like = $(if ($supported) { if ($nProven -eq 1) { 'Most likely' } else { 'Likely' } }
+                  elseif ($r.Excluded) { 'Ruled out' }
+                  elseif ($conclusion -eq 'Usual') { 'Usual cause' }
+                  elseif ($conclusion -eq 'OneLeft') { 'Not ruled out' }
+                  elseif ($observed -or $rank -gt 3 -or ($rank -eq 1 -and [int]$r.Index -ne 0)) { 'Possible' }
+                  elseif ($rank -eq 1) { 'Most common' }
+                  else { 'Common' })
         [void]$out.Add([pscustomobject][ordered]@{
             Rank       = $rank
             Id         = [string]$c.Id
             Cause      = [string]$c.Cause
             Likelihood = $like
-            # One rule for every view (pane pill, accent strip, Overview mark, copied text, HTML report): Supported = what this run observed
-            # adds at least 10 points for this cause. Weaker hints stay in Because but are shown as hints, never as "observed".
+            # One rule for every view (pane pill, accent strip, Overview mark, copied text, HTML report): Supported = this run read the
+            # evidence that proves this cause. Weaker hints stay in Because but are shown as hints, never as "observed".
             Supported  = $supported
             Because    = [string[]]@($r.Because)
             Confirm    = [string[]]@($c.Confirm)
@@ -228,8 +256,14 @@ function Get-MspkiFindingDiagnosis {
         $s = $Knowledge.Sources[[string]$_]
         if ($null -ne $s) { [pscustomobject][ordered]@{ Id = [string]$_; Title = [string]$s.Title; Publisher = [string]$s.Publisher; Url = [string]$s.Url } }
     })
-    $basisNote = $(if ($observed) { 'The order uses what this run observed (the facts listed under each cause) on top of how common each cause is.' }
-                   else { 'Nothing this run observed separates these causes, so the order only reflects how common each one is in Microsoft and community guidance. Use the checks to find out which applies.' })
+    $basisNote = $(switch ($conclusion) {
+        'Known'       { 'This run found the cause: what it read fits the first cause in the list and none of the others.' }
+        'SeveralSeen' { 'This run found evidence for {0} of these causes, so more than one thing can be wrong.' -f $nProven }
+        'Usual'       { 'This is the usual cause. This run has not proven it.' }
+        'OneLeft'     { 'What this run read rules out every other cause in the list. It has not proven the one that is left.' }
+        default       { 'Several causes fit, and this run cannot tell which one it is. ' + $(if ([int]$ranked[0].Index -ne 0) { 'The order follows small hints in this run and how common each one is.' } else { 'The order only says how common each one is.' }) }
+    })
+    if ($look -and $conclusion -ne 'Known') { $basisNote += $(if ($conclusion -in @('Usual', 'OneLeft')) { ' To be sure: ' } else { ' One look decides: ' }) + $look }
     return [pscustomobject][ordered]@{
         Topic     = [string]$res.Topic
         Title     = [string]$topic.Title
@@ -239,6 +273,8 @@ function Get-MspkiFindingDiagnosis {
         Verdict    = $(if ($topic.ContainsKey('Verdict')) { [string]$topic.Verdict } else { '' })
         VerdictWhy = $(if ($topic.ContainsKey('VerdictWhy')) { [string]$topic.VerdictWhy } else { '' })
         BasisNote = $basisNote
+        Conclusion = $conclusion
+        QuickLook = $look
         Causes    = @($out)
         Sources   = $srcs
         Match     = [string]$res.Match

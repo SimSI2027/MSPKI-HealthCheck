@@ -6,7 +6,7 @@
             What = 'This computer asked DNS for the address of a name that came from AD, a certificate or a CA setting, and got no usable answer. Everything that needs that name (a CRL, a CA certificate, an enrollment service) cannot be reached by clients that use the same DNS.'
             Sources = @('S14', 'S42')
             Causes = @(
-                @{ Id = 'no-record'; Cause = 'The DNS record was never created, or was removed (a decommissioned server, a renamed host or a CNAME that was not added).'
+                @{ Id = 'no-record'; ConfirmedBy = @('dns-alias-missing'); Cause = 'The DNS record was never created, or was removed (a decommissioned server, a renamed host or a CNAME that was not added).'
                    Confirm = @('Resolve-DnsName <Host> -DnsOnly -Type A', 'nslookup <Host>  (try a second DNS server of the domain to rule out one stale server)')
                    Fix = @('Create or restore the A/AAAA (or CNAME) record in the DNS zone that serves this name, or change the PKI setting (CDP/AIA/OCSP URL, CA setting) that still points at the old name.')
                    Signals = @(@{ When = 'No addresses returned'; Weight = 10; Because = 'DNS answered, but with no address for the name' }
@@ -169,6 +169,9 @@
                    Confirm = @('List the web folder and compare each character of the file name with the URL in the certificate.')
                    Fix = @('Copy the file under the exact name the URL uses, or correct the extension for new certificates.')
                    Signals = @(@{ When = 'Category=AIA'; Weight = 15; Because = 'CA certificate file names change after a renewal with a new key' }) }
+                @{ Id = 'type-not-known'; Cause = 'The file is there, but IIS does not send it, because the MIME list of the site or the folder has no entry for its file type (.crl or .crt). IIS names this 404.3.'
+                   Confirm = @('On the web server (view only): the newest IIS log shows 404 3 for the request.', 'On the web server (view only): IIS Manager, MIME Types of the publication folder: is .crl (or .crt) in the list?')
+                   Fix = @('Add the file type to the MIME list of the publication folder: .crl as application/pkix-crl, .crt and .cer as application/pkix-cert.') }
                 @{ Id = 'wrong-virtual-dir'; Cause = 'The name leads to the wrong web server, or the virtual directory of the CRL folder is missing there, or the site does not serve that host name (a retired web server answers for the name).'
                    Confirm = @('Resolve-DnsName <Host>: is this the address of the web server that holds the CRL folder?', 'On that web server (owner): is there a virtual directory with the first part of the path, and does it point to the CRL folder?')
                    Fix = @('Correct the DNS record or the alias, or create the virtual directory again, so that the name and the path lead to the CRL folder.')
@@ -311,7 +314,7 @@
             What = 'The file downloads and is valid, but the web server labels it with a Content-Type other than the one RFC 5280 and RFC 2585 ask for, or serves a CA certificate as Base64 text instead of DER. Windows ignores both; other clients and devices (appliances, Java or OpenSSL-based software) may refuse the file, so their revocation or chain checks fail.'
             Sources = @('S52', 'S53', 'S15')
             Causes = @(
-                @{ Id = 'mime-map-changed'; Cause = 'The MIME map of the web site or of the publication folder was changed (or the folder sits on a server whose MIME map was customised), so .crl or .crt files get another type.'
+                @{ Id = 'mime-map-changed'; ConfirmedBy = @('http-content-type-wrong'); Cause = 'The MIME map of the web site or of the publication folder was changed (or the folder sits on a server whose MIME map was customised), so .crl or .crt files get another type.'
                    Confirm = @('Request the file in a browser with its developer tools open and read the Content-Type header of the answer.', 'On the web server (owner): read the staticContent mimeMap for .crl and .crt at the folder, the site and the server level.')
                    Fix = @('Map .crl to application/pkix-crl and .crt to application/pkix-cert at the publication folder (IIS: staticContent mimeMap). The tested fix script RP-21 does this; the window offers it when a run confirms the cause.')
                    Signals = @(@{ When = 'is served with Content-Type'; Weight = 20; Because = 'the received Content-Type is not one of the accepted types' }) }

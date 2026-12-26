@@ -289,6 +289,25 @@ function Test-MspkiGuiCauseSupported {
     return (@('Most likely', 'Likely') -contains [string]$Cause.Likelihood)
 }
 
+function Get-MspkiGuiCauseHeading {
+    <#
+    .SYNOPSIS
+    The heading above the causes of a finding: how far this run got (the engine's Conclusion). A results file from an earlier version has none.
+    #>
+    [CmdletBinding()]
+    param([AllowNull()]$Diagnosis)
+    $c = ''
+    if ($null -ne $Diagnosis -and $null -ne $Diagnosis.PSObject.Properties['Conclusion']) { $c = [string]$Diagnosis.Conclusion }
+    switch ($c) {
+        'Known' { return 'This run found the cause' }
+        'SeveralSeen' { return 'This run found evidence for more than one cause' }
+        'OneLeft' { return 'One cause is left, not proven' }
+        'Usual' { return 'The usual cause, not proven' }
+        'SeveralFit' { return 'Several causes fit' }
+        default { return 'Probable causes' }
+    }
+}
+
 function ConvertTo-MspkiGuiDiagnosisView {
     <#
     .SYNOPSIS
@@ -301,7 +320,7 @@ function ConvertTo-MspkiGuiDiagnosisView {
     param([AllowNull()]$Diagnosis, [string[]]$CheckedKeys = @(), [AllowNull()]$Finding = $null, [string]$DomainController = '')
     $d = $Diagnosis
     if ($null -eq $d) {
-        return [pscustomobject][ordered]@{ HasDiagnosis = $false; Title = ''; Summary = ''; BasisNote = ''; Causes = @(); SourceItems = @(); SourcesText = ''; CopyText = ''; ObservedCount = 0 }
+        return [pscustomobject][ordered]@{ HasDiagnosis = $false; Title = ''; Summary = ''; BasisNote = ''; CausesHeading = ''; Causes = @(); SourceItems = @(); SourcesText = ''; CopyText = ''; ObservedCount = 0 }
     }
     $bullet = [string][char]0x2022
     $lines = New-Object 'System.Collections.Generic.List[string]'
@@ -342,7 +361,7 @@ function ConvertTo-MspkiGuiDiagnosisView {
             Heading     = ('{0}. {1}' -f $c.Rank, $c.Cause)
             Cause       = [string]$c.Cause
             Likelihood  = [string]$c.Likelihood
-            IsTop       = ($rank -eq 1)
+            IsTop       = ($rank -eq 1 -and $supported)
             Observed    = $supported
             HasBecause  = ($supported -and [bool]$bt)
             BecauseText = $bt
@@ -372,6 +391,7 @@ function ConvertTo-MspkiGuiDiagnosisView {
         Title        = $diagTitle
         Summary      = [string]$d.Summary
         BasisNote    = [string]$d.BasisNote
+        CausesHeading = (Get-MspkiGuiCauseHeading -Diagnosis $d)
         Causes       = $causes
         ObservedCount = @($causes | Where-Object { $_.Observed }).Count
         SourceItems  = $srcItems
@@ -460,6 +480,7 @@ function Get-MspkiGuiFindingDetail {
         DiagTitle      = $diag.Title
         DiagSummary    = $diag.Summary
         DiagBasis      = $diag.BasisNote
+        DiagCausesHeading = $diag.CausesHeading
         DiagCauses     = $diag.Causes
         DiagSources    = $diag.SourcesText
         DiagSourceItems = $diag.SourceItems

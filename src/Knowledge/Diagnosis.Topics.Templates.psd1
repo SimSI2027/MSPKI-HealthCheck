@@ -7,7 +7,7 @@
             What = 'The Enrollment Services object lists a template the forest does not have (anymore). Users cannot enroll for it and the CA cannot issue it.'
             Sources = @('S27', 'S12')
             Causes = @(
-                @{ Id = 'template-deleted'; Cause = 'The template was deleted from AD, but not removed from the CA''s list of templates to issue.'
+                @{ Id = 'template-deleted'; ConfirmedBy = @('template-name-without-object'); Cause = 'The template was deleted from AD, but not removed from the CA''s list of templates to issue.'
                    Confirm = @('Compare the names in the finding with CN=Certificate Templates in ADSI Edit (view only).')
                    Fix = @('Remove the stale name from the CA''s Certificate Templates list (CA console), or recreate the template.') }
                 @{ Id = 'replication'; Cause = 'The template object was created but has not replicated to the domain controller that was read.'
@@ -425,7 +425,7 @@
             What = 'The certificate is valid today, but its template is on no Enterprise CA''s template list. Autoenrollment and renewal requests need a CA that publishes the template, so the certificate will not be renewed and the service that uses it (sign-in, TLS, VPN, Wi-Fi) breaks when it expires.'
             Sources = @('S01')
             Causes = @(
-                @{ Id = 'unpublished-by-cleanup'; Cause = 'The template was removed from its CA''s list (a clean-up of "unused" templates, a migration to another CA, or by mistake) while certificates from it are still in use.'
+                @{ Id = 'unpublished-by-cleanup'; ConfirmedBy = @('template-unpublished-in-use'); Cause = 'The template was removed from its CA''s list (a clean-up of "unused" templates, a migration to another CA, or by mistake) while certificates from it are still in use.'
                    Confirm = @('Certification Authority console (view): Certificate Templates of each CA; or certutil -CATemplates -config "<CA host>\<CA name>" (read only).', 'The CA''s Application log or the Active Directory change history of the Enrollment Services object (owner).')
                    Fix = @('Publish the template on the CA that should issue it (Certificate Templates > New > Certificate Template to Issue), or move these computers to a replacement template (superseded templates) before the certificates expire.') }
                 @{ Id = 'superseded-on-purpose'; Cause = 'The template was replaced on purpose by a new one that supersedes it; computers move to the new template at their next autoenrollment.'

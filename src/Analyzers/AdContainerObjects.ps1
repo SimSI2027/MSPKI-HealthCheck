@@ -31,6 +31,38 @@ function Get-MspkiPublishedTemplateMap {
     return $map
 }
 
+function Find-MspkiTemplateElsewhere {
+    <#
+    .SYNOPSIS
+    Asks up to two other domain controllers of this forest whether they hold a template object of these names. A template that was just made
+    and has not been replicated yet looks like a deleted one on a single domain controller. Read-only, one search each.
+
+    .OUTPUTS
+    { State ('Found', 'Absent', 'OnlyOne' = the forest has no other domain controller, 'Unknown' = nobody could be asked); Asked; Found (names) }
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)][string[]]$Names, [Parameter(Mandatory = $true)]$Inventory, [int]$TimeoutSeconds = 10)
+    $out = [pscustomobject]@{ State = 'Unknown'; Asked = @(); Found = @() }
+    $ctx = $null; if ($null -ne $Inventory.PSObject.Properties['AdContext']) { $ctx = $Inventory.AdContext }
+    $all = @(Get-MspkiLeadDomainController | ForEach-Object { $_ } | Where-Object { $_ } | ForEach-Object { ConvertTo-MspkiHostName ([string]$_) } | Select-Object -Unique)
+    if ($null -eq $ctx -or $null -eq $ctx.PSObject.Properties['ConfigNC'] -or -not [string]$ctx.ConfigNC -or $all.Count -eq 0) { return $out }
+    $used = ConvertTo-MspkiHostName ([string]$ctx.DomainController)
+    $others = @($all | Where-Object { $_ -ne $used })
+    if ($others.Count -eq 0) { $out.State = 'OnlyOne'; return $out }
+    $filter = '(|{0})' -f (-join @($Names | ForEach-Object { '(cn={0})' -f (ConvertTo-MspkiLdapFilterValue $_) }))
+    foreach ($dc in @($others | Select-Object -First 2)) {
+        try {
+            $hit = @(Get-MspkiLdapObject -Server $dc -BaseDN ('CN=Certificate Templates,CN=Public Key Services,CN=Services,{0}' -f [string]$ctx.ConfigNC) -Scope OneLevel -Filter $filter -Properties @('cn') -TimeoutSeconds $TimeoutSeconds)
+            $out.Asked = @($out.Asked) + $dc
+            foreach ($h in $hit) { $cn = [string]@($h['cn'])[0]; if ($cn -and @($out.Found) -notcontains $cn) { $out.Found = @($out.Found) + $cn } }
+        }
+        catch [System.OperationCanceledException] { throw }
+        catch { Write-MspkiLog -Level Warning -Message ('Templates on another domain controller not read: {0}' -f $_.Exception.Message) }
+    }
+    if (@($out.Found).Count -gt 0) { $out.State = 'Found' } elseif (@($out.Asked).Count -gt 0) { $out.State = 'Absent' }
+    return $out
+}
+
 function Test-MspkiAdContainerObject {
     <#
     .SYNOPSIS
@@ -63,6 +95,13 @@ function Test-MspkiAdContainerObject {
                     $where = @(); if ($_.AD) { $where += 'AD (Enrollment Services)' }; if ($_.CA) { $where += 'CA (GetCAProperty)' }
                     'Published template with no template object: {0} (listed by {1})' -f $_.Name, ($where -join ' and ') })
                 $ev += ('Template objects read from CN=Certificate Templates: {0}' -f $objects.Count)
+                $else = Find-MspkiTemplateElsewhere -Names @($missing | ForEach-Object { [string]$_.Name }) -Inventory $Inventory
+                $ev += $(switch ($else.State) {
+                    'Found' { 'Another domain controller ({0}) holds {1}: the object has not been replicated everywhere yet.' -f (@($else.Asked) -join ', '), (@($else.Found) -join ', ') }
+                    'Absent' { 'Also missing on another domain controller of the forest ({0}): this is not a replication delay.' -f (@($else.Asked) -join ', ') }
+                    'OnlyOne' { 'The forest has one domain controller, so this is not a replication delay.' }
+                    default { 'No other domain controller could be asked, so a replication delay is not ruled out.' }
+                })
                 $conf = 'Referenced'
                 if (@($missing | Where-Object { $_.CA }).Count -eq $missing.Count) { $conf = 'Confirmed' }
                 $tplFinding = (New-MspkiFinding @common -Category 'Template' -Role 'Template' -Target $ca.Name -RelatedCA $ca.Name -Status 'Warning' `
@@ -72,8 +111,8 @@ function Test-MspkiAdContainerObject {
                     -Notes 'Review only. The CA cannot issue from a template whose object is missing. This can follow a template that was changed in AD while the CA list was not updated.')
                 # FINISH-1 (D23): confirmed only when the CA's own published list was read in this run and names every one of these
                 # templates (an AD-only list can be behind the CA), and the Certificate Templates container was read and holds objects.
-                if ($conf -eq 'Confirmed' -and $objects.Count -gt 0) {
-                    Add-MspkiConfirmedCause -Finding $tplFinding -Cause 'template-name-without-object' -Evidence ('The published template list of {0} (read from the CA) and the Certificate Templates container ({1} objects) were both read in this run: {2} is on the list and no object has that name.' -f $ca.Name, $objects.Count, ((@($missing) | ForEach-Object { [string]$_.Name }) -join ', '))
+                if ($conf -eq 'Confirmed' -and $objects.Count -gt 0 -and $else.State -in @('Absent', 'OnlyOne')) {
+                    Add-MspkiConfirmedCause -Finding $tplFinding -Cause 'template-name-without-object' -Evidence ('The published template list of {0} (read from the CA) and the Certificate Templates container ({1} objects) were both read in this run: {2} is on the list and no object has that name. {3}' -f $ca.Name, $objects.Count, ((@($missing) | ForEach-Object { [string]$_.Name }) -join ', '), $(if ($else.State -eq 'Absent') { 'Another domain controller of the forest does not hold it either.' } else { 'The forest has no other domain controller.' }))
                 }
                 [void]$findings.Add($tplFinding)
             }

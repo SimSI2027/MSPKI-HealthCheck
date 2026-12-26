@@ -124,6 +124,22 @@ function Get-MspkiCaRetirementProof {
     return $proof
 }
 
+function Remove-MspkiConfirmedCause {
+    <#
+    .SYNOPSIS
+    Takes one confirmed cause off a finding again, because another finding of the same run shows that a second cause fits too (owner decision D114).
+    Returns $true when the finding had it.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)]$Finding, [Parameter(Mandatory = $true)][string]$Cause)
+    if ($null -eq $Finding.PSObject.Properties['ConfirmedCauses']) { return $false }
+    $had = @($Finding.ConfirmedCauses | Where-Object { $null -ne $_ })
+    $left = @($had | Where-Object { [string]$_.Cause -ne $Cause })
+    if ($left.Count -eq $had.Count) { return $false }
+    $Finding.ConfirmedCauses = [object[]]$left
+    return $true
+}
+
 function Add-MspkiConfirmedCause {
     <#
     .SYNOPSIS

@@ -87,13 +87,13 @@ Describe 'FIX-6 C: a CRL file missing from the web folder (crl-file-missing-on-w
         }
         $script:run = { param([object[]]$F) InModuleScope MspkiHealthCheck -Parameters @{ F = $F } { param($F) $null = Add-MspkiWebFileMissingCause -Findings $F; $F } }
     }
-    It 'confirms the missing file when the same folder served another file of the same CA and the name has no plus sign' {
+    It 'confirms the missing file when the same folder served another CRL of the same CA and the name has no plus sign' {
         $miss = & $script:mk 'http://pki.example.test/pki/Example%20CA.crl' 'Fail' 'HTTP_404' 'Fail'
-        $ok = & $script:mk 'http://pki.example.test/pki/Example%20CA.crt' 'Pass' 'OK' 'Pass' -Cat 'AIA'
+        $ok = & $script:mk 'http://pki.example.test/pki/Example%20CA(1).crl' 'Pass' 'OK' 'Pass'
         $null = & $script:run @($miss, $ok)
         @($miss.ConfirmedCauses | ForEach-Object Cause) | Should -Contain 'crl-file-missing-on-web'
         $miss.Confidence | Should -Be 'Confirmed'
-        ($miss.Evidence -join "`n") | Should -Match 'Example%20CA\.crt'
+        ($miss.Evidence -join "`n") | Should -Match 'Example%20CA\(1\)\.crl'
     }
     It 'confirms it for a name with a plus sign only when IIS said 404.0' {
         $plus = & $script:mk 'http://pki.example.test/pki/Example%20CA+.crl' 'Fail' 'HTTP_404' 'Fail'

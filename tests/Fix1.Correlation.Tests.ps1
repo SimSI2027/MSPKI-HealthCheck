@@ -26,16 +26,15 @@ BeforeAll {
 }
 
 Describe 'Item 1.2: an NDES server error is read together with the CA that NDES enrolls through' {
-    It 'ranks "its CA is not available" first and "Most likely" when that CA could not be read in the same run (cause not known)' {
+    It 'ranks "its CA is not available" first, but does not call it the cause (D114), when that CA could not be read in the same run (cause not known)' {
         $n = & $script:Ndes
         $c = & $script:Ca 'CA_NO_ANSWER' 'Warning' -Msg 'The CA Example-Sub-CA on sub-ca01.corp.example.test could not be read, and this run cannot tell why.'
         [void](& $script:Diagnose @($c, $n))
         $first = @($n.Diagnosis.Causes)[0]
         $first.Id | Should -Be 'ca-not-available'
-        $first.Likelihood | Should -Be 'Most likely'
-        $first.Supported | Should -BeTrue
+        $first.Supported | Should -BeFalse -Because 'a CA that could not be read may still run'
         ($first.Because -join ' ') | Should -Match 'could not be read'
-        $n.Diagnosis.Basis | Should -Be 'Observed'
+        $n.Diagnosis.Basis | Should -Be 'Typical'; $n.Diagnosis.Conclusion | Should -Be 'SeveralFit'
         $link = @($n.Evidence | Where-Object { $_ -like 'Linked:*' })
         $link.Count | Should -Be 1
         $link[0] | Should -Match 'Example-Sub-CA'

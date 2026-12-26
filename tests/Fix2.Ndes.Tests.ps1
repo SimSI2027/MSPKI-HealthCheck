@@ -31,7 +31,7 @@ Describe 'FIX-2 B4: N1-17, RA templates unpublished' {
         $d = InModuleScope MspkiHealthCheck -Parameters @{ F = $f[0] } { param($F) Get-MspkiFindingDiagnosis -Finding $F }
         $d.Topic | Should -Be 'NDES_RA_TEMPLATE_UNPUBLISHED'
         @($d.Causes)[0].Id | Should -Be 'unpublished-after-setup'
-        @($d.Causes)[0].Likelihood | Should -Be 'Most likely'
+        $d.Conclusion | Should -Be 'SeveralFit' -Because 'a retired NDES server leaves the same traces (D114)'
         # LAB-5: this forest-wide finding does not read which NDES server needs the templates or which CA it uses, so it never carries
         # the cause RP-17 repairs (FixCoverage NotConfirmedHere); only the NDES host's own finding does.
         @(@($f[0].ConfirmedCauses) | Where-Object { $_ }).Count | Should -Be 0

@@ -90,13 +90,13 @@ Describe 'Item 1.3: causes of an overdue CRL' {
         $d.Verdict | Should -Be 'Act now'
     }
 
-    It 'calls it "Most likely" when the same CA could not be read in the same run, and links the two findings both ways' {
+    It 'links the two findings both ways when the same CA could not be read in the same run; only the CA''s finding then has proof (D114)' {
         $f = & $script:Check (& $script:LabDelta)
         $c = New-MspkiFinding -Category 'CA' -Target 'Example-Sub-CA' -Endpoint 'sub-ca01.corp.example.test\Example-Sub-CA' -RelatedCA 'Example-Sub-CA' -Status 'Warning' -StatusCode 'CA_NO_ANSWER' `
             -Confidence 'Unknown' -Sources @('AD:EnrollmentServices', 'CA:GetCAProperty') -Message 'The CA Example-Sub-CA on sub-ca01.corp.example.test could not be read, and this run cannot tell why.'
         InModuleScope MspkiHealthCheck -Parameters @{ F = @($c, $f) } { param($F) [void](Add-MspkiFindingDiagnosis -Findings $F) }
         @($f.Diagnosis.Causes)[0].Id | Should -Be 'ca-service-not-running'
-        @($f.Diagnosis.Causes)[0].Likelihood | Should -Be 'Most likely'
+        $f.Diagnosis.Conclusion | Should -Be 'SeveralFit' -Because 'a CA that could not be read may still run'
         (@($f.Evidence) -join "`n") | Should -Match ('Linked:[^\n]*Example-Sub-CA[^\n]*' + [regex]::Escape([string]$c.Id))
         # PD-1: for the unread CA the overdue CRL is what separates "service not running" from "this account refused".
         @($c.Diagnosis.Causes)[0].Id | Should -Be 'certsvc-not-running'

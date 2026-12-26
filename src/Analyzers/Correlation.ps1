@@ -156,6 +156,18 @@ function Add-MspkiFindingCorrelation {
     # LAB-7: the CA that issued a CRL is the finding's Target (its name, or its full subject in older results). RelatedCA also names the CAs
     # whose own certificates point at that CRL: a run called a CRL of the root "a CRL of" the subordinate CA under it.
     $issuerOf = { param($f) $t = [string]$f.Target; $cnOf = [regex]::Match($t, '(?i)(?:^|,)\s*CN=([^,]+)'); @($(if ($cnOf.Success) { $cnOf.Groups[1].Value.Trim() } else { $t.Trim() }) | Where-Object { $_ }) }
+    # A key-based-renewal service that is still published but no longer runs was retired: setting the CA's flag is then the wrong repair. The
+    # cause stays only when one of the published addresses answered in this run.
+    foreach ($f in $all) {
+        if ($null -eq $f.PSObject.Properties['ConfirmedCauses'] -or @($f.ConfirmedCauses | Where-Object { $null -ne $_ -and [string]$_.Cause -eq 'ca-kbr-flag-missing' }).Count -eq 0) { continue }
+        $urls = @($f.Evidence | ForEach-Object { if ([string]$_ -match '^Key-based renewal CES published .*?: (https?://\S+)$') { $Matches[1].TrimEnd('/') } })
+        $alive = @($all | Where-Object { [string]$_.Category -eq 'CES' -and [string]$_.Stage -eq 'Probe' -and [string]$_.Status -in @('Pass', 'Information') -and $urls -contains ([string]$_.Endpoint).TrimEnd('/') })
+        if ($alive.Count -gt 0) { if (Add-MspkiFindingEvidenceLine -Finding $f -Line ('Linked: the key-based-renewal service {0} answered in this run (finding {1}), so it is in use and not retired.' -f [string]$alive[0].Endpoint, [string]$alive[0].Id)) { $added++ } }
+        else {
+            [void](Remove-MspkiConfirmedCause -Finding $f -Cause 'ca-kbr-flag-missing')
+            if (Add-MspkiFindingEvidenceLine -Finding $f -Line 'Linked: no published key-based-renewal address answered in this run, so the service may be retired.') { $added++ }
+        }
+    }
     $silent = @{}
     foreach ($n in @($caRead.Keys)) {
         $c = $caRead[$n]

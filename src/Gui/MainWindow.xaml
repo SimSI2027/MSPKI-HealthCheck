@@ -396,7 +396,9 @@
                   <StackPanel>
                     <TextBlock Text="{Binding DiagTitle}" FontWeight="SemiBold" FontSize="16" TextWrapping="Wrap"/>
                     <TextBox AutomationProperties.Name="What to do about it" Text="{Binding DiagSummary, Mode=OneWay}" Style="{StaticResource ValueText}" Margin="0,4,0,0"/>
-                    <TextBlock Text="Probable causes, most likely first" Style="{StaticResource Label}" Margin="0,18,0,0"/>
+                    <TextBlock Text="{Binding DiagCausesHeading}" Style="{StaticResource Label}" Margin="0,18,0,0"/>
+                    <!-- How sure this run is, and the one look that decides, come before the list. -->
+                    <TextBlock Text="{Binding DiagBasis}" TextWrapping="Wrap" Margin="0,4,0,0"/>
                     <ItemsControl ItemsSource="{Binding DiagCauses}" Tag="CausesList" Focusable="False" Margin="0,2,0,0">
                       <ItemsControl.ItemTemplate>
                         <DataTemplate>
@@ -479,8 +481,6 @@
                         </DataTemplate>
                       </ItemsControl.ItemTemplate>
                     </ItemsControl>
-                    <!-- D-18: the basis note under the causes, so the first cause is higher. -->
-                    <TextBlock Text="{Binding DiagBasis}" Style="{StaticResource Small}" TextWrapping="Wrap" Margin="0,8,0,0"/>
                     <TextBlock Text="{Binding CheckNote}" Style="{StaticResource Small}" TextWrapping="Wrap" Margin="0,8,0,0"/>
                     <TextBlock Text="Sources" Style="{StaticResource Label}" Margin="0,18,0,4"/>
                     <ItemsControl ItemsSource="{Binding DiagSourceItems}" Focusable="False">
@@ -1260,7 +1260,7 @@
                             </WrapPanel>
                             <!-- D-08: what it means, the likely causes with a read-only check each, and the next step as buttons. -->
                             <TextBlock x:Name="TxtWelcomeErrorMeaning" TextWrapping="Wrap" Margin="0,8,0,0" Style="{StaticResource Small}"/>
-                            <TextBlock x:Name="TxtWelcomeErrorCausesLabel" Text="Likely causes, most common first" FontWeight="SemiBold" Margin="0,10,0,2"/>
+                            <TextBlock x:Name="TxtWelcomeErrorCausesLabel" Text="What it can be, most common first" FontWeight="SemiBold" Margin="0,10,0,2"/>
                             <ItemsControl x:Name="WelcomeErrorCauses" Focusable="False">
                               <ItemsControl.ItemTemplate>
                                 <DataTemplate>

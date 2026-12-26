@@ -50,9 +50,9 @@ Describe 'The first cause of a CRL address that does not serve the CRL' {
         @{ Name = 'an empty file'; Path = '/empty.crl'; Code = 'CONTENT_WRONG_TYPE'; Cause = 'file-damaged'; Says = 'the file is empty \(0 bytes\)' }
         @{ Name = 'a web page'; Path = '/page.crl'; Code = 'CONTENT_WRONG_TYPE'; Cause = 'error-page'; Says = 'the answer is a web page' }
         @{ Name = 'the CRL of another CA'; Path = '/other.crl'; Code = 'CONTENT_MISMATCH'; Cause = 'other-ca-file'; Says = 'is issued by CN=Example Root CA, .*not by the expected CA' }
-        @{ Name = 'HTTP 401'; Path = '/401.crl'; Code = 'HTTP_401_403'; Cause = 'anonymous-blocked'; Says = 'HTTP 401' }
-        @{ Name = 'HTTP 403'; Path = '/403.crl'; Code = 'HTTP_401_403'; Cause = 'ssl-required'; Says = 'HTTP 403' }
-        @{ Name = 'HTTP 500'; Path = '/500.crl'; Code = 'HTTP_500'; Cause = 'folder-configuration'; Says = 'HTTP 500' }
+        @{ Name = 'HTTP 401'; Path = '/401.crl'; Code = 'HTTP_401_403'; Cause = 'anonymous-blocked'; End = 'SeveralFit'; Says = 'HTTP 401' }
+        @{ Name = 'HTTP 403'; Path = '/403.crl'; Code = 'HTTP_401_403'; Cause = 'ssl-required'; End = 'SeveralFit'; Says = 'HTTP 403' }
+        @{ Name = 'HTTP 500'; Path = '/500.crl'; Code = 'HTTP_500'; Cause = 'folder-configuration'; End = 'OneLeft'; Says = 'HTTP 500' }
         @{ Name = 'HTTP 503'; Path = '/503.crl'; Code = 'HTTP_500'; Cause = 'service-unavailable'; Says = 'HTTP 503' }
         @{ Name = 'a redirect that leads back to itself'; Path = '/loop.crl'; Code = 'HTTP_REDIRECT'; Cause = 'redirect-loop'; Says = 'More than 5 redirect' }
         @{ Name = 'a redirect to HTTPS that fails there'; Path = '/moved.crl'; Code = 'HTTP_REDIRECT'; Cause = 'http-to-https'; Says = 'redirects to https://.*, and the download failed there' }
@@ -65,7 +65,10 @@ Describe 'The first cause of a CRL address that does not serve the CRL' {
         $f[0].Message | Should -Match $Says
         $f[0].Message | Should -Not -Match 'HTTP 0\b'
         $f[0].Diagnosis.Causes[0].Id | Should -Be $Cause
-        $f[0].Diagnosis.Causes[0].Supported | Should -BeTrue
+        # D114: the first cause is called the cause only where the answer itself proves it.
+        $end = $(if ($End) { $End } else { 'Known' })
+        $f[0].Diagnosis.Conclusion | Should -Be $end
+        $f[0].Diagnosis.Causes[0].Supported | Should -Be ($end -eq 'Known')
     }
     It 'the good CRL gives no such finding' {
         @(& $script:bad (& $script:check '/good.crl')).Count | Should -Be 0

@@ -10,7 +10,7 @@ BeforeAll {
     . (Join-Path $PSScriptRoot 'TestHelpers.ps1')
     Import-Module $script:ModulePath -Force
     $script:caDn = 'CN=SUB-CA03,CN=Computers,DC=branch,DC=example,DC=test'
-    $script:grp = { param($dom, $members) [pscustomobject]@{ Domain = $dom; Status = 'Found'; GroupDN = ('CN=Cert Publishers,CN=Users,DC={0}' -f ($dom -replace '\.', ',DC=')); Name = 'Cert Publishers'; Members = @($members); Error = '' } }
+    $script:grp = { param($dom, $members) [pscustomobject]@{ Domain = $dom; Status = 'Found'; GroupDN = ('CN=Cert Publishers,CN=Users,DC={0}' -f ($dom -replace '\.', ',DC=')); Name = 'Cert Publishers'; DomainDN = ('DC={0}' -f ($dom -replace '\.', ',DC=')); NestedGroups = 0; Members = @($members); Error = '' } }
     $script:run = {
         param($Cas, $Groups)
         @(InModuleScope MspkiHealthCheck -Parameters @{ C = $Cas; G = $Groups } { param($C, $G) Test-MspkiCertPublishersMembership -CAs $C -Groups $G } | ForEach-Object { $_ })
@@ -42,7 +42,7 @@ Describe 'V2-05: one read, one answer, for another domain''s Cert Publishers gro
     It 'says plainly what is not known: whether users or computers of that domain enrol on the templates, and nested membership' {
         $ev = ($script:Matters[0].Evidence -join "`n")
         $ev | Should -Match 'Whether users or computers of corp\.example\.test enrol on these templates is not known from here'
-        $ev | Should -Match 'Only direct membership was read'
+        $ev | Should -Match 'Nested membership ruled out: '   # FIX-5 (D114): the group holds no other group; tests/Fix5.FirstCause.Tests.ps1 has the case with one
         $script:Matters[0].Message | Should -Match 'users or computers of corp\.example\.test that enrol on them get no directory copy'
     }
     It 'keeps its own domain without the token groups Inferred, with no cause (A6B-32, control)' {

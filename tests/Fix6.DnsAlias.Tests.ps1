@@ -15,7 +15,9 @@ BeforeAll {
             $h = ([uri]$U).Host
             $f = New-MspkiFinding -Stage 'Probe' -Category $C -Role 'CDPEndpoint' -Target $h -Endpoint $U -RelatedCA 'Example-CA' -Status 'Fail' -StatusCode $D -Confidence 'Referenced' `
                 -Sources @('Cert:CDP') -Message ('CDP endpoint: {0} does not resolve in DNS (Unreachable).' -f $h)
-            $n = Add-MspkiDnsAliasMissingCause -Findings @($f) -Inventory $inv -TimeoutSeconds 2 -SkipNetwork:$K
+            # A second address of the run names the same host, so a typing error in one address is ruled out (D114).
+            $g = New-MspkiFinding -Stage 'Probe' -Category $C -Role 'CDPEndpoint' -Target $h -Endpoint ($U -replace '[^/]+$', 'Example-CA(1).crl') -Status 'Pass' -StatusCode 'OK' -Sources @('Cert:CDP') -Message 'x'
+            $n = Add-MspkiDnsAliasMissingCause -Findings @($f, $g) -Inventory $inv -TimeoutSeconds 2 -SkipNetwork:$K
             [pscustomobject]@{ N = $n; Finding = $f; Asked = @($script:asked); Causes = @(@($f.ConfirmedCauses) | Where-Object { $_ } | ForEach-Object { [string]$_.Cause }) }
         }
     }

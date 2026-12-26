@@ -46,7 +46,7 @@ Describe 'B4-12: an Enterprise CA missing from the Cert Publishers group of a do
     BeforeAll {
         $script:caDn = 'CN=SUB-CA03,CN=Computers,DC=branch,DC=example,DC=test'
         $script:cas = @([pscustomobject]@{ Name = 'Example-Sub-CA3'; Host = 'sub-ca03.branch.example.test'; ComputerDN = $script:caDn; Error = '' })
-        $script:grp = { param($dom, $members) [pscustomobject]@{ Domain = $dom; Status = 'Found'; GroupDN = ('CN=Cert Publishers,CN=Users,DC={0}' -f ($dom -replace '\.', ',DC=')); Name = 'Cert Publishers'; Members = @($members); Error = '' } }
+        $script:grp = { param($dom, $members) [pscustomobject]@{ Domain = $dom; Status = 'Found'; GroupDN = ('CN=Cert Publishers,CN=Users,DC={0}' -f ($dom -replace '\.', ',DC=')); Name = 'Cert Publishers'; DomainDN = ('DC={0}' -f ($dom -replace '\.', ',DC=')); NestedGroups = 0; Members = @($members); Error = '' } }
     }
     It 'warns for each domain whose group does not hold the CA, with a topic that explains it and the RP-42 fix script' {
         $g = @((& $script:grp 'branch.example.test' @($script:caDn)), (& $script:grp 'corp.example.test' @('CN=SUB-CA01,OU=PKI,DC=corp,DC=example,DC=test')))

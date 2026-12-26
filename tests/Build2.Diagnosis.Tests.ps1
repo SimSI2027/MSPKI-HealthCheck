@@ -37,7 +37,7 @@ Describe 'B2-06: retrieval order when the failing URL is the HTTP one listed fir
         $f = & $script:ro @('1. http://pki.corp.example.test/pki/Example-Sub-CA2.crl -> Failed', '2. ldap:///CN=Example-Sub-CA2,CN=sub-ca02,CN=CDP,CN=Public%20Key%20Services?certificateRevocationList -> Usable') 'ldap:///CN=Example-Sub-CA2,CN=sub-ca02,CN=CDP,CN=Public%20Key%20Services?certificateRevocationList'
         $c = @((& $script:diag $f).Causes)
         $c[0].Id | Should -Be 'first-url-broken'
-        @($c | Where-Object { $_.Id -eq 'ldap-from-outside' })[0].Because | Should -BeNullOrEmpty
+        @($c | Where-Object { $_.Id -eq 'ldap-from-outside' })[0].Likelihood | Should -Be 'Ruled out'
     }
     It 'still ranks the LDAP cause first when the failing URL is the LDAP one' {
         $f = & $script:ro @('1. ldap:///CN=Example-Sub-CA,CN=sub-ca01,CN=CDP,CN=Public%20Key%20Services?certificateRevocationList -> Failed', '2. http://pki.corp.example.test/pki/Example-Sub-CA.crl -> Usable') 'http://pki.corp.example.test/pki/Example-Sub-CA.crl'
