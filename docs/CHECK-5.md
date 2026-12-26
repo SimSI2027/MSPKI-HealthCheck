@@ -7,7 +7,28 @@ Classes: **Release blocker**, **Fix before release**, **Later**. Findings are nu
 
 ## 1. State and the changes since `63077b4`
 
-(in progress)
+At the start: main at `3e12085`, equal to the published branch, nothing uncommitted, leftover check clean, seven lab servers answering, the lab equal to the picture the last
+session left (924 lines, no difference). Since `63077b4`: 77 commits, 158 files, 11,362 lines added. `docs/GUI-10.md` does not exist: the session that should have written it has
+not run, so the three people of item 7 come from the older test rounds.
+
+**Method.** Two passes in throw-away copies. First, the product part of each commit was taken out while its tests stayed. Then each single change of the engine (68 of them) was
+taken out of today's main and the tests of that file ran.
+
+**Would the tests notice if a fault came back?**
+
+| | Taken out | Tests went red | Nobody noticed |
+|---|---|---|---|
+| Whole commits with tests | 56 | 55 | 1 |
+| Single changes of the engine | 68 | 61 | 7 |
+
+- The one commit is `c5dc18e` (proof records and small wording). Two more commits have no test at all: `67fc32b` (one line of advice, and the CRL guide) and `c4a779d` (one sentence
+  of the plan, and how the default CRL folder is recognised).
+- Of the seven single changes, four are comments or help text and one is advice text. Two matter: `src/Analyzers/HierarchyHealth.ps1:1054` (the CA's present addresses are kept
+  for the "over HTTP" check) and line 225 ("returned a *usable* CRL").
+- Limits: a change taken out as a whole does not prove that every line in it is covered. Where later commits had changed the same lines, the commit was tested at its own place in the
+  history, not on today's main. The window's changes were taken out by commit only.
+
+**C5-05 (Later, tests, small).** No test notices the loss of the two engine lines above, or of the two commits without tests.
 
 ## 2. The blind round
 
