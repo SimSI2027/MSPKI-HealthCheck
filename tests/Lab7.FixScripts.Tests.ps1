@@ -130,7 +130,7 @@ Describe 'C4B-07: RP-41 says what it repairs, and how it ends' {
         $script:C.Alike = New-TestCertificate -Subject 'CN=Example-Old-CA' -Signer $root.Full -DaysBefore 250 -DaysValid 400
         # A directory of files: one folder for NTAuth, one for the CA's own entry, one for its AIA entry.
         $script:Run = {
-            param([string]$Want, [string[]]$NtAuth, [string[]]$InEntry, [string[]]$InAia = @(), [switch]$Confirm, [string]$Deny = '', [switch]$Placeholder, [switch]$NoProof, [string]$Id = 'RP-41', [string]$Dir = '')
+            param([string]$Want, [string[]]$NtAuth, [string[]]$InEntry, [string[]]$InAia = @(), [switch]$Confirm, [string]$Deny = '', [switch]$Placeholder, [switch]$NoProof, [string]$SignOfLife = '', [string]$Id = 'RP-41', [string]$Dir = '')
             $d = $(if ($Dir) { $Dir } else { & $script:Fresh })
             if (-not $Dir) {
                 foreach ($p in @(@('nt', $NtAuth), @('entry', $InEntry), @('aia', $InAia))) {
@@ -168,7 +168,10 @@ function Get-StandIn([string]`$Path) {
             $t = & $script:Text $Id
             $a = $t.IndexOf('function Get-RetirementProof('); $e = $t.IndexOf("`n}`n", $a) + 3
             $t = $t.Substring(0, $a) + ('function Get-RetirementProof([string]$HostName) {{ [pscustomobject]@{{ Proven = ${0}; Lines = @("DNS server dc01: no such name") }} }}' -f (-not $NoProof)) + "`n" + $t.Substring($e)
-            $t = $t.Replace("`$ErrorActionPreference = 'Stop'`n", ("`$ErrorActionPreference = 'Stop'`n" + $stand + "`n")).Replace('[ADSI]', 'Get-StandIn ')
+            # The sign-of-life read is tested on its own (Fix5.SignOfLife.Tests.ps1); here it answers what the case says.
+        $a = $t.IndexOf('function Get-ShortNameProof('); $e = $t.IndexOf("`n}`n", $t.IndexOf('function Get-SignOfLife(')) + 3
+        $t = $t.Substring(0, $a) + ('function Get-SignOfLife([string]$CaCn, [string]$CaHost, $CaCertificates) {{ [pscustomobject]@{{ Stop = "{0}"; Lines = @("the CRL under X was signed on a day") }} }}' -f $SignOfLife) + "`n" + $t.Substring($e)
+        $t = $t.Replace("`$ErrorActionPreference = 'Stop'`n", ("`$ErrorActionPreference = 'Stop'`n" + $stand + "`n")).Replace('[ADSI]', 'Get-StandIn ')
             $more = @('-Thumbprint', $script:C[$Want].Public.Thumbprint, '-BackupPath', (Join-Path $d ('backup' + [guid]::NewGuid().ToString('N')))); if ($Confirm) { $more += '-NoValidCertificateLeft' }
             $r = & $script:RunFile $d $t $more
             $left = @(Get-ChildItem -LiteralPath (Join-Path $d 'nt') -File | Sort-Object Name | ForEach-Object { $b = [System.IO.File]::ReadAllBytes($_.FullName); if ($b.Length -gt 1) { $x = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2 (, $b); foreach ($k in $script:C.Keys) { if ($script:C[$k].Public.Thumbprint -eq $x.Thumbprint) { $k } } } })
@@ -182,6 +185,12 @@ function Get-StandIn([string]`$Path) {
             $t | Should -Not -Match '(?i)uninstalling a CA does not (take|remove)'
         }
         [string]$e.Safety | Should -Match 'uninstalled properly'
+    }
+    It 'stops at a sign of life of the CA, says why, and changes nothing (C5-04)' {
+        $r = & $script:Run 'G2' @('Stays', 'G2') @('G2') -Confirm -SignOfLife 'the CRL was signed after its server was gone'
+        $r.Exit | Should -Be 1 -Because $r.Text
+        $r.Result[0] | Should -Match 'does not prove that the CA is: the CRL was signed after its server was gone\. Nothing was changed'
+        $r.Left | Should -Be 'G2,Stays'
     }
     It 'removes the certificate of the lost CA, and its undo line puts it back' {
         $r = & $script:Run 'G2' @('Stays', 'G2') @('G2') -Confirm

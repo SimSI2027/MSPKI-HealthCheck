@@ -4697,6 +4697,11 @@ Safety: it acts only when the host that the object names is proven gone (the DNS
 directory has no computer account for it; "this computer cannot resolve or reach it" is never enough). It refuses while the CA still
 has an AIA or KRA object, CDP objects or a certificate (an earlier one too) in NTAuthCertificates: their removal scripts read the host name here, so this
 object goes last. It writes every value of the object and its security descriptor to files first.
+What it proves: that the server is gone, and that the directory shows no sign of life of the CA itself. A CA can be moved to another server
+with its name and its key, and then it is alive. So the script reads when the CRLs of this CA in the directory were signed, and which CA
+certificates it signed. It stops when one was signed after the day you give with -ServerGoneSince, when a current CRL stands under a
+server that is not proven gone, and while the newest CRL is not overdue (unless you confirm with -LastCrlConfirmed that the CA was not
+moved). It does not see a CRL that is published only on a web server: the health check reads those.
 Exit code: 0 = fixed, or nothing to do; 1 = not fixed, nothing was changed; 2 = stopped partway (the backup folder the script printed
 holds every value, and the printed undo line gives the object back).
 Undo: the script prints the exact command at the end ("Undo: ..."): it re-creates the object from the backup with every value and its
@@ -4707,6 +4712,11 @@ undo can give back (the GUID and the creation and change stamps that the directo
 param(
     # The CA's name (the Enrollment Services object's name, or its display name), from the finding.
     [Parameter(Mandatory = $true)][string]$CAName,
+    # Optional: the day on which the server of the CA was lost (yyyy-MM-dd). Anything the CA signed after it stops the script.
+    [Nullable[datetime]]$ServerGoneSince,
+    # Switch: you confirm that the CA was not moved to another server and that its newest CRL is its last one (needed while that CRL is
+    # not overdue).
+    [switch]$LastCrlConfirmed,
     # Folder for the export of the object (created when needed).
     [string]$BackupPath = (Join-Path $env:ProgramData ('MSPKI-HealthCheck\Backups\RP-37-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
 )
@@ -4759,6 +4769,84 @@ function Get-RetirementProof([string]$HostName) {
     [void]$lines.Add(('Global catalog: {0} computer account(s) named {1}; the domain controller''s own account {2}' -f $acc.Count, $h, $(if ($seen -gt 0) { 'found (the search sees computer accounts)' } else { 'NOT found (the search proves nothing)' })))
     $proven = ($nx -ge 1 -and $exists -eq 0 -and $acc.Count -eq 0 -and $seen -gt 0)
     return [pscustomobject]@{ Proven = $proven; Lines = @($lines) }
+}
+# A sign of life of the CA itself. The proof above is about the server only: a CA can move to another server with its name and its key,
+# and then it is alive. Read here, from the directory: every CRL kept for this CA name, under every host container, and every CA
+# certificate that names this CA as its issuer. A CRL counts by its name alone, without a check of its signature: a wrong one can only
+# stop this script. A CRL that is published only on a web server is not seen here; the health check reads those addresses.
+function Read-DerItem([byte[]]$B, [int]$At) {
+    $len = [int]$B[$At + 1]; $s = $At + 2
+    if ($len -ge 128) { $n = $len - 128; $len = 0; for ($i = 0; $i -lt $n; $i++) { $len = $len * 256 + $B[$s + $i] }; $s += $n }
+    return [pscustomobject]@{ Tag = [int]$B[$At]; Start = $s; End = $s + $len }
+}
+function ConvertFrom-DerTime([byte[]]$B, $Item) {
+    $t = [Text.Encoding]::ASCII.GetString($B, $Item.Start, $Item.End - $Item.Start)
+    if ($Item.Tag -eq 0x17) { $t = $(if ([int]$t.Substring(0, 2) -lt 50) { '20' } else { '19' }) + $t }
+    return [datetime]::ParseExact($t.Substring(0, 14), 'yyyyMMddHHmmss', [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]'AssumeUniversal, AdjustToUniversal')
+}
+# When a CRL was signed, and when the next one is due (its "next CRL publish" time, else the end of its validity).
+function Get-CrlDate([byte[]]$Crl) {
+    $tbs = Read-DerItem $Crl (Read-DerItem $Crl 0).Start
+    $p = $tbs.Start; $times = @()
+    while ($p -lt $tbs.End) { $x = Read-DerItem $Crl $p; if ($x.Tag -eq 0x17 -or $x.Tag -eq 0x18) { $times += (ConvertFrom-DerTime $Crl $x) } elseif ($times.Count -gt 0) { break }; $p = $x.End }
+    if ($times.Count -eq 0) { return $null }
+    $due = $(if ($times.Count -gt 1) { $times[1] } else { [datetime]::MaxValue })
+    $from = [math]::Max(0, $Crl.Length - 8192)
+    $i = [BitConverter]::ToString($Crl, $from).IndexOf('06-09-2B-06-01-04-01-82-37-15-04-04-')
+    if ($i -ge 0) { $o = Read-DerItem $Crl ($from + $i / 3 + 11); $due = ConvertFrom-DerTime $Crl (Read-DerItem $Crl $o.Start) }
+    return [pscustomobject]@{ Signed = $times[0]; Due = $due }
+}
+# The proof of Get-RetirementProof for a server of which only the short name is known (a CRL container is named that way): in every
+# domain of the forest.
+function Get-ShortNameProof([string]$ShortName) {
+    $lines = New-Object System.Collections.ArrayList; $all = $true
+    foreach ($dm in @([DirectoryServices.ActiveDirectory.Forest]::GetCurrentForest().Domains)) {
+        $pf = Get-RetirementProof ('{0}.{1}' -f $ShortName, $dm.Name)
+        foreach ($l in $pf.Lines) { [void]$lines.Add($l) }
+        if (-not $pf.Proven) { $all = $false }
+    }
+    # A container name is cut after 15 characters: then a longer name that begins with it would be the same server.
+    if ($ShortName.Length -ge 15) {
+        $sl = New-Object DirectoryServices.DirectorySearcher(([ADSI]('GC://' + [DirectoryServices.ActiveDirectory.Forest]::GetCurrentForest().Name)), ('(&(objectCategory=computer)(dNSHostName={0}*))' -f ($ShortName -replace '[^A-Za-z0-9-]', '')))
+        if (@($sl.FindAll()).Count -gt 0) { $all = $false; [void]$lines.Add(('Global catalog: a computer account begins with {0}' -f $ShortName)) }
+    }
+    return [pscustomobject]@{ Proven = $all; Lines = @($lines) }
+}
+# Returns { Stop (the reason to stop, or empty); Lines (what was read) }.
+function Get-SignOfLife([string]$CaCn, [string]$CaHost, $CaCertificates) {
+    $lines = New-Object System.Collections.ArrayList; $stop = { param($why) return [pscustomobject]@{ Stop = $why; Lines = @($lines) } }
+    $now = [datetime]::UtcNow; $bad = ''; $q = $CaCn -replace '\\', '\5c' -replace '\*', '\2a' -replace '\(', '\28' -replace '\)', '\29'
+    $sr = New-Object DirectoryServices.DirectorySearcher(([ADSI]('LDAP://CN=CDP,' + $pks)), ('(&(objectClass=cRLDistributionPoint)(|(cn={0})(cn={0}\28*\29)))' -f $q))
+    foreach ($n in 'distinguishedName', 'certificateRevocationList', 'deltaRevocationList') { [void]$sr.PropertiesToLoad.Add($n) }
+    $seen = @(foreach ($x in @($sr.FindAll())) {
+        $box = ([string]$x.Properties['distinguishedname'][0] -split '(?<!\\),')[1] -replace '^CN=', ''
+        foreach ($a in 'certificaterevocationlist', 'deltarevocationlist') {
+            foreach ($v in @($x.Properties[$a] | Where-Object { $_ -is [byte[]] -and $_.Length -gt 100 })) {
+                try { $k = Get-CrlDate $v; if ($null -eq $k) { $bad = ('a CRL of {0} under {1} holds no date, so nothing shows whether the CA still works' -f $CaCn, $box); continue }; [pscustomobject]@{ What = ('the CRL under {0}' -f $box); Box = $box; Signed = $k.Signed; Due = $k.Due } }
+                catch { $bad = ('a CRL of {0} under {1} could not be read ({2}), so nothing shows whether the CA still works' -f $CaCn, $box, $_.Exception.Message) }
+            }
+        }
+    })
+    if ($bad) { return (& $stop $bad) }
+    $subjects = @($CaCertificates | Where-Object { $_ -is [byte[]] -and $_.Length -gt 1 } | ForEach-Object { (New-Object System.Security.Cryptography.X509Certificates.X509Certificate2 (, [byte[]]$_)).Subject } | Select-Object -Unique)
+    foreach ($o in @(([ADSI]('LDAP://CN=AIA,{0}' -f $pks)).Children)) {
+        foreach ($v in @($o.Properties['cACertificate'] | Where-Object { $_ -is [byte[]] -and $_.Length -gt 1 })) {
+            $c = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2 (, [byte[]]$v)
+            if ($subjects -ccontains $c.Issuer -and $c.Issuer -cne $c.Subject) { $seen += [pscustomobject]@{ What = ('the certificate of {0}' -f $c.Subject); Box = ''; Signed = $c.NotBefore.ToUniversalTime(); Due = [datetime]::MinValue } }
+        }
+    }
+    if ($seen.Count -eq 0) { [void]$lines.Add(('the directory holds no CRL of {0} and no certificate that it signed' -f $CaCn)); return (& $stop '') }
+    foreach ($s in $seen) { [void]$lines.Add(('{0} was signed on {1:yyyy-MM-dd HH:mm} UTC{2}' -f $s.What, $s.Signed, $(if ($s.Due -gt [datetime]::MinValue) { '; the next one is due on {0:yyyy-MM-dd HH:mm} UTC' -f $s.Due } else { '' }))) }
+    if ($null -ne $ServerGoneSince) {
+        $late = @($seen | Where-Object { $_.Signed -gt ([datetime]$ServerGoneSince).ToUniversalTime() } | Sort-Object Signed -Descending)
+        if ($late.Count -gt 0) { return (& $stop ('{0} was signed on {1:yyyy-MM-dd HH:mm} UTC, after the day you gave for the loss of its server: the CA works on another server' -f $late[0].What, $late[0].Signed)) }
+    }
+    $current = @($seen | Where-Object { $_.Due -gt $now.AddDays(-1) } | Sort-Object Signed -Descending)
+    foreach ($s in @($current | Where-Object { $_.Box -and $_.Box -ine ($CaHost -split '\.')[0] })) {
+        if (-not (Get-ShortNameProof $s.Box).Proven) { return (& $stop ('the CA publishes its CRL under {0} (signed on {1:yyyy-MM-dd HH:mm} UTC), and that server is not proven gone: the CA was moved there' -f $s.Box, $s.Signed)) }
+    }
+    if ($current.Count -gt 0 -and -not $LastCrlConfirmed) { return (& $stop ('{0} was signed on {1:yyyy-MM-dd HH:mm} UTC and the next one is only due on {2:yyyy-MM-dd HH:mm} UTC, so nothing shows yet that the CA stopped. Wait until that day has passed: a new CRL then means that the CA works on another server. Or run again with -LastCrlConfirmed when you know that the CA was not moved' -f $current[0].What, $current[0].Signed, $current[0].Due)) }
+    return (& $stop '')
 }
 # CA names in directory paths (RFC 4514): a name is escaped before it goes into a path, so a CA whose name holds a
 # comma, a plus sign or another special character is found under its own name, never under another one.
@@ -4850,6 +4938,9 @@ $caHost = [string]$o.Properties['dNSHostName'].Value
 $proof = Get-RetirementProof $caHost
 foreach ($l in $proof.Lines) { Write-Output ('Proof: ' + $l) }
 if (-not $proof.Proven) { Exit-Result 1 ('Result: not fixed - it is not proven that the host {0} of {1} is gone (see the lines "Proof:" above): a CA whose host only this computer cannot resolve or reach is not retired; uninstall the role on it instead. Nothing was changed.' -f $caHost, $CAName) }
+$life = Get-SignOfLife $cn $caHost $o.Properties['cACertificate']
+foreach ($l in $life.Lines) { Write-Output ('Sign of life: ' + $l) }
+if ($life.Stop) { Exit-Result 1 ('Result: not fixed - the server of {0} is gone, but that does not prove that the CA is: {1}. Nothing was changed.' -f $CAName, $life.Stop) }
 Write-Output ('Before: {0} is registered on {1}, which no longer exists (proven above)' -f $CAName, $caHost)
 # This object goes last: the removal scripts of the CA's AIA, CDP, KRA and NTAuth entries prove retirement from the host
 # name held here, and once it is gone the health check no longer names those entries as leftovers of a retired CA. Refused while any remains.
@@ -4939,6 +5030,11 @@ have no such name and the directory has no computer account for it; "this comput
 refuses while a CA certificate of the CA has not expired unless you confirm with -NoValidCertificateLeft that no certificate it issued
 is still valid. It writes every value of the object to files first. Remove the Enrollment Services object last (its host name is the
 proof).
+What it proves: that the server is gone, and that the directory shows no sign of life of the CA itself. A CA can be moved to another server
+with its name and its key, and then it is alive. So the script reads when the CRLs of this CA in the directory were signed, and which CA
+certificates it signed. It stops when one was signed after the day you give with -ServerGoneSince, when a current CRL stands under a
+server that is not proven gone, and while the newest CRL is not overdue (unless you confirm with -LastCrlConfirmed that the CA was not
+moved). It does not see a CRL that is published only on a web server: the health check reads those.
 Exit code: 0 = fixed, or nothing to do; 1 = not fixed, nothing was changed; 2 = stopped partway (the backup folder the script printed
 holds every value, and the printed undo line gives the objects back).
 Undo: the script prints the exact command at the end ("Undo: ..."): it re-creates the object from the backup with every value and its
@@ -4951,6 +5047,11 @@ param(
     [Parameter(Mandatory = $true)][string]$CAName,
     # Switch: you confirm that no certificate this CA issued is still valid (needed while its CA certificate has not expired).
     [switch]$NoValidCertificateLeft,
+    # Optional: the day on which the server of the CA was lost (yyyy-MM-dd). Anything the CA signed after it stops the script.
+    [Nullable[datetime]]$ServerGoneSince,
+    # Switch: you confirm that the CA was not moved to another server and that its newest CRL is its last one (needed while that CRL is
+    # not overdue).
+    [switch]$LastCrlConfirmed,
     # Folder for the export of the object (created when needed).
     [string]$BackupPath = (Join-Path $env:ProgramData ('MSPKI-HealthCheck\Backups\RP-38-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
 )
@@ -5003,6 +5104,84 @@ function Get-RetirementProof([string]$HostName) {
     [void]$lines.Add(('Global catalog: {0} computer account(s) named {1}; the domain controller''s own account {2}' -f $acc.Count, $h, $(if ($seen -gt 0) { 'found (the search sees computer accounts)' } else { 'NOT found (the search proves nothing)' })))
     $proven = ($nx -ge 1 -and $exists -eq 0 -and $acc.Count -eq 0 -and $seen -gt 0)
     return [pscustomobject]@{ Proven = $proven; Lines = @($lines) }
+}
+# A sign of life of the CA itself. The proof above is about the server only: a CA can move to another server with its name and its key,
+# and then it is alive. Read here, from the directory: every CRL kept for this CA name, under every host container, and every CA
+# certificate that names this CA as its issuer. A CRL counts by its name alone, without a check of its signature: a wrong one can only
+# stop this script. A CRL that is published only on a web server is not seen here; the health check reads those addresses.
+function Read-DerItem([byte[]]$B, [int]$At) {
+    $len = [int]$B[$At + 1]; $s = $At + 2
+    if ($len -ge 128) { $n = $len - 128; $len = 0; for ($i = 0; $i -lt $n; $i++) { $len = $len * 256 + $B[$s + $i] }; $s += $n }
+    return [pscustomobject]@{ Tag = [int]$B[$At]; Start = $s; End = $s + $len }
+}
+function ConvertFrom-DerTime([byte[]]$B, $Item) {
+    $t = [Text.Encoding]::ASCII.GetString($B, $Item.Start, $Item.End - $Item.Start)
+    if ($Item.Tag -eq 0x17) { $t = $(if ([int]$t.Substring(0, 2) -lt 50) { '20' } else { '19' }) + $t }
+    return [datetime]::ParseExact($t.Substring(0, 14), 'yyyyMMddHHmmss', [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]'AssumeUniversal, AdjustToUniversal')
+}
+# When a CRL was signed, and when the next one is due (its "next CRL publish" time, else the end of its validity).
+function Get-CrlDate([byte[]]$Crl) {
+    $tbs = Read-DerItem $Crl (Read-DerItem $Crl 0).Start
+    $p = $tbs.Start; $times = @()
+    while ($p -lt $tbs.End) { $x = Read-DerItem $Crl $p; if ($x.Tag -eq 0x17 -or $x.Tag -eq 0x18) { $times += (ConvertFrom-DerTime $Crl $x) } elseif ($times.Count -gt 0) { break }; $p = $x.End }
+    if ($times.Count -eq 0) { return $null }
+    $due = $(if ($times.Count -gt 1) { $times[1] } else { [datetime]::MaxValue })
+    $from = [math]::Max(0, $Crl.Length - 8192)
+    $i = [BitConverter]::ToString($Crl, $from).IndexOf('06-09-2B-06-01-04-01-82-37-15-04-04-')
+    if ($i -ge 0) { $o = Read-DerItem $Crl ($from + $i / 3 + 11); $due = ConvertFrom-DerTime $Crl (Read-DerItem $Crl $o.Start) }
+    return [pscustomobject]@{ Signed = $times[0]; Due = $due }
+}
+# The proof of Get-RetirementProof for a server of which only the short name is known (a CRL container is named that way): in every
+# domain of the forest.
+function Get-ShortNameProof([string]$ShortName) {
+    $lines = New-Object System.Collections.ArrayList; $all = $true
+    foreach ($dm in @([DirectoryServices.ActiveDirectory.Forest]::GetCurrentForest().Domains)) {
+        $pf = Get-RetirementProof ('{0}.{1}' -f $ShortName, $dm.Name)
+        foreach ($l in $pf.Lines) { [void]$lines.Add($l) }
+        if (-not $pf.Proven) { $all = $false }
+    }
+    # A container name is cut after 15 characters: then a longer name that begins with it would be the same server.
+    if ($ShortName.Length -ge 15) {
+        $sl = New-Object DirectoryServices.DirectorySearcher(([ADSI]('GC://' + [DirectoryServices.ActiveDirectory.Forest]::GetCurrentForest().Name)), ('(&(objectCategory=computer)(dNSHostName={0}*))' -f ($ShortName -replace '[^A-Za-z0-9-]', '')))
+        if (@($sl.FindAll()).Count -gt 0) { $all = $false; [void]$lines.Add(('Global catalog: a computer account begins with {0}' -f $ShortName)) }
+    }
+    return [pscustomobject]@{ Proven = $all; Lines = @($lines) }
+}
+# Returns { Stop (the reason to stop, or empty); Lines (what was read) }.
+function Get-SignOfLife([string]$CaCn, [string]$CaHost, $CaCertificates) {
+    $lines = New-Object System.Collections.ArrayList; $stop = { param($why) return [pscustomobject]@{ Stop = $why; Lines = @($lines) } }
+    $now = [datetime]::UtcNow; $bad = ''; $q = $CaCn -replace '\\', '\5c' -replace '\*', '\2a' -replace '\(', '\28' -replace '\)', '\29'
+    $sr = New-Object DirectoryServices.DirectorySearcher(([ADSI]('LDAP://CN=CDP,' + $pks)), ('(&(objectClass=cRLDistributionPoint)(|(cn={0})(cn={0}\28*\29)))' -f $q))
+    foreach ($n in 'distinguishedName', 'certificateRevocationList', 'deltaRevocationList') { [void]$sr.PropertiesToLoad.Add($n) }
+    $seen = @(foreach ($x in @($sr.FindAll())) {
+        $box = ([string]$x.Properties['distinguishedname'][0] -split '(?<!\\),')[1] -replace '^CN=', ''
+        foreach ($a in 'certificaterevocationlist', 'deltarevocationlist') {
+            foreach ($v in @($x.Properties[$a] | Where-Object { $_ -is [byte[]] -and $_.Length -gt 100 })) {
+                try { $k = Get-CrlDate $v; if ($null -eq $k) { $bad = ('a CRL of {0} under {1} holds no date, so nothing shows whether the CA still works' -f $CaCn, $box); continue }; [pscustomobject]@{ What = ('the CRL under {0}' -f $box); Box = $box; Signed = $k.Signed; Due = $k.Due } }
+                catch { $bad = ('a CRL of {0} under {1} could not be read ({2}), so nothing shows whether the CA still works' -f $CaCn, $box, $_.Exception.Message) }
+            }
+        }
+    })
+    if ($bad) { return (& $stop $bad) }
+    $subjects = @($CaCertificates | Where-Object { $_ -is [byte[]] -and $_.Length -gt 1 } | ForEach-Object { (New-Object System.Security.Cryptography.X509Certificates.X509Certificate2 (, [byte[]]$_)).Subject } | Select-Object -Unique)
+    foreach ($o in @(([ADSI]('LDAP://CN=AIA,{0}' -f $pks)).Children)) {
+        foreach ($v in @($o.Properties['cACertificate'] | Where-Object { $_ -is [byte[]] -and $_.Length -gt 1 })) {
+            $c = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2 (, [byte[]]$v)
+            if ($subjects -ccontains $c.Issuer -and $c.Issuer -cne $c.Subject) { $seen += [pscustomobject]@{ What = ('the certificate of {0}' -f $c.Subject); Box = ''; Signed = $c.NotBefore.ToUniversalTime(); Due = [datetime]::MinValue } }
+        }
+    }
+    if ($seen.Count -eq 0) { [void]$lines.Add(('the directory holds no CRL of {0} and no certificate that it signed' -f $CaCn)); return (& $stop '') }
+    foreach ($s in $seen) { [void]$lines.Add(('{0} was signed on {1:yyyy-MM-dd HH:mm} UTC{2}' -f $s.What, $s.Signed, $(if ($s.Due -gt [datetime]::MinValue) { '; the next one is due on {0:yyyy-MM-dd HH:mm} UTC' -f $s.Due } else { '' }))) }
+    if ($null -ne $ServerGoneSince) {
+        $late = @($seen | Where-Object { $_.Signed -gt ([datetime]$ServerGoneSince).ToUniversalTime() } | Sort-Object Signed -Descending)
+        if ($late.Count -gt 0) { return (& $stop ('{0} was signed on {1:yyyy-MM-dd HH:mm} UTC, after the day you gave for the loss of its server: the CA works on another server' -f $late[0].What, $late[0].Signed)) }
+    }
+    $current = @($seen | Where-Object { $_.Due -gt $now.AddDays(-1) } | Sort-Object Signed -Descending)
+    foreach ($s in @($current | Where-Object { $_.Box -and $_.Box -ine ($CaHost -split '\.')[0] })) {
+        if (-not (Get-ShortNameProof $s.Box).Proven) { return (& $stop ('the CA publishes its CRL under {0} (signed on {1:yyyy-MM-dd HH:mm} UTC), and that server is not proven gone: the CA was moved there' -f $s.Box, $s.Signed)) }
+    }
+    if ($current.Count -gt 0 -and -not $LastCrlConfirmed) { return (& $stop ('{0} was signed on {1:yyyy-MM-dd HH:mm} UTC and the next one is only due on {2:yyyy-MM-dd HH:mm} UTC, so nothing shows yet that the CA stopped. Wait until that day has passed: a new CRL then means that the CA works on another server. Or run again with -LastCrlConfirmed when you know that the CA was not moved' -f $current[0].What, $current[0].Signed, $current[0].Due)) }
+    return (& $stop '')
 }
 # CA names in directory paths (RFC 4514): a name is escaped before it goes into a path, so a CA whose name holds a
 # comma, a plus sign or another special character is found under its own name, never under another one.
@@ -5076,6 +5255,9 @@ $eo = $hits[0].GetDirectoryEntry(); $caHost = [string]$eo.Properties['dNSHostNam
 $proof = Get-RetirementProof $caHost
 foreach ($l in $proof.Lines) { Write-Output ('Proof: ' + $l) }
 if (-not $proof.Proven) { Exit-Result 1 ('Result: not fixed - it is not proven that the host {0} of {1} is gone (see the lines "Proof:" above): a CA whose host only this computer cannot resolve or reach is not retired. Nothing was changed.' -f $caHost, $CAName) }
+$life = Get-SignOfLife $cn $caHost $esCerts
+foreach ($l in $life.Lines) { Write-Output ('Sign of life: ' + $l) }
+if ($life.Stop) { Exit-Result 1 ('Result: not fixed - the server of {0} is gone, but that does not prove that the CA is: {1}. Nothing was changed.' -f $CAName, $life.Stop) }
 Write-Output ('Before: {0} is registered on {1}, which no longer exists (proven above)' -f $CAName, $caHost)
 $aiaPath = Get-AdsPath ('{0},CN=AIA,{1}' -f $rdn, $pks); if ([ADSI]::Exists($aiaPath)) { $aia = @(([ADSI]$aiaPath).Properties['cACertificate']) } else { $aia = @() }
 $live = @(@($aia) + @($esCerts) | Where-Object { $_ -is [byte[]] -and $_.Length -gt 1 } | ForEach-Object { New-Object System.Security.Cryptography.X509Certificates.X509Certificate2 (,[byte[]]$_) } | Where-Object { $_.NotAfter -gt (Get-Date) } | Sort-Object NotAfter -Descending)
@@ -5155,11 +5337,16 @@ Why the fix works: once no certificate of the CA can be valid, nobody reads its 
 container (and the container when it is empty) ends the leftover.
 Safety: it acts only when the host that the CA's Enrollment Services object names is proven gone (the DNS servers of its own domain
 have no such name and the directory has no computer account for it; "this computer cannot resolve or reach it" is never enough) and
-the CDP container is that host's; it refuses while a CA certificate of the CA has not expired unless you confirm with
+the CDP container is that host's, or that of an earlier server of the CA that is proven gone in the same way; it refuses while a CA certificate of the CA has not expired unless you confirm with
 -NoValidCertificateLeft that no certificate it issued is still valid. It takes every CDP object of the CA in that container: the one
 named after the CA and those of earlier CA keys ("CA(1)", "CA(2)" ...); objects of the CA under another host container are named and
 left alone. It writes every value of each object (base and delta CRL) to files first and removes the host container only when it is
 empty. Remove the Enrollment Services object last (its host name is the proof).
+What it proves: that the server is gone, and that the directory shows no sign of life of the CA itself. A CA can be moved to another server
+with its name and its key, and then it is alive. So the script reads when the CRLs of this CA in the directory were signed, and which CA
+certificates it signed. It stops when one was signed after the day you give with -ServerGoneSince, when a current CRL stands under a
+server that is not proven gone, and while the newest CRL is not overdue (unless you confirm with -LastCrlConfirmed that the CA was not
+moved). It does not see a CRL that is published only on a web server: the health check reads those.
 Exit code: 0 = fixed, or nothing to do; 1 = not fixed, nothing was changed; 2 = stopped partway (the backup folder the script printed
 holds every value, and the printed undo line gives the objects back).
 Undo: the script prints the exact command at the end ("Undo: ..."): it re-creates the container when it was removed and every object
@@ -5175,6 +5362,11 @@ param(
     [Parameter(Mandatory = $true)][string]$HostName,
     # Switch: you confirm that no certificate this CA issued is still valid (needed while its CA certificate has not expired).
     [switch]$NoValidCertificateLeft,
+    # Optional: the day on which the server of the CA was lost (yyyy-MM-dd). Anything the CA signed after it stops the script.
+    [Nullable[datetime]]$ServerGoneSince,
+    # Switch: you confirm that the CA was not moved to another server and that its newest CRL is its last one (needed while that CRL is
+    # not overdue).
+    [switch]$LastCrlConfirmed,
     # Folder for the export of the object (created when needed).
     [string]$BackupPath = (Join-Path $env:ProgramData ('MSPKI-HealthCheck\Backups\RP-39-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
 )
@@ -5227,6 +5419,84 @@ function Get-RetirementProof([string]$HostName) {
     [void]$lines.Add(('Global catalog: {0} computer account(s) named {1}; the domain controller''s own account {2}' -f $acc.Count, $h, $(if ($seen -gt 0) { 'found (the search sees computer accounts)' } else { 'NOT found (the search proves nothing)' })))
     $proven = ($nx -ge 1 -and $exists -eq 0 -and $acc.Count -eq 0 -and $seen -gt 0)
     return [pscustomobject]@{ Proven = $proven; Lines = @($lines) }
+}
+# A sign of life of the CA itself. The proof above is about the server only: a CA can move to another server with its name and its key,
+# and then it is alive. Read here, from the directory: every CRL kept for this CA name, under every host container, and every CA
+# certificate that names this CA as its issuer. A CRL counts by its name alone, without a check of its signature: a wrong one can only
+# stop this script. A CRL that is published only on a web server is not seen here; the health check reads those addresses.
+function Read-DerItem([byte[]]$B, [int]$At) {
+    $len = [int]$B[$At + 1]; $s = $At + 2
+    if ($len -ge 128) { $n = $len - 128; $len = 0; for ($i = 0; $i -lt $n; $i++) { $len = $len * 256 + $B[$s + $i] }; $s += $n }
+    return [pscustomobject]@{ Tag = [int]$B[$At]; Start = $s; End = $s + $len }
+}
+function ConvertFrom-DerTime([byte[]]$B, $Item) {
+    $t = [Text.Encoding]::ASCII.GetString($B, $Item.Start, $Item.End - $Item.Start)
+    if ($Item.Tag -eq 0x17) { $t = $(if ([int]$t.Substring(0, 2) -lt 50) { '20' } else { '19' }) + $t }
+    return [datetime]::ParseExact($t.Substring(0, 14), 'yyyyMMddHHmmss', [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]'AssumeUniversal, AdjustToUniversal')
+}
+# When a CRL was signed, and when the next one is due (its "next CRL publish" time, else the end of its validity).
+function Get-CrlDate([byte[]]$Crl) {
+    $tbs = Read-DerItem $Crl (Read-DerItem $Crl 0).Start
+    $p = $tbs.Start; $times = @()
+    while ($p -lt $tbs.End) { $x = Read-DerItem $Crl $p; if ($x.Tag -eq 0x17 -or $x.Tag -eq 0x18) { $times += (ConvertFrom-DerTime $Crl $x) } elseif ($times.Count -gt 0) { break }; $p = $x.End }
+    if ($times.Count -eq 0) { return $null }
+    $due = $(if ($times.Count -gt 1) { $times[1] } else { [datetime]::MaxValue })
+    $from = [math]::Max(0, $Crl.Length - 8192)
+    $i = [BitConverter]::ToString($Crl, $from).IndexOf('06-09-2B-06-01-04-01-82-37-15-04-04-')
+    if ($i -ge 0) { $o = Read-DerItem $Crl ($from + $i / 3 + 11); $due = ConvertFrom-DerTime $Crl (Read-DerItem $Crl $o.Start) }
+    return [pscustomobject]@{ Signed = $times[0]; Due = $due }
+}
+# The proof of Get-RetirementProof for a server of which only the short name is known (a CRL container is named that way): in every
+# domain of the forest.
+function Get-ShortNameProof([string]$ShortName) {
+    $lines = New-Object System.Collections.ArrayList; $all = $true
+    foreach ($dm in @([DirectoryServices.ActiveDirectory.Forest]::GetCurrentForest().Domains)) {
+        $pf = Get-RetirementProof ('{0}.{1}' -f $ShortName, $dm.Name)
+        foreach ($l in $pf.Lines) { [void]$lines.Add($l) }
+        if (-not $pf.Proven) { $all = $false }
+    }
+    # A container name is cut after 15 characters: then a longer name that begins with it would be the same server.
+    if ($ShortName.Length -ge 15) {
+        $sl = New-Object DirectoryServices.DirectorySearcher(([ADSI]('GC://' + [DirectoryServices.ActiveDirectory.Forest]::GetCurrentForest().Name)), ('(&(objectCategory=computer)(dNSHostName={0}*))' -f ($ShortName -replace '[^A-Za-z0-9-]', '')))
+        if (@($sl.FindAll()).Count -gt 0) { $all = $false; [void]$lines.Add(('Global catalog: a computer account begins with {0}' -f $ShortName)) }
+    }
+    return [pscustomobject]@{ Proven = $all; Lines = @($lines) }
+}
+# Returns { Stop (the reason to stop, or empty); Lines (what was read) }.
+function Get-SignOfLife([string]$CaCn, [string]$CaHost, $CaCertificates) {
+    $lines = New-Object System.Collections.ArrayList; $stop = { param($why) return [pscustomobject]@{ Stop = $why; Lines = @($lines) } }
+    $now = [datetime]::UtcNow; $bad = ''; $q = $CaCn -replace '\\', '\5c' -replace '\*', '\2a' -replace '\(', '\28' -replace '\)', '\29'
+    $sr = New-Object DirectoryServices.DirectorySearcher(([ADSI]('LDAP://CN=CDP,' + $pks)), ('(&(objectClass=cRLDistributionPoint)(|(cn={0})(cn={0}\28*\29)))' -f $q))
+    foreach ($n in 'distinguishedName', 'certificateRevocationList', 'deltaRevocationList') { [void]$sr.PropertiesToLoad.Add($n) }
+    $seen = @(foreach ($x in @($sr.FindAll())) {
+        $box = ([string]$x.Properties['distinguishedname'][0] -split '(?<!\\),')[1] -replace '^CN=', ''
+        foreach ($a in 'certificaterevocationlist', 'deltarevocationlist') {
+            foreach ($v in @($x.Properties[$a] | Where-Object { $_ -is [byte[]] -and $_.Length -gt 100 })) {
+                try { $k = Get-CrlDate $v; if ($null -eq $k) { $bad = ('a CRL of {0} under {1} holds no date, so nothing shows whether the CA still works' -f $CaCn, $box); continue }; [pscustomobject]@{ What = ('the CRL under {0}' -f $box); Box = $box; Signed = $k.Signed; Due = $k.Due } }
+                catch { $bad = ('a CRL of {0} under {1} could not be read ({2}), so nothing shows whether the CA still works' -f $CaCn, $box, $_.Exception.Message) }
+            }
+        }
+    })
+    if ($bad) { return (& $stop $bad) }
+    $subjects = @($CaCertificates | Where-Object { $_ -is [byte[]] -and $_.Length -gt 1 } | ForEach-Object { (New-Object System.Security.Cryptography.X509Certificates.X509Certificate2 (, [byte[]]$_)).Subject } | Select-Object -Unique)
+    foreach ($o in @(([ADSI]('LDAP://CN=AIA,{0}' -f $pks)).Children)) {
+        foreach ($v in @($o.Properties['cACertificate'] | Where-Object { $_ -is [byte[]] -and $_.Length -gt 1 })) {
+            $c = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2 (, [byte[]]$v)
+            if ($subjects -ccontains $c.Issuer -and $c.Issuer -cne $c.Subject) { $seen += [pscustomobject]@{ What = ('the certificate of {0}' -f $c.Subject); Box = ''; Signed = $c.NotBefore.ToUniversalTime(); Due = [datetime]::MinValue } }
+        }
+    }
+    if ($seen.Count -eq 0) { [void]$lines.Add(('the directory holds no CRL of {0} and no certificate that it signed' -f $CaCn)); return (& $stop '') }
+    foreach ($s in $seen) { [void]$lines.Add(('{0} was signed on {1:yyyy-MM-dd HH:mm} UTC{2}' -f $s.What, $s.Signed, $(if ($s.Due -gt [datetime]::MinValue) { '; the next one is due on {0:yyyy-MM-dd HH:mm} UTC' -f $s.Due } else { '' }))) }
+    if ($null -ne $ServerGoneSince) {
+        $late = @($seen | Where-Object { $_.Signed -gt ([datetime]$ServerGoneSince).ToUniversalTime() } | Sort-Object Signed -Descending)
+        if ($late.Count -gt 0) { return (& $stop ('{0} was signed on {1:yyyy-MM-dd HH:mm} UTC, after the day you gave for the loss of its server: the CA works on another server' -f $late[0].What, $late[0].Signed)) }
+    }
+    $current = @($seen | Where-Object { $_.Due -gt $now.AddDays(-1) } | Sort-Object Signed -Descending)
+    foreach ($s in @($current | Where-Object { $_.Box -and $_.Box -ine ($CaHost -split '\.')[0] })) {
+        if (-not (Get-ShortNameProof $s.Box).Proven) { return (& $stop ('the CA publishes its CRL under {0} (signed on {1:yyyy-MM-dd HH:mm} UTC), and that server is not proven gone: the CA was moved there' -f $s.Box, $s.Signed)) }
+    }
+    if ($current.Count -gt 0 -and -not $LastCrlConfirmed) { return (& $stop ('{0} was signed on {1:yyyy-MM-dd HH:mm} UTC and the next one is only due on {2:yyyy-MM-dd HH:mm} UTC, so nothing shows yet that the CA stopped. Wait until that day has passed: a new CRL then means that the CA works on another server. Or run again with -LastCrlConfirmed when you know that the CA was not moved' -f $current[0].What, $current[0].Signed, $current[0].Due)) }
+    return (& $stop '')
 }
 # CA names in directory paths (RFC 4514): a name is escaped before it goes into a path, so a CA whose name holds a
 # comma, a plus sign or another special character is found under its own name, never under another one.
@@ -5316,8 +5586,17 @@ $eo = $hits[0].GetDirectoryEntry(); $caHost = [string]$eo.Properties['dNSHostNam
 $proof = Get-RetirementProof $caHost
 foreach ($l in $proof.Lines) { Write-Output ('Proof: ' + $l) }
 if (-not $proof.Proven) { Exit-Result 1 ('Result: not fixed - it is not proven that the host {0} of {1} is gone (see the lines "Proof:" above): a CA whose host only this computer cannot resolve or reach is not retired. Nothing was changed.' -f $caHost, $CAName) }
+$life = Get-SignOfLife $cn $caHost $esCerts
+foreach ($l in $life.Lines) { Write-Output ('Sign of life: ' + $l) }
+if ($life.Stop) { Exit-Result 1 ('Result: not fixed - the server of {0} is gone, but that does not prove that the CA is: {1}. Nothing was changed.' -f $CAName, $life.Stop) }
 Write-Output ('Before: {0} is registered on {1}, which no longer exists (proven above)' -f $CAName, $caHost)
-if ($HostName -ine ($caHost -split '\.')[0]) { Exit-Result 1 ('Result: not fixed - the CDP container {0} is not the container of the host {1} that {2} is registered on: check the names. Nothing was changed.' -f $HostName, $caHost, $CAName) }
+# The container of another server than the one the CA names now: an earlier server of a CA that was moved. It must be proven gone as well.
+if ($HostName -ine ($caHost -split '\.')[0]) {
+    $old = Get-ShortNameProof $HostName
+    foreach ($l in $old.Lines) { Write-Output ('Proof ({0}): {1}' -f $HostName, $l) }
+    if (-not $old.Proven) { Exit-Result 1 ('Result: not fixed - the CDP container {0} is not the container of the host {1} that {2} is registered on, and it is not proven that the server {0} is gone (see the lines "Proof" above). Nothing was changed.' -f $HostName, $caHost, $CAName) }
+    Write-Output ('Before: {0} is the container of an earlier server of {1}, which no longer exists either (proven above)' -f $HostName, $CAName)
+}
 $aiaPath = Get-AdsPath ('{0},CN=AIA,{1}' -f $rdn, $pks); if ([ADSI]::Exists($aiaPath)) { $aia = @(([ADSI]$aiaPath).Properties['cACertificate']) } else { $aia = @() }
 $live = @(@($aia) + @($esCerts) | Where-Object { $_ -is [byte[]] -and $_.Length -gt 1 } | ForEach-Object { New-Object System.Security.Cryptography.X509Certificates.X509Certificate2 (,[byte[]]$_) } | Where-Object { $_.NotAfter -gt (Get-Date) } | Sort-Object NotAfter -Descending)
 if ($live.Count -gt 0 -and -not $NoValidCertificateLeft) { Exit-Result 1 ('Result: not fixed - a CA certificate of {0} is valid until {1:yyyy-MM-dd}, so certificates it issued may still be valid and need these entries. Run again with -NoValidCertificateLeft only when you know that no certificate it issued is still valid. Nothing was changed.' -f $CAName, $live[0].NotAfter) }
@@ -5402,6 +5681,11 @@ object. Removing it ends the leftover.
 Safety: it acts only when the host that the CA's Enrollment Services object names is proven gone (the DNS servers of its own domain
 have no such name and the directory has no computer account for it; "this computer cannot resolve or reach it" is never enough). It
 writes every value of the object to files first. Remove the Enrollment Services object last (its host name is the proof).
+What it proves: that the server is gone, and that the directory shows no sign of life of the CA itself. A CA can be moved to another server
+with its name and its key, and then it is alive. So the script reads when the CRLs of this CA in the directory were signed, and which CA
+certificates it signed. It stops when one was signed after the day you give with -ServerGoneSince, when a current CRL stands under a
+server that is not proven gone, and while the newest CRL is not overdue (unless you confirm with -LastCrlConfirmed that the CA was not
+moved). It does not see a CRL that is published only on a web server: the health check reads those.
 Exit code: 0 = fixed, or nothing to do; 1 = not fixed, nothing was changed; 2 = stopped partway (the backup folder the script printed
 holds every value, and the printed undo line gives the objects back).
 Undo: the script prints the exact command at the end ("Undo: ..."): it re-creates the object from the backup with every value and its
@@ -5412,6 +5696,11 @@ undo can give back (the GUID and the creation and change stamps that the directo
 param(
     # The CA's name (the object's name), from the finding.
     [Parameter(Mandatory = $true)][string]$CAName,
+    # Optional: the day on which the server of the CA was lost (yyyy-MM-dd). Anything the CA signed after it stops the script.
+    [Nullable[datetime]]$ServerGoneSince,
+    # Switch: you confirm that the CA was not moved to another server and that its newest CRL is its last one (needed while that CRL is
+    # not overdue).
+    [switch]$LastCrlConfirmed,
     # Folder for the export of the object (created when needed).
     [string]$BackupPath = (Join-Path $env:ProgramData ('MSPKI-HealthCheck\Backups\RP-40-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
 )
@@ -5464,6 +5753,84 @@ function Get-RetirementProof([string]$HostName) {
     [void]$lines.Add(('Global catalog: {0} computer account(s) named {1}; the domain controller''s own account {2}' -f $acc.Count, $h, $(if ($seen -gt 0) { 'found (the search sees computer accounts)' } else { 'NOT found (the search proves nothing)' })))
     $proven = ($nx -ge 1 -and $exists -eq 0 -and $acc.Count -eq 0 -and $seen -gt 0)
     return [pscustomobject]@{ Proven = $proven; Lines = @($lines) }
+}
+# A sign of life of the CA itself. The proof above is about the server only: a CA can move to another server with its name and its key,
+# and then it is alive. Read here, from the directory: every CRL kept for this CA name, under every host container, and every CA
+# certificate that names this CA as its issuer. A CRL counts by its name alone, without a check of its signature: a wrong one can only
+# stop this script. A CRL that is published only on a web server is not seen here; the health check reads those addresses.
+function Read-DerItem([byte[]]$B, [int]$At) {
+    $len = [int]$B[$At + 1]; $s = $At + 2
+    if ($len -ge 128) { $n = $len - 128; $len = 0; for ($i = 0; $i -lt $n; $i++) { $len = $len * 256 + $B[$s + $i] }; $s += $n }
+    return [pscustomobject]@{ Tag = [int]$B[$At]; Start = $s; End = $s + $len }
+}
+function ConvertFrom-DerTime([byte[]]$B, $Item) {
+    $t = [Text.Encoding]::ASCII.GetString($B, $Item.Start, $Item.End - $Item.Start)
+    if ($Item.Tag -eq 0x17) { $t = $(if ([int]$t.Substring(0, 2) -lt 50) { '20' } else { '19' }) + $t }
+    return [datetime]::ParseExact($t.Substring(0, 14), 'yyyyMMddHHmmss', [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]'AssumeUniversal, AdjustToUniversal')
+}
+# When a CRL was signed, and when the next one is due (its "next CRL publish" time, else the end of its validity).
+function Get-CrlDate([byte[]]$Crl) {
+    $tbs = Read-DerItem $Crl (Read-DerItem $Crl 0).Start
+    $p = $tbs.Start; $times = @()
+    while ($p -lt $tbs.End) { $x = Read-DerItem $Crl $p; if ($x.Tag -eq 0x17 -or $x.Tag -eq 0x18) { $times += (ConvertFrom-DerTime $Crl $x) } elseif ($times.Count -gt 0) { break }; $p = $x.End }
+    if ($times.Count -eq 0) { return $null }
+    $due = $(if ($times.Count -gt 1) { $times[1] } else { [datetime]::MaxValue })
+    $from = [math]::Max(0, $Crl.Length - 8192)
+    $i = [BitConverter]::ToString($Crl, $from).IndexOf('06-09-2B-06-01-04-01-82-37-15-04-04-')
+    if ($i -ge 0) { $o = Read-DerItem $Crl ($from + $i / 3 + 11); $due = ConvertFrom-DerTime $Crl (Read-DerItem $Crl $o.Start) }
+    return [pscustomobject]@{ Signed = $times[0]; Due = $due }
+}
+# The proof of Get-RetirementProof for a server of which only the short name is known (a CRL container is named that way): in every
+# domain of the forest.
+function Get-ShortNameProof([string]$ShortName) {
+    $lines = New-Object System.Collections.ArrayList; $all = $true
+    foreach ($dm in @([DirectoryServices.ActiveDirectory.Forest]::GetCurrentForest().Domains)) {
+        $pf = Get-RetirementProof ('{0}.{1}' -f $ShortName, $dm.Name)
+        foreach ($l in $pf.Lines) { [void]$lines.Add($l) }
+        if (-not $pf.Proven) { $all = $false }
+    }
+    # A container name is cut after 15 characters: then a longer name that begins with it would be the same server.
+    if ($ShortName.Length -ge 15) {
+        $sl = New-Object DirectoryServices.DirectorySearcher(([ADSI]('GC://' + [DirectoryServices.ActiveDirectory.Forest]::GetCurrentForest().Name)), ('(&(objectCategory=computer)(dNSHostName={0}*))' -f ($ShortName -replace '[^A-Za-z0-9-]', '')))
+        if (@($sl.FindAll()).Count -gt 0) { $all = $false; [void]$lines.Add(('Global catalog: a computer account begins with {0}' -f $ShortName)) }
+    }
+    return [pscustomobject]@{ Proven = $all; Lines = @($lines) }
+}
+# Returns { Stop (the reason to stop, or empty); Lines (what was read) }.
+function Get-SignOfLife([string]$CaCn, [string]$CaHost, $CaCertificates) {
+    $lines = New-Object System.Collections.ArrayList; $stop = { param($why) return [pscustomobject]@{ Stop = $why; Lines = @($lines) } }
+    $now = [datetime]::UtcNow; $bad = ''; $q = $CaCn -replace '\\', '\5c' -replace '\*', '\2a' -replace '\(', '\28' -replace '\)', '\29'
+    $sr = New-Object DirectoryServices.DirectorySearcher(([ADSI]('LDAP://CN=CDP,' + $pks)), ('(&(objectClass=cRLDistributionPoint)(|(cn={0})(cn={0}\28*\29)))' -f $q))
+    foreach ($n in 'distinguishedName', 'certificateRevocationList', 'deltaRevocationList') { [void]$sr.PropertiesToLoad.Add($n) }
+    $seen = @(foreach ($x in @($sr.FindAll())) {
+        $box = ([string]$x.Properties['distinguishedname'][0] -split '(?<!\\),')[1] -replace '^CN=', ''
+        foreach ($a in 'certificaterevocationlist', 'deltarevocationlist') {
+            foreach ($v in @($x.Properties[$a] | Where-Object { $_ -is [byte[]] -and $_.Length -gt 100 })) {
+                try { $k = Get-CrlDate $v; if ($null -eq $k) { $bad = ('a CRL of {0} under {1} holds no date, so nothing shows whether the CA still works' -f $CaCn, $box); continue }; [pscustomobject]@{ What = ('the CRL under {0}' -f $box); Box = $box; Signed = $k.Signed; Due = $k.Due } }
+                catch { $bad = ('a CRL of {0} under {1} could not be read ({2}), so nothing shows whether the CA still works' -f $CaCn, $box, $_.Exception.Message) }
+            }
+        }
+    })
+    if ($bad) { return (& $stop $bad) }
+    $subjects = @($CaCertificates | Where-Object { $_ -is [byte[]] -and $_.Length -gt 1 } | ForEach-Object { (New-Object System.Security.Cryptography.X509Certificates.X509Certificate2 (, [byte[]]$_)).Subject } | Select-Object -Unique)
+    foreach ($o in @(([ADSI]('LDAP://CN=AIA,{0}' -f $pks)).Children)) {
+        foreach ($v in @($o.Properties['cACertificate'] | Where-Object { $_ -is [byte[]] -and $_.Length -gt 1 })) {
+            $c = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2 (, [byte[]]$v)
+            if ($subjects -ccontains $c.Issuer -and $c.Issuer -cne $c.Subject) { $seen += [pscustomobject]@{ What = ('the certificate of {0}' -f $c.Subject); Box = ''; Signed = $c.NotBefore.ToUniversalTime(); Due = [datetime]::MinValue } }
+        }
+    }
+    if ($seen.Count -eq 0) { [void]$lines.Add(('the directory holds no CRL of {0} and no certificate that it signed' -f $CaCn)); return (& $stop '') }
+    foreach ($s in $seen) { [void]$lines.Add(('{0} was signed on {1:yyyy-MM-dd HH:mm} UTC{2}' -f $s.What, $s.Signed, $(if ($s.Due -gt [datetime]::MinValue) { '; the next one is due on {0:yyyy-MM-dd HH:mm} UTC' -f $s.Due } else { '' }))) }
+    if ($null -ne $ServerGoneSince) {
+        $late = @($seen | Where-Object { $_.Signed -gt ([datetime]$ServerGoneSince).ToUniversalTime() } | Sort-Object Signed -Descending)
+        if ($late.Count -gt 0) { return (& $stop ('{0} was signed on {1:yyyy-MM-dd HH:mm} UTC, after the day you gave for the loss of its server: the CA works on another server' -f $late[0].What, $late[0].Signed)) }
+    }
+    $current = @($seen | Where-Object { $_.Due -gt $now.AddDays(-1) } | Sort-Object Signed -Descending)
+    foreach ($s in @($current | Where-Object { $_.Box -and $_.Box -ine ($CaHost -split '\.')[0] })) {
+        if (-not (Get-ShortNameProof $s.Box).Proven) { return (& $stop ('the CA publishes its CRL under {0} (signed on {1:yyyy-MM-dd HH:mm} UTC), and that server is not proven gone: the CA was moved there' -f $s.Box, $s.Signed)) }
+    }
+    if ($current.Count -gt 0 -and -not $LastCrlConfirmed) { return (& $stop ('{0} was signed on {1:yyyy-MM-dd HH:mm} UTC and the next one is only due on {2:yyyy-MM-dd HH:mm} UTC, so nothing shows yet that the CA stopped. Wait until that day has passed: a new CRL then means that the CA works on another server. Or run again with -LastCrlConfirmed when you know that the CA was not moved' -f $current[0].What, $current[0].Signed, $current[0].Due)) }
+    return (& $stop '')
 }
 # CA names in directory paths (RFC 4514): a name is escaped before it goes into a path, so a CA whose name holds a
 # comma, a plus sign or another special character is found under its own name, never under another one.
@@ -5537,6 +5904,9 @@ $eo = $hits[0].GetDirectoryEntry(); $caHost = [string]$eo.Properties['dNSHostNam
 $proof = Get-RetirementProof $caHost
 foreach ($l in $proof.Lines) { Write-Output ('Proof: ' + $l) }
 if (-not $proof.Proven) { Exit-Result 1 ('Result: not fixed - it is not proven that the host {0} of {1} is gone (see the lines "Proof:" above): a CA whose host only this computer cannot resolve or reach is not retired. Nothing was changed.' -f $caHost, $CAName) }
+$life = Get-SignOfLife $cn $caHost $esCerts
+foreach ($l in $life.Lines) { Write-Output ('Sign of life: ' + $l) }
+if ($life.Stop) { Exit-Result 1 ('Result: not fixed - the server of {0} is gone, but that does not prove that the CA is: {1}. Nothing was changed.' -f $CAName, $life.Stop) }
 Write-Output ('Before: {0} is registered on {1}, which no longer exists (proven above)' -f $CAName, $caHost)
 # What the undo gives back, and what no undo can: named here, before anything is changed.
 $records = New-Object System.Collections.ArrayList
@@ -5613,6 +5983,11 @@ when it has the same name and the same key. Any other certificate is refused, al
 the Enterprise CA object away, and with it the proof. It refuses while the certificate is valid unless you confirm with
 -NoValidCertificateLeft, and while it is the only certificate on the list (the directory does not accept an empty list), and writes every
 NTAuth certificate to a file first. Run it before the Enterprise CA object is removed (its host name is the proof).
+What it proves: that the server is gone, and that the directory shows no sign of life of the CA itself. A CA can be moved to another server
+with its name and its key, and then it is alive. So the script reads when the CRLs of this CA in the directory were signed, and which CA
+certificates it signed. It stops when one was signed after the day you give with -ServerGoneSince, when a current CRL stands under a
+server that is not proven gone, and while the newest CRL is not overdue (unless you confirm with -LastCrlConfirmed that the CA was not
+moved). It does not see a CRL that is published only on a web server: the health check reads those.
 Exit code: 0 = fixed, or nothing to do; 1 = not fixed, nothing was changed; 2 = stopped partway (the state before the change is in the
 printed backup folder).
 Undo: the script prints the exact command at the end ("Undo: ..."): it adds the certificate to NTAuth again.
@@ -5623,6 +5998,11 @@ param(
     [Parameter(Mandatory = $true)][string]$Thumbprint,
     # Switch: you confirm that no certificate this CA issued is still valid (needed while the CA certificate has not expired).
     [switch]$NoValidCertificateLeft,
+    # Optional: the day on which the server of the CA was lost (yyyy-MM-dd). Anything the CA signed after it stops the script.
+    [Nullable[datetime]]$ServerGoneSince,
+    # Switch: you confirm that the CA was not moved to another server and that its newest CRL is its last one (needed while that CRL is
+    # not overdue).
+    [switch]$LastCrlConfirmed,
     # Folder for the NTAuth export (created when needed).
     [string]$BackupPath = (Join-Path $env:ProgramData ('MSPKI-HealthCheck\Backups\RP-41-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
 )
@@ -5676,6 +6056,84 @@ function Get-RetirementProof([string]$HostName) {
     $proven = ($nx -ge 1 -and $exists -eq 0 -and $acc.Count -eq 0 -and $seen -gt 0)
     return [pscustomobject]@{ Proven = $proven; Lines = @($lines) }
 }
+# A sign of life of the CA itself. The proof above is about the server only: a CA can move to another server with its name and its key,
+# and then it is alive. Read here, from the directory: every CRL kept for this CA name, under every host container, and every CA
+# certificate that names this CA as its issuer. A CRL counts by its name alone, without a check of its signature: a wrong one can only
+# stop this script. A CRL that is published only on a web server is not seen here; the health check reads those addresses.
+function Read-DerItem([byte[]]$B, [int]$At) {
+    $len = [int]$B[$At + 1]; $s = $At + 2
+    if ($len -ge 128) { $n = $len - 128; $len = 0; for ($i = 0; $i -lt $n; $i++) { $len = $len * 256 + $B[$s + $i] }; $s += $n }
+    return [pscustomobject]@{ Tag = [int]$B[$At]; Start = $s; End = $s + $len }
+}
+function ConvertFrom-DerTime([byte[]]$B, $Item) {
+    $t = [Text.Encoding]::ASCII.GetString($B, $Item.Start, $Item.End - $Item.Start)
+    if ($Item.Tag -eq 0x17) { $t = $(if ([int]$t.Substring(0, 2) -lt 50) { '20' } else { '19' }) + $t }
+    return [datetime]::ParseExact($t.Substring(0, 14), 'yyyyMMddHHmmss', [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]'AssumeUniversal, AdjustToUniversal')
+}
+# When a CRL was signed, and when the next one is due (its "next CRL publish" time, else the end of its validity).
+function Get-CrlDate([byte[]]$Crl) {
+    $tbs = Read-DerItem $Crl (Read-DerItem $Crl 0).Start
+    $p = $tbs.Start; $times = @()
+    while ($p -lt $tbs.End) { $x = Read-DerItem $Crl $p; if ($x.Tag -eq 0x17 -or $x.Tag -eq 0x18) { $times += (ConvertFrom-DerTime $Crl $x) } elseif ($times.Count -gt 0) { break }; $p = $x.End }
+    if ($times.Count -eq 0) { return $null }
+    $due = $(if ($times.Count -gt 1) { $times[1] } else { [datetime]::MaxValue })
+    $from = [math]::Max(0, $Crl.Length - 8192)
+    $i = [BitConverter]::ToString($Crl, $from).IndexOf('06-09-2B-06-01-04-01-82-37-15-04-04-')
+    if ($i -ge 0) { $o = Read-DerItem $Crl ($from + $i / 3 + 11); $due = ConvertFrom-DerTime $Crl (Read-DerItem $Crl $o.Start) }
+    return [pscustomobject]@{ Signed = $times[0]; Due = $due }
+}
+# The proof of Get-RetirementProof for a server of which only the short name is known (a CRL container is named that way): in every
+# domain of the forest.
+function Get-ShortNameProof([string]$ShortName) {
+    $lines = New-Object System.Collections.ArrayList; $all = $true
+    foreach ($dm in @([DirectoryServices.ActiveDirectory.Forest]::GetCurrentForest().Domains)) {
+        $pf = Get-RetirementProof ('{0}.{1}' -f $ShortName, $dm.Name)
+        foreach ($l in $pf.Lines) { [void]$lines.Add($l) }
+        if (-not $pf.Proven) { $all = $false }
+    }
+    # A container name is cut after 15 characters: then a longer name that begins with it would be the same server.
+    if ($ShortName.Length -ge 15) {
+        $sl = New-Object DirectoryServices.DirectorySearcher(([ADSI]('GC://' + [DirectoryServices.ActiveDirectory.Forest]::GetCurrentForest().Name)), ('(&(objectCategory=computer)(dNSHostName={0}*))' -f ($ShortName -replace '[^A-Za-z0-9-]', '')))
+        if (@($sl.FindAll()).Count -gt 0) { $all = $false; [void]$lines.Add(('Global catalog: a computer account begins with {0}' -f $ShortName)) }
+    }
+    return [pscustomobject]@{ Proven = $all; Lines = @($lines) }
+}
+# Returns { Stop (the reason to stop, or empty); Lines (what was read) }.
+function Get-SignOfLife([string]$CaCn, [string]$CaHost, $CaCertificates) {
+    $lines = New-Object System.Collections.ArrayList; $stop = { param($why) return [pscustomobject]@{ Stop = $why; Lines = @($lines) } }
+    $now = [datetime]::UtcNow; $bad = ''; $q = $CaCn -replace '\\', '\5c' -replace '\*', '\2a' -replace '\(', '\28' -replace '\)', '\29'
+    $sr = New-Object DirectoryServices.DirectorySearcher(([ADSI]('LDAP://CN=CDP,' + $pks)), ('(&(objectClass=cRLDistributionPoint)(|(cn={0})(cn={0}\28*\29)))' -f $q))
+    foreach ($n in 'distinguishedName', 'certificateRevocationList', 'deltaRevocationList') { [void]$sr.PropertiesToLoad.Add($n) }
+    $seen = @(foreach ($x in @($sr.FindAll())) {
+        $box = ([string]$x.Properties['distinguishedname'][0] -split '(?<!\\),')[1] -replace '^CN=', ''
+        foreach ($a in 'certificaterevocationlist', 'deltarevocationlist') {
+            foreach ($v in @($x.Properties[$a] | Where-Object { $_ -is [byte[]] -and $_.Length -gt 100 })) {
+                try { $k = Get-CrlDate $v; if ($null -eq $k) { $bad = ('a CRL of {0} under {1} holds no date, so nothing shows whether the CA still works' -f $CaCn, $box); continue }; [pscustomobject]@{ What = ('the CRL under {0}' -f $box); Box = $box; Signed = $k.Signed; Due = $k.Due } }
+                catch { $bad = ('a CRL of {0} under {1} could not be read ({2}), so nothing shows whether the CA still works' -f $CaCn, $box, $_.Exception.Message) }
+            }
+        }
+    })
+    if ($bad) { return (& $stop $bad) }
+    $subjects = @($CaCertificates | Where-Object { $_ -is [byte[]] -and $_.Length -gt 1 } | ForEach-Object { (New-Object System.Security.Cryptography.X509Certificates.X509Certificate2 (, [byte[]]$_)).Subject } | Select-Object -Unique)
+    foreach ($o in @(([ADSI]('LDAP://CN=AIA,{0}' -f $pks)).Children)) {
+        foreach ($v in @($o.Properties['cACertificate'] | Where-Object { $_ -is [byte[]] -and $_.Length -gt 1 })) {
+            $c = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2 (, [byte[]]$v)
+            if ($subjects -ccontains $c.Issuer -and $c.Issuer -cne $c.Subject) { $seen += [pscustomobject]@{ What = ('the certificate of {0}' -f $c.Subject); Box = ''; Signed = $c.NotBefore.ToUniversalTime(); Due = [datetime]::MinValue } }
+        }
+    }
+    if ($seen.Count -eq 0) { [void]$lines.Add(('the directory holds no CRL of {0} and no certificate that it signed' -f $CaCn)); return (& $stop '') }
+    foreach ($s in $seen) { [void]$lines.Add(('{0} was signed on {1:yyyy-MM-dd HH:mm} UTC{2}' -f $s.What, $s.Signed, $(if ($s.Due -gt [datetime]::MinValue) { '; the next one is due on {0:yyyy-MM-dd HH:mm} UTC' -f $s.Due } else { '' }))) }
+    if ($null -ne $ServerGoneSince) {
+        $late = @($seen | Where-Object { $_.Signed -gt ([datetime]$ServerGoneSince).ToUniversalTime() } | Sort-Object Signed -Descending)
+        if ($late.Count -gt 0) { return (& $stop ('{0} was signed on {1:yyyy-MM-dd HH:mm} UTC, after the day you gave for the loss of its server: the CA works on another server' -f $late[0].What, $late[0].Signed)) }
+    }
+    $current = @($seen | Where-Object { $_.Due -gt $now.AddDays(-1) } | Sort-Object Signed -Descending)
+    foreach ($s in @($current | Where-Object { $_.Box -and $_.Box -ine ($CaHost -split '\.')[0] })) {
+        if (-not (Get-ShortNameProof $s.Box).Proven) { return (& $stop ('the CA publishes its CRL under {0} (signed on {1:yyyy-MM-dd HH:mm} UTC), and that server is not proven gone: the CA was moved there' -f $s.Box, $s.Signed)) }
+    }
+    if ($current.Count -gt 0 -and -not $LastCrlConfirmed) { return (& $stop ('{0} was signed on {1:yyyy-MM-dd HH:mm} UTC and the next one is only due on {2:yyyy-MM-dd HH:mm} UTC, so nothing shows yet that the CA stopped. Wait until that day has passed: a new CRL then means that the CA works on another server. Or run again with -LastCrlConfirmed when you know that the CA was not moved' -f $current[0].What, $current[0].Signed, $current[0].Due)) }
+    return (& $stop '')
+}
 # The certificates of one CA, by thumbprint: those in its Enterprise CA object, and each earlier one that a later one of them names itself
 # (the extension "Previous CA certificate hash", 1.3.6.1.4.1.311.21.2, inside the signed certificate) or that has the same name and the
 # same key. A name alone is never enough: any certificate can copy it.
@@ -5720,6 +6178,9 @@ foreach ($hd in $holders) {
     foreach ($l in $proof.Lines) { Write-Output ('Proof ({0}): {1}' -f $caName, $l) }
     if ((Get-CaCertificateList $hd.Properties['cACertificate'] @()) -notcontains $want) { Write-Output ('Proof ({0}): the certificate is an earlier certificate of this CA (a later one names it, or it has the same name and key)' -f $caName) }
     if (-not $proof.Proven) { Exit-Result 1 ('Result: not fixed - it is not proven that the host {0} of {1} is gone (see the lines "Proof:" above): a CA whose host only this computer cannot resolve or reach is not retired. Nothing was changed.' -f $caHost, $caName) }
+    $life = Get-SignOfLife $caName $caHost $hd.Properties['cACertificate']
+    foreach ($l in $life.Lines) { Write-Output ('Sign of life ({0}): {1}' -f $caName, $l) }
+    if ($life.Stop) { Exit-Result 1 ('Result: not fixed - the server of {0} is gone, but that does not prove that the CA is: {1}. Nothing was changed.' -f $caName, $life.Stop) }
 }
 if (@($nt.Properties['cACertificate']).Count -le $match.Count) { Exit-Result 1 'Result: not fixed - it is the only certificate in NTAuth, and the directory does not accept an empty list. Put the certificate of the CA that stays into NTAuth first (certutil -dspublish -f <its certificate file> NTAuthCA), then run the script again. Nothing was changed.' }
 $cert = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2 (,[byte[]]$match[0])

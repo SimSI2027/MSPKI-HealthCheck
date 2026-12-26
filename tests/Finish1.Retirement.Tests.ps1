@@ -119,7 +119,7 @@ Describe 'Positive proof: the host of the CA no longer exists (ruling B4-16)' {
         foreach ($f in @($left) + @($out | Where-Object { $_.Message -like 'The Enterprise CA object*' })) {
             $f.Confidence | Should -Be 'Confirmed'
             @($f.ConfirmedCauses | ForEach-Object { [string]$_.Cause }) | Should -Be @('ca-host-retired')
-            [string]@($f.ConfirmedCauses)[0].Evidence | Should -Be 'The DNS servers of the domain, asked directly, say that sub-ca01.corp.example.test does not exist, and the directory holds no computer account with that DNS host name.'
+            [string]@($f.ConfirmedCauses)[0].Evidence | Should -Be 'The DNS servers of the domain, asked directly, say that sub-ca01.corp.example.test does not exist, and the directory holds no computer account with that DNS host name. This run found no CRL of the CA whose next one is not overdue.'
         }
     }
     It 'offers only the removal scripts that are offerable, each on its own leftover (FIX-12, owner decision D44: RP-38, RP-39, RP-40)' {

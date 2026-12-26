@@ -65,6 +65,8 @@ function Get-MspkiCaRetirementProof {
         [string]$HostName = '',
         [AllowNull()]$Dns = $null,
         [AllowNull()]$Directory = $null,
+        # CHECK-5 C5-04: the newest CRL of the CA in this run, when its next one is not overdue yet (a text that names it); '' = none.
+        [string]$CurrentCrl = '',
         [bool]$CaAnswered = $false,
         [bool]$CaListsCertificate = $true,
         [bool]$InAia = $true,
@@ -95,7 +97,10 @@ function Get-MspkiCaRetirementProof {
             'AccountExists' { [void]$why.Add('the directory still holds a computer account for the host') }
             default { [void]$why.Add('the directory could not be searched for the host''s computer account') }
         }
-        $evidence = ('The DNS servers of the domain, asked directly, say that {0} does not exist, and the directory holds no computer account with that DNS host name.' -f $HostName)
+        # A CA can move to another server with its name and key. While its newest CRL is not overdue, nothing shows that it stopped.
+        [void]$facts.Add(('Sign of life of the CA itself: {0}' -f $(if ($CurrentCrl) { $CurrentCrl } else { 'none (this run found no CRL of it whose next one is not overdue)' })))
+        if ($CurrentCrl) { [void]$why.Add('its newest CRL is not overdue yet, so the CA may work on another server') }
+        $evidence = ('The DNS servers of the domain, asked directly, say that {0} does not exist, and the directory holds no computer account with that DNS host name. This run found no CRL of the CA whose next one is not overdue.' -f $HostName)
     }
     else {
         $cause = 'ca-installation-retired'

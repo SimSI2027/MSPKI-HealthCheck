@@ -277,12 +277,12 @@
             Needs       = 'The inbound firewall rules of the CA host, read on that host with rights. The tool does not read them today. A timeout on TCP 135 alone is a symptom: a network firewall between the two computers gives the same.'
         }
         'ca-host-retired'               = @{
-            Alone     = 'Three facts agree: the name is gone from DNS, the computer account is gone from the directory, and nothing that this CA signed is newer than that.'
+            Alone     = 'Three facts agree: the name is gone from DNS, the computer account is gone from the directory, and this run found no CRL of the CA that would show that it still works on another server.'
             Class     = 'Retirement'
             Statement = 'The CA is retired: its host no longer exists.'
             Retired     = '{0}'
             RemovalRisk = 'This script removes directory data of {0}. A CA that is only switched off, behind a firewall or missing from DNS is not retired, and removing its data breaks it for every client. Copy and Save stay off until you confirm in words.'
-            Evidence  = 'Two independent facts of this run agree: the DNS servers of the CA host''s own domain, asked directly, say the name does not exist, and the directory holds no computer account with that DNS host name. "This computer could not resolve or reach it" is not one of them.'
+            Evidence  = 'Two independent facts of this run agree: the DNS servers of the CA host''s own domain, asked directly, say the name does not exist, and the directory holds no computer account with that DNS host name; and this run found no CRL of the CA whose next one is not overdue. "This computer could not resolve or reach it" is not one of them.'
         }
         'ca-installation-retired'       = @{
             Alone     = 'The CA of this name runs today and does not list the certificate, so the certificate is not one of its own.'

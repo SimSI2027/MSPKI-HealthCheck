@@ -275,7 +275,18 @@ function Test-MspkiStaleReference {
             if ($null -ne $HostFacts -and $HostFacts.ContainsKey([string]$ca.Name)) { $fact = $HostFacts[[string]$ca.Name] }
             $fDns = $null; $fDir = $null
             if ($null -ne $fact) { $fDns = $fact.Dns; $fDir = $fact.Directory }
-            $proof = Get-MspkiCaRetirementProof -Kind HostRetired -Subject ([string]$ca.Name) -HostName (ConvertTo-MspkiHostName ([string]$ca.DnsHostName)) -Dns $fDns -Directory $fDir
+            # CHECK-5 C5-04: a CA that was moved to another server is alive although its old server is gone. A CRL that its key signed and
+            # whose next one is not overdue is the sign of it (the CRL checks verified the signature).
+            # The CRL names the CA as its certificate does, which can differ from its name in the directory.
+            $certNames = @($mine | ForEach-Object { if ([string]$_.Info.Subject -match '^CN=("(?:[^"]|"")+"|[^,]+)') { $Matches[1].Trim('"').Replace('""', '"') } })
+            $cnRx = '^(?:CN=)?(?:' + ((@(@([string]$ca.Name, [string]$ca.CommonName) + $certNames) | Where-Object { $_ } | Select-Object -Unique | ForEach-Object { [regex]::Escape($_) }) -join '|') + ')(?:,|$)'
+            $crlNow = @($Findings | Where-Object { $_ -and $_.Category -eq 'CRL' -and [string]$_.Target -match $cnRx -and [string]$_.StatusCode -in @('OK', 'OBJECT_EXPIRING') -and [string]$_.Status -in @('Pass', 'Information', 'Warning') })
+            $crlText = ''
+            if ($crlNow.Count -gt 0) {
+                $when = @($crlNow[0].Evidence | Where-Object { [string]$_ -match '^This update: (\S+)' } | ForEach-Object { ([string]$_).Substring(13) })
+                $crlText = 'the CRL at {0}{1} is current (finding {2})' -f [string]$crlNow[0].Endpoint, $(if ($when.Count) { ', signed on {0},' -f $when[0] } else { '' }), [string]$crlNow[0].Id
+            }
+            $proof = Get-MspkiCaRetirementProof -CurrentCrl $crlText -Kind HostRetired -Subject ([string]$ca.Name) -HostName (ConvertTo-MspkiHostName ([string]$ca.DnsHostName)) -Dns $fDns -Directory $fDir
             # FIX-7 V1-20: the CA finding says only that THIS computer could not resolve the name (Windows reports "No such host is known"
             # for a name that does not exist and for a lookup no server answered). What the forest's own DNS servers said when asked
             # directly is linked onto it, so its probable causes rest on what DNS really answered, never on the words "does not resolve".
@@ -289,6 +300,8 @@ function Test-MspkiStaleReference {
             [void](Add-MspkiFindingEvidenceLine -Finding $cf[0] -Line $dLine)
         }
         $hostGone = ($null -ne $proof -and $proof.Proven -eq $true)
+        # Its server is proven gone, and only the current CRL keeps the CA from being called retired: moved, or lost a short time ago.
+        $maybeMoved = ($dnsFailed -and -not $hostGone -and $crlText -and [string]$proof.NotProvenWhy -eq 'its newest CRL is not overdue yet, so the CA may work on another server')
         $layer = ''; if ($noAnswer) { $layer = switch ($cf[0].StatusCode) { 'DNS_FAIL' { 'DNS' } 'TCP_FAIL' { 'TCP 135' } default { 'timeout' } } }
         $lines += ('The CA answered with its properties: {0}' -f $(if ($answered) { 'yes' } else { 'no' }))
         if ($null -ne $proof) { $lines += @($proof.Facts) }
@@ -308,6 +321,13 @@ function Test-MspkiStaleReference {
                 -Message ('The Enterprise CA object {0} is a stale-reference candidate: every CA certificate for it has expired and its host does not answer ({1}).' -f $ca.Name, $layer) `
                 -Evidence (@('Classification: StaleReferenceCandidate', 'Rule: every CA certificate for the object has expired, and the CA host does not answer; neither fact alone is enough') + $lines + 'The object is still registered in Active Directory; this tool does not change it.') `
                 -Notes 'Review only. A CA that is offline on purpose can look like this; confirm with the owners of the PKI.'))
+        }
+        elseif ($maybeMoved) {
+            $counts['UnreachableReference']++
+            [void]$out.Add((New-MspkiFinding @common @tgt -Status 'Warning' -StatusCode $cf[0].StatusCode -Confidence 'Confirmed' -Layers @{ DiscoveryStatus = 'Pass' } `
+                -Message ('The server {1} that the Enterprise CA object {0} names no longer exists, but the newest CRL of this CA is not overdue: either the CA was moved to another server and its object still names the old one, or it was lost a short time ago. It is not called retired, and nothing of it should be removed yet.' -f $ca.Name, $ca.DnsHostName) `
+                -Evidence (@('Classification: UnreachableReference', 'Rule: registered Enterprise CA object whose host is proven not to exist, while a CRL that its key signed is current') + $lines) `
+                -Notes 'Review only. Moved: write the name of the new server into the object (attribute dNSHostName). Lost: the health check says so by itself as soon as the next CRL is overdue.'))
         }
         elseif ($dnsFailed) {
             $counts['UnreachableReference']++

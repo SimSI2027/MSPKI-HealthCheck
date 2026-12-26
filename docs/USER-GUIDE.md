@@ -117,12 +117,17 @@ history and errors).
 Every finding says where its information came from and how sure the tool is: **Confirmed** (seen directly), **Referenced** (named by an
 authoritative source), **Inferred** (concluded from several facts) or **Unknown**. An inferred result is never shown as confirmed.
 
-A finding that is not passing opens a walkthrough: what it means; the likely causes in order (a cause the run saw evidence for is
-marked **Observed in this run**); for each cause a read-only check you can copy and tick off (ticks are kept with the run); how to fix it
-and who fixes it; and the sources. A cause is probable, never proven: the checks are how you prove it.
+A finding that is not passing opens a walkthrough: what it means; the causes that can lead to it; for each cause a read-only check you can
+copy and tick off (ticks are kept with the run); how to fix it and who fixes it; and the sources.
+
+**The cause is named only when this run can tell it from the others.** Then the heading says **This run found the cause**, with
+the evidence. **One cause is left, not proven** and **The usual cause, not proven** are weaker, and say so. Very often several causes look the same from where the tool stands. Then it says **Several causes fit**, lists
+them, rules out those that the run disproved, and gives **one quick look** that decides between them. That look comes first: the order of
+the list says only how common each cause is, not which one you have.
 
 Findings about **leftovers** (for example an AIA or NTAuth entry of a retired CA) are deliberately careful: a CA that is down, or that only
-your computer cannot resolve, is not called retired. Where the run cannot prove it, it says what it saw. Confirm with the PKI owner before any
+your computer cannot resolve, is not called retired. A CA can also move to another server with its name and key: while its newest CRL is
+not overdue, the tool says "moved, or lost a short time ago" and offers no removal. Where the run cannot prove it, it says what it saw. Confirm with the PKI owner before any
 clean-up.
 
 A **lookalike leftover** is a certificate in Active Directory that carries a CA's name (or sits in the CA's directory object) but has
@@ -144,9 +149,15 @@ about says so; use the guided steps.
 top says so and offers **Run the check now**. "Open report" then builds a new report without scripts.
 
 **Removal scripts** (they delete a directory entry or a certificate from NTAuth) appear only in the window, and only after you **type the
-CA's name** to confirm what is retired. They are never written into `report.html`. The scripts that remove a retired CA's AIA, CDP or
-KRA objects (RP-38, RP-39, RP-40) first save every value of what they remove, including its permissions, and print what the undo can
-restore and what it cannot (values Active Directory sets itself, such as the object's internal ID and time stamps).
+CA's name** to confirm what is retired. They are never written into `report.html`. There are five for a retired CA, to be used in this
+order: its certificate in NTAuth (RP-41), its CRL objects (RP-39), its AIA object (RP-38), its key recovery object (RP-40), and last its entry
+as an Enterprise CA (RP-37), because the others read the name of its server there. Each one proves again, by itself, that the server is gone,
+looks for a sign of life of the CA, and stops at one. Each saves what it removes first and prints one line that puts it back. RP-37 to
+RP-40 also save the permissions, and name what no undo can restore (values Active Directory sets itself, such as the object's internal ID
+and time stamps). RP-41 saves every certificate of the list as a file.
+
+What they do **not** see: a CRL that the CA publishes only on a web server. The health check reads those addresses, so use a removal script
+only on a finding of a fresh run.
 
 **Values.** Only values the tool is certain of are filled in, each from the field of the finding the catalog names. Anything else stays
 `<REPLACE-ME:Name>`, and the screen counts them: replace each one in your own editor before running.
@@ -173,8 +184,10 @@ restore and what it cannot (values Active Directory sets itself, such as the obj
 
 43 of the 44 entries use these codes. The other one is **RP-33**, which is withdrawn and not offered.
 
-Some scripts ask you to confirm a fact the tool cannot know (for example `-NoValidCertificateLeft` when removing a retired CA's AIA or
-CDP object: only you can say that no certificate it issued is still in use). Give such a switch only when you know it is true.
+Some scripts ask you to confirm a fact the tool cannot know (for example `-NoValidCertificateLeft` when removing a retired CA's
+AIA object, CRL objects or NTAuth certificate: only you can say that no certificate it issued is still in use; or `-LastCrlConfirmed`: only you can
+say that the CA was not moved). Give such a switch only when you know it is true. `-ServerGoneSince` takes the day on which the server was
+lost: anything the CA signed after that day stops the script.
 
 ## 7. The "CAs and templates" page
 
