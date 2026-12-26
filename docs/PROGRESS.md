@@ -2028,3 +2028,11 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
 - Final runs, both accounts: exit 3 each, 284 findings (administrator) and 277 (standard account). Against the first runs of the day: the two offline roots now say when to sign the next CRL,
   one CRL number moved on, and one note about an OCSP answer from its cache is new.
 - Next: ROADMAP, "LAB-9 follow-ups" (L9-1 to L9-3).
+
+## 2026-12-26: CHECK-5, the independent check before test release 3 (record: `docs/CHECK-5.md`)
+
+- Verdict: **ready after the listed fixes**; main as it is now must not be released. 29 findings: 1 Release blocker (C5-01, the runbook can rename a CA), 16 before release, 12 later. Nothing was repaired.
+- Blind round with both accounts: 10 of 16 new faults seen, the first cause true in 1 of 16 (and in part in 3 as administrator, in 2 as standard account); 6 of 6 old faults seen with the true first cause.
+- Window: 14 of 19 lines at 8; A3, A5, B1 and B5 at 7, A10 at 6. The three people worked with real keys as the standard account.
+- The lab is back (0 of 924 values differ). Full suite on `5965b0b`: 6094 run, 0 failed, 4 skipped, 48 min 42 s. Final runs, both accounts: explained, no status differs.
+- Next: a repair session for ROADMAP, "CHECK-5 follow-ups", with C5-01 first.

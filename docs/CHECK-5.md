@@ -319,3 +319,11 @@ revision, 1 withdrawn), pages and keys, every switch and default, the ten report
 
 **C5-13 (Later, documents, small).** `docs/TESTING.md`: the list of files in a run folder names 5 of the 11; step 2 of the keyboard check gives the page order from before "CAs and templates" was
 added; the page still describes test round 2 (the version, the file names and the release address must be renewed with the release, see C5-10).
+
+## 10. How the session ended
+
+- **The lab** is back as it was: 0 of 924 values differ from the start, the directory's 147 lines are equal, no test record, rule, share, folder or certificate is left, and every CA runs.
+- **Final runs,** both accounts, against the first runs of this session: exit 3 each, 284 findings (administrator, 283 before) and 277 (standard account, 276 before). No status, severity or confidence differs.
+  New is one "Information" (an OCSP answer came from its response cache). Times moved on, and the CRL number of `sub-ca01` rose because this check published CRLs there.
+- **Full suite** on `5965b0b` (the code is that of `3e12085`; only documents follow): 6094 run, 6090 passed, 0 failed, 4 skipped, 48 min 42 s. Leftover check clean.
+- **For the owner:** two servers still hold a leftover of a test request in their REQUEST store (`sub-ca02`, `sub-ca03`), and `sub-ca02` an empty backup folder. All three are from LAB-9.
