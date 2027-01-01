@@ -18,13 +18,14 @@ $script:cSelf = New-TestCertificate -Subject 'CN=rootca01' -IsCA $false
 
 # The domain-side run, written by the product and read back as the planner reads it.
 $script:RealRunOf = {
-    param([object[]]$Roots = @($script:cRoot.Public, $script:cRoot2.Public))
+    # -Refused: the hosts of both CAs turn the read of their settings down (access denied), as they do for an account without the right.
+    param([object[]]$Roots = @($script:cRoot.Public, $script:cRoot2.Public), [switch]$Refused)
     $p = Join-Path $TestDrive ('run-{0}.json' -f [guid]::NewGuid().ToString('N'))
     $subs = @(
         [pscustomobject]@{ Name = 'Example Issuing CA'; Host = 'ca01.corp.example.test'; Cert = $script:cSub.Public }
         [pscustomobject]@{ Name = 'Example Second Issuing CA'; Host = 'ca02.corp.example.test'; Cert = $script:cSub2.Public })
-    InModuleScope MspkiHealthCheck -Parameters @{ Roots = $Roots; Subs = $subs; P = $p; N = $script:Now } {
-        param($Roots, $Subs, $P, $N)
+    InModuleScope MspkiHealthCheck -Parameters @{ Roots = $Roots; Subs = $subs; P = $p; N = $script:Now; Refused = [bool]$Refused } {
+        param($Roots, $Subs, $P, $N, $Refused)
         Reset-MspkiEntityGraph
         $pks = 'CN=Public Key Services,CN=Services,CN=Configuration,DC=corp,DC=example,DC=test'
         $cas = @(foreach ($s in $Subs) {
@@ -39,6 +40,11 @@ $script:RealRunOf = {
         $inv = [pscustomobject][ordered]@{ AdRead = $true; Templates = @(); EnterpriseCAs = @($cas | ForEach-Object { ConvertTo-MspkiEnterpriseCAExport -CA $_ })
             CACertificates = @($entries | ForEach-Object { ConvertTo-MspkiCACertificateExport -Entry $_ }) }
         $inv | Add-Member -NotePropertyName Hierarchy -NotePropertyValue (Get-MspkiCaHierarchy -Inventory $inv)
+        if ($Refused) {
+            Mock Invoke-MspkiTimeLimitedScript { [pscustomobject]@{ Completed = $true; TimedOut = $false; ElapsedMs = 20; Errors = @(); Output = @(@{ Outcome = 'Denied'; Detail = 'Access is denied.'; ActiveCa = ''; Values = $null }) } }
+            Reset-MspkiProbeCache
+            $inv | Add-Member -NotePropertyName CaSettings -NotePropertyValue @(foreach ($c in $cas) { New-MspkiCaSettingSummary -CA $c -Configuration (Get-MspkiCaConfiguration -CA $c) })
+        }
         Add-MspkiInventoryToEntityGraph -Inventory $inv
         $g = Get-MspkiEntityGraphExport
         $ri = [pscustomobject]@{ ComputerName = 'WS10'; StartedUtc = $N.ToString('yyyy-MM-ddTHH:mm:ssZ'); OSVersion = '10.0.26100.0'; ToolVersion = '0.1.0'; IsAdmin = $true; UserContext = 'CORP\pkiadmin' }

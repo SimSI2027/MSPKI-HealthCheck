@@ -121,7 +121,8 @@ Key lengths that setup expects (Microsoft's sizes table: public key bytes x 8): 
    Issued CA certificates last 10 years, half the root's life. Auditing needs both the CA filter and the Windows audit policy. Setup's
    defaults (LDAP, `file://`, `http://<host>/CertEnroll`) are all replaced.
 7. **Make the first CRL end close to the classical offline root's, so both roots share one maintenance day.** The classical offline root's
-   next CRL is due before 30 May 2027. `Restart-Service CertSvc`, `certutil -crl`, then
+   next CRL is due before 30 May 2027. `Restart-Service CertSvc`, wait until `certutil -ping` answers (some seconds; before that the next
+   command fails with 0x800706ba and writes nothing), `certutil -crl`, then
    `certutil -dump C:\Windows\System32\CertSrv\CertEnroll\Example-PQC-Root-CA.crl`: in the lab "Next CRL Publish" 2027-05-27 and
    "NextUpdate" 2027-05-28, signed ML-DSA-87. Then set the regular period for later ceremonies:
    `certutil -setreg CA\CRLPeriod Weeks`, `certutil -setreg CA\CRLPeriodUnits 26`, `Restart-Service CertSvc` (the CRL already published
@@ -204,7 +205,10 @@ Key lengths that setup expects (Microsoft's sizes table: public key bytes x 8): 
     certutil -setreg CA\ValidityPeriod Years;        certutil -setreg CA\ValidityPeriodUnits 2
     certutil -setreg CA\AuditFilter 127
     auditpol /set /subcategory:"Certification Services" /success:enable /failure:enable
-    Restart-Service CertSvc; certutil -crl
+    Restart-Service CertSvc
+    # Wait until the CA answers: before that the next command fails and writes no CRL.
+    $n = 0; do { Start-Sleep 2; $n++; certutil -ping | Out-Null } until ($LASTEXITCODE -eq 0 -or $n -ge 30)
+    certutil -crl
     ```
     Copy the sub CA's DER certificate from its `CertEnroll` folder to `C:\PKI\pqc\Example-PQC-Sub-CA.crt` once by hand (the CA writes
     certificate files only at install and renewal).

@@ -17,10 +17,10 @@ BeforeAll {
             $st = $(if ($T -eq 'Pass') { 'Pass' } else { 'Fail' })
             $f = @('a.crl', 'b.crl' | ForEach-Object { New-MspkiFinding -Stage Probe -Category CDP -Target 'pki.example.test' -Endpoint "http://pki.example.test/pki/$_" -Status $st -StatusCode $(if ($st -eq 'Pass') { 'OK' } else { 'TIMEOUT' }) -Sources 'T' -Layers @{ DnsStatus = 'Pass'; TcpStatus = $T } -Message 'pki.example.test does not accept connections on TCP 80.' })
             [pscustomobject]@{ New = @(Get-MspkiDeadAddressFinding -Findings $f -SkipNetwork:$Skip); Old = $f; Asked = @($script:asked) } } }
-    $script:Template = { param([object[]]$Acl, [bool]$Published = $true, [string]$AclError = '')
-        $t = [pscustomobject]@{ Name = 'ExampleServer'; DisplayName = 'Example Server'; DistinguishedName = 'CN=ExampleServer,CN=Certificate Templates,DC=example,DC=test'; Oid = '1.3.6.1.4.1.311.21.8.1.2'; SchemaVersion = 2; EnrollmentFlag = 0; NameFlag = 0; PrivateKeyFlag = 0; GeneralFlag = 0
+    $script:Template = { param([object[]]$Acl, [bool]$Published = $true, [string]$AclError = '', [string]$Name = 'ExampleServer')
+        $t = [pscustomobject]@{ Name = $Name; DisplayName = 'Example Server'; DistinguishedName = 'CN=ExampleServer,CN=Certificate Templates,DC=example,DC=test'; Oid = '1.3.6.1.4.1.311.21.8.1.2'; SchemaVersion = 2; EnrollmentFlag = 0; NameFlag = 0; PrivateKeyFlag = 0; GeneralFlag = 0
             RaSignatures = 0; RaApplicationPolicies = @(); ApplicationPolicies = @(); ExtendedKeyUsage = @('1.3.6.1.5.5.7.3.1'); IssuancePolicies = @(); Acl = $Acl; AclError = $AclError; AclErrorClass = $(if ($AclError) { 'NotReturned' } else { '' }) }
-        $inv = [pscustomobject]@{ TemplatesRead = $true; Templates = @($t); OidObjects = @(); EnterpriseCAs = @([pscustomobject]@{ Name = 'Example-Sub-CA'; Templates = $(if ($Published) { @('ExampleServer') } else { @() }); Properties = $null }) }
+        $inv = [pscustomobject]@{ TemplatesRead = $true; Templates = @($t); OidObjects = @(); EnterpriseCAs = @([pscustomobject]@{ Name = 'Example-Sub-CA'; Templates = $(if ($Published) { @($Name) } else { @() }); Properties = $null }) }
         InModuleScope MspkiHealthCheck -Parameters @{ I = $inv } { param($I) foreach ($x in (Test-MspkiTemplateEnrollmentRisk -Inventory $I)) { $x } } }
     $script:Read = [pscustomobject]@{ Type = 'Allow'; Sid = 'S-1-5-11'; Mask = 0x20094; ObjectType = ''; InheritOnly = $false }
     $script:Enroll = [pscustomobject]@{ Type = 'Allow'; Sid = 'S-1-5-21-1-2-3-1105'; Mask = 0x100; ObjectType = '0e10c968-78fb-11d2-90d4-00c04f79dc55'; InheritOnly = $false }
@@ -81,6 +81,9 @@ Describe 'A published template in which nobody may enroll' {
         $f = @(& $script:Template @($script:Read) | Where-Object { $_.Message -match 'nobody has the right' })
         $f.Count | Should -Be 1; $f[0].Status | Should -Be 'Warning'; $f[0].RelatedCA | Should -Be 'Example-Sub-CA'
         $d = Get-MspkiFindingDiagnosis -Finding $f[0] -Recompute; $d.Topic | Should -Be 'TEMPLATE_NOBODY_ENROLLS'; $d.Conclusion | Should -Be 'Known'
+    }
+    It 'says nothing about the template of the root CA itself ("CA"), which Windows makes without the right to enroll for anybody' {
+        @(& $script:Template @($script:Read) $true '' 'CA' | Where-Object { $_.Message -match 'nobody has the right' }).Count | Should -Be 0
     }
     It 'says nothing when a group may enroll, when no CA publishes it, and when the list was not read or is empty' {
         foreach ($x in @(@{ A = @($script:Read, $script:Enroll); P = $true; E = '' }, @{ A = @($script:Read); P = $false; E = '' }, @{ A = @(); P = $true; E = 'not returned' }, @{ A = @(); P = $true; E = '' })) {

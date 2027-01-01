@@ -300,8 +300,8 @@ every step below, you must be able to say which control has the focus **without 
 | # | Press | You should see |
 |---|---|---|
 | 1 | **Ctrl+1**, then **F6** until the outline is in the left column | The outline on the selected page (Overview) in the navigation column 📷 |
-| 2 | **Down** three times, then **Up** once | The outline moves page by page (Findings, Discovery map, Timeline, then back to Discovery map); the page shown may follow it |
-| 3 | **Enter** | The Discovery map page opens. Press **Ctrl+1** to go back to the Overview |
+| 2 | **Down** three times, then **Up** once | The outline moves page by page (Findings, CAs and templates, Discovery map, then back to CAs and templates); the page shown may follow it |
+| 3 | **Enter** | The page CAs and templates opens. Press **Ctrl+1** to go back to the Overview |
 | 4 | **F6** until the outline is in the command bar (Run health check, Open results, ...) | The outline on one button of the command bar 📷 |
 | 5 | **Tab** five times, slowly | The outline moves button by button from left to right; a greyed-out button (Cancel) is skipped |
 | 6 | **F6** until the outline is on the Overview content, then **Tab** | The outline reaches the score ring, "How is this scored?", "Executive summary", the area bars and the actions in reading order 📷 |
@@ -400,7 +400,14 @@ Every run writes a new folder named like `out\20261121-093015\` (year, month, da
 | `findings.csv` | The same results as a table for Excel. |
 | `results.json` | Every result with its evidence, and how the run went. **Send this file back.** The window opens it with Ctrl+O. |
 | `run.log` | A step-by-step diary of the run with times. **Send this file back.** |
+| `endpoints.csv` | Every address that was found, with who names it and what it answered. |
+| `template-matrix.csv` | Which certificate template is published on which CA. |
+| `local-certificates.csv` | The certificates of this computer and of the account that ran the check. |
+| `decommission-readiness.csv` | For each CA: what still depends on it. |
+| `QuantumInventory.csv`, `QuantumInventory.json` | The keys and signatures that were found, for the page Quantum Readiness. |
+| `ca-certificate-<name>-<number>.cer` | One file for each CA certificate that was found (public certificates, no keys). |
 | `executive-summary.html` | Only when you made one (step 9). |
+| `migration-plan.html`, `migration-plan.json`, `migration-compare.json` | Only when you saved a migration plan, or compared two runs, into this folder. |
 
 ## The command line (optional)
 

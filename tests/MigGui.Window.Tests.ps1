@@ -43,7 +43,8 @@ BeforeAll {
     [IO.File]::SetLastWriteTimeUtc($script:BeforeRun, [datetime]::UtcNow.AddDays(-3)); [IO.File]::SetLastWriteTimeUtc($script:Run, [datetime]::UtcNow)
     # The run with two offline roots (written by the product), and the results file of the first root itself: fresh, and one of a
     # root that is not in the run.
-    [void](& $script:RealRunOf)
+    # (Its CA hosts turned the read of their settings down: what the page says then, with the right and the host.)
+    [void](& $script:RealRunOf -Refused)
     $made = @(Get-ChildItem -LiteralPath $TestDrive -Filter 'run-*.json' | Sort-Object LastWriteTimeUtc | Select-Object -Last 1)[0]
     $script:RootRun = Join-Path $TestDrive 'out-roots\run-roots\results.json'
     [void][IO.Directory]::CreateDirectory((Split-Path -Parent $script:RootRun)); [IO.File]::Copy($made.FullName, $script:RootRun, $true)
@@ -456,6 +457,11 @@ BeforeAll {
             $script:DialogFile = $rootFile; & $click $ui.BtnMgImport
             (Find-MspkiGuiMigrationRadio -List $ui.MgServers -Tag ([string]$other.Id)).IsChecked = $true; & $settle
             $r.OtherRootCard = [string]$ui.MgRootCard.Visibility; $r.OtherEvidence = ($null -eq $m.Evidence)
+            $r.OtherHost = ([string]$other.Id -replace '^server:', '')
+            & $click $ui.BtnMgPlan
+            $r.RefusedPills = (@($m.View.NotRead.Items | ForEach-Object { [string]$_.Pill.Text } | Sort-Object -Unique) -join ',')
+            $r.RefusedOnShow = (@(& $all $ui.MgNotReadCard { param($x) $x -is [System.Windows.Controls.TextBlock] } | ForEach-Object { & $words $_ } | Where-Object { $_ }) -join ' | ')
+            Set-MspkiGuiMigrationStep -Step Choose; & $settle
 
             # ===== Empty and first-use states =====
             Select-MspkiGuiTab -Index 0; & $settle
@@ -600,6 +606,11 @@ Describe 'MIG-GUI step 2: the answer' {
         $script:W.NotReadLead | Should -Match 'Not a fault'
         $script:W.Partial | Should -BeTrue; $script:W.PartialPill | Should -Be 'Visible'
         $script:W.RailAnswer | Should -Match '\(partial\)$'
+    }
+    It 'a CA whose host turned the read of its settings down: "Needs rights", with the exact right and the host' {
+        $script:W.RefusedPills | Should -Match 'Needs rights'
+        $script:W.RefusedOnShow | Should -Match 'Needs rights'
+        $script:W.RefusedOnShow | Should -Match ('local Administrators on ' + [regex]::Escape($script:W.OtherHost))
     }
     It 'shows every finding of the plan' { $script:W.RulesShown | Should -Be $script:W.RulesOfView; $script:W.Groups | Should -BeGreaterThan 0 }
     It 'a source copies its address (the window opens no browser)' {

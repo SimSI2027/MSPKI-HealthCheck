@@ -58,7 +58,7 @@ URLs before the first certificate is issued); RFC 2585 (MIME types). Dates of ac
    `CA\CRLDeltaPeriodUnits 0`, `CA\ValidityPeriod Years`, `CA\ValidityPeriodUnits 10`, `CA\CRLPublicationURLs` and
    `CA\CACertPublicationURLs` (the lists of section 2), `CA\AuditFilter 127`; then
    `auditpol /set /subcategory:"Certification Services" /success:enable /failure:enable`.
-5. Restart the CA service and publish a CRL (`certutil -crl`).
+5. Restart the CA service, wait until `certutil -ping` answers, and publish a CRL (`certutil -crl`).
 6. On `web01`: back up the IIS configuration (`appcmd add backup <name>`), create `C:\PKI` with read-only rights for users, add the
    virtual directory `/pki` and set, for that location only: anonymous on, Windows sign-in off, `sslFlags` None, `allowDoubleEscaping`
    true, directory listing off, `.crt` as `application/pkix-cert` (remove the inherited mapping first).
@@ -218,7 +218,7 @@ delta CRLs); NIST SP 800-57 Part 1 and SP 800-131A (RSA 2048 acceptable only up 
    - `certutil -setreg CA\CRLOverlapPeriod Hours` / `CA\CRLOverlapUnits 48`; `CA\CRLDeltaOverlapPeriod Hours` / `CA\CRLDeltaOverlapUnits 12`;
      `CA\ValidityPeriod Years` / `CA\ValidityPeriodUnits 2`; `CA\AuditFilter 127`;
      `auditpol /set /subcategory:"Certification Services" /success:enable /failure:enable`.
-   - `Restart-Service CertSvc`; `certutil -crl`.
+   - `Restart-Service CertSvc`; wait until `certutil -ping` answers; `certutil -crl`.
    The CA writes its **CA certificate** file to file locations only at installation and renewal, so copy it to `C:\PKI\<name>.crt` once
    by hand (and again after every renewal). Copy the **DER** file the CA wrote to its `CertEnroll` folder, not the `.crt` that
    `certreq -retrieve` produced: that one is Base64 text (in the lab: 2796 bytes instead of 1992). Windows accepted the Base64 file, but

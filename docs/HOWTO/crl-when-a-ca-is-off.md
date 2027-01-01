@@ -70,7 +70,9 @@ computer checks the domain controller's certificate, so a CRL that ran out stops
 3. Check: `certutil -verify -urlfetch <certificate file>` on another computer.
 4. Start Certificate Services on the CAs under it: `Start-Service CertSvc`. Wait a minute and look again: "running" in the first minute proves nothing.
 5. If an OCSP responder still answers with an error: `Restart-Service OCSPSvc`.
-6. A computer that remembers the failure: `certutil -urlcache * delete`, or wait.
+6. A computer that remembers the failure: wait until the remembered answer runs out, or restart that computer. The memory that matters belongs to
+   the *services* on it: `certutil -urlcache * delete` clears only the memory of the person who runs it (measured: 12 entries went, all 32 of the
+   services stayed).
 
 ## Repair it for good
 - **A root that is off, or often off:** a CRL of 6 to 12 months and **no delta CRL**. On the root:
@@ -79,8 +81,11 @@ computer checks the domain controller's certificate, so a CRL that ran out stops
   certutil -setreg CA\CRLPeriodUnits 6
   certutil -setreg CA\CRLDeltaPeriodUnits 0
   Restart-Service CertSvc
+  # The CA needs a few seconds before it can publish. Without this wait the next command fails and no CRL is written.
+  $n = 0; do { Start-Sleep 2; $n++; certutil -ping | Out-Null } until ($LASTEXITCODE -eq 0 -or $n -ge 30)
   certutil -crl
   ```
+  It must end with "command completed successfully". `0x800706ba` means that the CA did not answer yet: run `certutil -crl` again.
   Then copy the CRL to its addresses, and put the date of the next one in the calendar, two weeks early.
 - **Two addresses, not one.** Publish the CRL on a web address and, if you like, in the directory. A CA that starts before any domain
   controller answers then still finds it.
