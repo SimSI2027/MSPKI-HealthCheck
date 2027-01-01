@@ -900,9 +900,9 @@ or names one of the two branches, read `main`. `main` now holds the Migration Pl
 | # | Class | Item | State |
 |---|---|---|---|
 | MG-1 | Later, runbook content | The step that removes the old server (phase Decommission) names no way back; the page says so in a plain sentence. Decide whether a way back exists or the step must say that it cannot be undone | **Closed in LAB-9** (`ec8cb09`): the way back ends when the old disks are wiped, and each step of that phase says so. The role must never be removed from the old server (proven) |
-| MG-2 | Later, tests | The example.test fixture has no refused CA-side read, so the window test of the page cannot show a "needs rights" line with its right and host; the pure tests cover the words with product-made runs | open |
+| MG-2 | Later, tests | The example.test fixture has no refused CA-side read, so the window test of the page cannot show a "needs rights" line with its right and host; the pure tests cover the words with product-made runs | **Closed in FIX-5** |
 | MG-3 | Next design session | The window has no key list of its own: the keys are in the tooltips, the command palette, README and the user guide | open |
-| MG-4 | Later, test timing | The dev VM slows for 1 to 6 s now and then (processor time equals wall time, no collection). Measured with and without the planner's background read: the same. The "50 ms rule" test of "CAs and templates" failed twice in single runs because of it; no limit was changed | open: a property of the test computer; no limit was changed. Seen again in LAB-9: five results in four full suites went over 50 ms (50.3 to 61.6): the fix-script screen twice, the matrix, the readiness view and the History comparison once each. The matrix also failed its repeat (94 ms) in a slow spell, and minutes later took 38 ms, the same as the code before the session. The fix-script screen takes a steady 22 to 26 ms when memory is collected before each sample, as other speed tests do; its own test does not, and single samples then reach 194 ms. **To decide:** collect first in that test too; the limit stays |
+| MG-4 | Later, test timing | The dev VM slows for 1 to 6 s now and then (processor time equals wall time, no collection). Measured with and without the planner's background read: the same. The "50 ms rule" test of "CAs and templates" failed twice in single runs because of it; no limit was changed | open: a property of the test computer; no limit was changed. Seen again in LAB-9: five results in four full suites went over 50 ms (50.3 to 61.6): the fix-script screen twice, the matrix, the readiness view and the History comparison once each. The matrix also failed its repeat (94 ms) in a slow spell, and minutes later took 38 ms, the same as the code before the session. The fix-script screen takes a steady 22 to 26 ms when memory is collected before each sample, as other speed tests do; its own test does not, and single samples then reach 194 ms. **Decided and done in FIX-5 (D115):** every speed test clears memory first; the limits stay |
 | MG-5 | Later, demo site | The demo site has no planner page. The demo world's estate sample is the planner's sample: `tools\dev\Render-MspkiMigrationFrames.ps1` draws the page and the view from it (`docs/img/mig-gui/`) | open |
 | MG-6 | Later, demo world | The demo world has no results file made on its offline root, so no frame shows an accepted offline-root file; the window test shows it with the example.test fixture | open |
 
@@ -910,20 +910,29 @@ or names one of the two branches, read `main`. `main` now holds the Migration Pl
 
 | # | Class | Item | State |
 |---|---|---|---|
-| L9-1 | Next catalog session | A CA that was moved and then lost cannot be finished by the removal scripts: RP-39 accepts only the CRL container of the server the directory names, and RP-37 wants the CRL objects of every container gone first. The product offers RP-39 for the old container too, and the script refuses, with nothing changed. A repair changes script text, so it needs a live directory cycle | open |
+| L9-1 | Next catalog session | A CA that was moved and then lost cannot be finished by the removal scripts: RP-39 accepts only the CRL container of the server the directory names, and RP-37 wants the CRL objects of every container gone first. The product offers RP-39 for the old container too, and the script refuses, with nothing changed. A repair changes script text, so it needs a live directory cycle | **Closed in FIX-5** |
 | L9-2 | Later, tests | Sign-in with a smart card while a CRL has run out was not tried: it needs a change on a domain controller | open, needs the owner |
-| L9-3 | Later, engine | An OCSP responder whose signing certificate ran out while its CA was off keeps failing after the CA is back, until its service is restarted. The guide says so; no finding names this case by itself | open |
+| L9-3 | Later, engine | An OCSP responder whose signing certificate ran out while its CA was off keeps failing after the CA is back, until its service is restarted. The guide says so; no finding names this case by itself | **Closed in FIX-5** |
 
 ## CHECK-5 follow-ups (2026-12-26; record: `docs/CHECK-5.md`)
 Verdict: ready after the listed fixes. The full text, the proof and the size of each finding are in the record. CHECK-5 repaired nothing.
 
 | # | Class | Item | State |
 |---|---|---|---|
-| C5-01 | **Release blocker**, runbook | Step X-09 renames the CA when its name contains the server's name | open |
-| C5-02, C5-12, C5-14, C5-15, C5-16, C5-19 | **Before the next release**, engine | A root CRL that has run out, a root missing in the directory and a delta CRL at the base address count as Pass; one false confirmed cause; a refusal by the CA called a defect of the tool; a dead NDES server is only Information | open |
-| C5-17, C5-18, C5-22 | **Before the next release**, causes and HOWTO | A crashed CA called "stopped for maintenance"; OCSP 403 and 404 explained as a stopped service; the CRL published before the CA answers | open |
-| C5-03 | **Before the next release**, runbook | 18 of 86 steps hold a sentence in the command block | open |
-| C5-04 | **Before the next release**, fix scripts | The removal scripts do not notice that a CA was moved and still signs (see also L9-1) | open |
-| C5-24, C5-25, C5-26, C5-27 | **Before the next release**, window | The first action is lost right after a run; two planner pages without content at the smallest size; cut messages in Findings; notices over the actions | open |
-| C5-10 | **Before the next release**, documents | README names an old check and test round 2 | open |
-| C5-05, C5-06, C5-07, C5-08, C5-09, C5-11, C5-13, C5-20, C5-21, C5-23, C5-28, C5-29 | Later | See the record | open |
+| C5-01 | **Release blocker**, runbook | Step X-09 renames the CA when its name contains the server's name | **Closed in FIX-5** (`docs/FIX-5.md` section 2) |
+| C5-02, C5-12, C5-14, C5-15, C5-16, C5-19 | **Before the next release**, engine | A root CRL that has run out, a root missing in the directory and a delta CRL at the base address count as Pass; one false confirmed cause; a refusal by the CA called a defect of the tool; a dead NDES server is only Information | **Closed in FIX-5** (`docs/FIX-5.md` section 2) |
+| C5-17, C5-18, C5-22 | **Before the next release**, causes and HOWTO | A crashed CA called "stopped for maintenance"; OCSP 403 and 404 explained as a stopped service; the CRL published before the CA answers | **Closed in FIX-5** (`docs/FIX-5.md` section 2) |
+| C5-03 | **Before the next release**, runbook | 18 of 86 steps hold a sentence in the command block | **Closed in FIX-5** (`docs/FIX-5.md` section 2) |
+| C5-04 | **Before the next release**, fix scripts | The removal scripts do not notice that a CA was moved and still signs (see also L9-1) | **Closed in FIX-5** (`docs/FIX-5.md` section 2) |
+| C5-24, C5-25, C5-26, C5-27 | **Before the next release**, window | The first action is lost right after a run; two planner pages without content at the smallest size; cut messages in Findings; notices over the actions | **Closed in FIX-5** (`docs/FIX-5.md` section 2) |
+| C5-10 | **Before the next release**, documents | README names an old check and test round 2 | **Closed in FIX-5** (`docs/FIX-5.md` section 2) |
+| C5-05, C5-06, C5-07, C5-08, C5-09, C5-11, C5-13, C5-20, C5-21, C5-23, C5-28, C5-29 | Later | See the record | **Closed in FIX-5** (`docs/FIX-5.md` section 2) |
+
+## FIX-5 follow-ups (2027-01-01; record: `docs/FIX-5.md`)
+
+| # | Class | Item | State |
+|---|---|---|---|
+| F5-1 | Later, engine | OCSP is asked with the GET form only. A responder or filter that refuses POST looks healthy; the evidence line and README say so. A POST of the same anonymous request would show it | open |
+| F5-2 | Later, engine | For 82 of the 145 topics with several causes no run can prove one. Choose the ones users meet most and find a read that separates them | open |
+| F5-3 | Next catalog session | One sentence in RP-25 (under revision, not offered) still says that `certutil -urlcache` empties the cache of a Windows client; it empties that of the account that runs it. Its playbook text too | open |
+| F5-4 | Before the next release | An independent round with new faults. Of six faults tried for the first time in this session, two got a right answer at the first try | open |

@@ -24,7 +24,18 @@
   longer start.
 - Migration plan: the services on other servers that work with the CA, steps for a managed service account, and own texts for a server without a CA.
 
+### Changed
+- **The tool says when it cannot tell.** It names a cause only when the run proves it. Otherwise it says *Several causes fit*, lists them, strikes out those the run disproved, and names the one quick look that
+  decides. A fix script is offered only for a proven cause.
+- The removal scripts look for a sign of life of the CA itself and stop when they find one. A server that is gone does not prove that its CA is gone: it may have been moved.
 ### Fixed
+- **The runbook can no longer rename a CA** whose name holds the name of its old server. Every step is now a command that runs as copied, or a step done by hand that says so.
+- The runbook says that the CA's key stays on the old server when only the role is removed, and how to delete it.
+- No more Pass for: a root CA's CRL that has run out, a root that is nowhere in the directory, a delta CRL at the address of the base CRL, a certificate that is not valid yet, an unknown hash, an unproven signature.
+- Now seen: a paused CA, a CA that holds every request, a CA that refuses this computer, a server name with one dead address, a template in which nobody may enroll, a redirect to a server that is gone, a CA service that
+  is disabled, an NDES server that stopped answering, and a responder that needs a restart.
+- A certificate bundle (PKCS #7) at the address of a CA certificate is recognised instead of called a wrong certificate.
+- The window keeps a choice made before a page was built, its notices cover nothing, the Findings list shows two lines of a message, and the planner's pages fit the smallest window.
 - **The runbook of a CA move was followed step by step in a real move**, there, back and there again, and corrected: the web folder and its files are made on the new
   server before the alias moves (they were missing, and every CRL address would have failed); the long CRL is really long (no delta CRL); steps wait until the CA
   answers; the audit policy moves too; the right to write comes before the first CRL; every command can be copied and run; the way back also brings back the

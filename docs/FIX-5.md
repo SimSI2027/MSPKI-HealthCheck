@@ -56,3 +56,59 @@ close to one (5 tests). Every place that writes Pass was read once more with the
 decides. The engine reads it. It says **This run found the cause** only when the run's own evidence proves one cause that no other listed cause would also produce. Otherwise it says **Several causes fit**, lists
 them, strikes out those the run disproved, and gives the quick look. A fix script is offered only for a proven cause. A test walks through the whole table: no cause without evidence for or against it, and no script
 on a cause that a second one could explain as well.
+
+190 topics have a row in the table; 145 of them have more than one cause. For 63 of those 145 a run can prove a cause; for the other 82 the answer is always **Several causes fit**, with the quick look, because this
+tool reads nothing that would separate the causes. In the lab as it stands, the administrator's run has 12 warnings: 4 with a known cause, 8 with several. The standard account has 10: 4 and 6.
+
+## 4. Proof in the lab
+
+One fault at a time, both accounts, each restored and compared. First 15 of the 16 faults of CHECK-5 (N-04 was right already), then the six of section 1.
+
+**The 15 faults of CHECK-5, planted again** (the counts after the repairs; the faults were known by then, so this shows that the repairs work, not how the tool meets a new fault):
+
+| Account | True cause named | Several causes fit, the true one listed, right quick look | Not seen | Wrong |
+| --- | --- | --- | --- | --- |
+| Administrator | 7 (N-01, N-02, N-03, N-05, N-07, N-14, N-16) | 8 (N-06, N-08 to N-13, N-15) | 0 | 0 |
+| Standard account | 2 (N-07, N-16) | 11 (N-01, N-03, N-06, N-08 to N-15) | 2 (N-02, N-05: only an administrator can read them) | 0 |
+
+The first round was not clean: N-08 was explained wrongly for both accounts and N-06 for the standard account. Both were repaired and planted once more.
+
+**The six new faults.** The first column of answers is the one that counts for "a fault the tool has never met":
+
+| Fault | First time (administrator) | After the repairs: administrator | After the repairs: standard account |
+| --- | --- | --- | --- |
+| Y-01 redirect to a dead server name | misleading | cause named | cause named |
+| Y-02 CA service stopped and disabled | cause named | cause named | several fit |
+| Y-03 NDES pool with the wrong account | several fit | several fit | several fit |
+| Y-04 POST refused for OCSP | not seen | not seen; the evidence now says that only the GET form was sent | the same |
+| Y-05 the enrolment folder demands a client certificate | false | several fit | several fit |
+| Y-06 a certificate bundle (PKCS #7) | false | right: a Pass that names the bundle | the same |
+
+So of six new faults five were seen and two answers were right at the first try. **The aim "nothing false, nothing wrong" was reached only after the repairs, not at the first try.** README and the user guide say so.
+
+## 5. The second real move
+
+A throw-away CA whose name holds the name of its server was moved from `cepces01` to `ndes01`, word for word by the corrected runbook, forward only. Every changed step on its path was run. What it proved and what it found:
+
+- C5-01 is closed by proof: only `CAServerName` changed, and the CA kept its name. Old certificates stay good, revoked ones stay revoked, and new ones are issued.
+- **The key stays behind.** When the CA role is removed from the old server, Windows leaves the CA's private key in its key store. The plan named that only for the case where the role stays. Now both steps say it, with the command that deletes the key (run live).
+- A short name for the target gave addresses without a domain. The plan now adds the old server's domain.
+- `net group "Cert Publishers"` finds nothing where the group is a domain local one. The step now uses `net localgroup`. The corrected line was run on its own afterwards and lists the members.
+- The comparison called four findings leftovers of the old server only because the CA's name holds the server's name. After the repair: 14 as expected, 0 not.
+- The first share on a server makes Windows add the File Server role service and open file sharing. The step says so now.
+- Not run: the steps that belong to services of another CA (X-23, X-24, X-32), the way back (done in LAB-9), and `Stop-Computer` in X-05, because the server has other roles.
+
+The CA was then retired: its certificates and its own certificate are revoked, its key and every copy of it are deleted. The directory and `ndes01` are equal to the exports made before; `cepces01` is equal but for one
+certificate that Windows renewed by itself; `root-ca01` is equal but for the times of its next CRL.
+
+## 6. The directory cycle of the removal scripts (DIR-2), and the states of the entries
+
+With an invented CA in the directory: 11 refusals, each with nothing changed, and 6 full cycles (repaired, run again, undone to equal, repaired). The directory was equal afterwards. No entry changed its state in this session:
+
+- **Offerable (29):** RP-01, 03, 04, 07 to 13, 16 to 22, 24, 26, 28, 34 to 42. RP-37 to RP-41 have a new text and a new proof.
+- **Under revision (14):** RP-02, 05, 06, 14, 15, 23, 25, 29 to 32, 43 to 45.
+- **Withdrawn (1):** RP-33.
+
+## 7. What is open
+
+ROADMAP, "FIX-5 follow-ups" (F5-1 to F5-4).

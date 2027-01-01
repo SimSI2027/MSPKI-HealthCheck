@@ -978,3 +978,6 @@ service's own re-anchoring procedure, a SCEP test client, the product defects B4
 ## 11. A move with a throw-away CA, and CRLs while a CA is off (LAB-9, 2026-12-25)
 
 Done, restored and proven; the record is `docs/LAB-9.md`. For the move of section 10: the runbook has now been followed in a real move, there, back and there again.
+
+**Second move (FIX-5, 2027-01-01).** The same with a CA whose name holds the name of its server, forward only, by the corrected runbook; retired afterwards, nothing left. For section 10 this matters: the names of both legacy
+CAs must be compared with the names of their servers before the plan is made, and the key must be deleted from the old server by hand, because removing the role does not do it. Record: `docs/FIX-5.md` section 5.

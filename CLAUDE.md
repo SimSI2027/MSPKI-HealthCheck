@@ -445,6 +445,7 @@ src/Analyzers/   # CA/hierarchy, CRL, endpoints, AD containers, templates, CEP/C
 src/Reporters/   # JSON, CSV, HTML, log
 src/Remediation/ # PLANNED (Fix mode, docs/FIX-MODE.md): the only code that may change anything; never loaded by the scan engine
 src/Knowledge/   # Diagnosis.psd1 (sources, status-code defaults, rules) + Diagnosis.Topics.<Area>.psd1 (causes, checks, fixes): data only; loader and ranking in src/Model/Diagnosis.ps1;
+                 # Diagnosis.Evidence.psd1: per cause, what proves it, what rules it out and the quick look that decides (D114)
                  # sources with dates in docs/KNOWLEDGE-SOURCES.md
 src/Gui/         # GUI only: MainWindow.xaml + Theme.xaml (look: see docs/GUI-DESIGN.md), GuiModel.ps1 / GuiView.ps1 (pure data helpers and view models),
                  # GuiApp.ps1 (window, runspace, events), GuiSnapshot.ps1 (developer PNG snapshots; writes only inside out\)

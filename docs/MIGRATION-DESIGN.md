@@ -343,3 +343,9 @@ A throw-away CA was moved, rolled back and moved again by this runbook (`docs/LA
 - **D-02 is proven right:** removing the role on the retired source deletes the entry of the living CA.
 - **Commands.** No prose in a command. Every step that starts the CA waits until it answers. Longer command texts live in the data (`Snippets`), and directory
   changes use `Set-ADObject` and `dsacls`.
+
+## 23. Corrections of FIX-5 (2027-01-01): a CA whose name holds the name of its server
+
+The second real move (`docs/FIX-5.md` section 5). In the data: X-09 changes only the three values Microsoft's guide names, and stops when a name of the CA would change; X-36 saves the target's settings first; X-05 and D-02 say
+that the key stays on the old server when only the role is removed; X-12 uses `net localgroup`; X-27 says what the first share brings; every step is a command that runs as copied or a step done by hand. In the engine: a short
+name of the target gets the domain of the old server, and the comparison takes the names of the CAs out of a finding before it looks for the old server's name.
