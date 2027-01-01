@@ -2036,3 +2036,14 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
 - Window: 14 of 19 lines at 8; A3, A5, B1 and B5 at 7, A10 at 6. The three people worked with real keys as the standard account.
 - The lab is back (0 of 924 values differ). Full suite on `5965b0b`: 6094 run, 0 failed, 4 skipped, 48 min 42 s. Final runs, both accounts: explained, no status differs.
 - Next: a repair session for ROADMAP, "CHECK-5 follow-ups", with C5-01 first.
+
+## 2027-01-01: FIX-5, the findings of CHECK-5, and a product that can say "I cannot tell yet" (record: `docs/FIX-5.md`)
+
+- Decisions D114 to D118 recorded. All 29 findings of CHECK-5 are closed, each with tests; also L9-1, L9-3, MG-2 and MG-4. A cause is called the cause only when the run proves it (`src/Knowledge/Diagnosis.Evidence.psd1`):
+  of 145 topics with several causes a run can prove one for 63; the other 82 always say "Several causes fit".
+- Lab proof: 15 of the 16 faults of CHECK-5 planted again, nothing wrong after the repairs. Six new faults: five seen, two answered rightly at the first try; three wrong or misleading answers were repaired and planted again.
+- A throw-away CA whose name holds its server's name was moved by the runbook and retired; five faults of the plan were found and repaired. The directory cycle of RP-37 to RP-41 passed. No entry changed its state.
+- The lab is back: 924 of 924 values equal to the start; directory equal; no test certificate is valid or in a store.
+- Full suite on `f6c5341` (all code; only this note follows): 6291 run, 6287 passed, 0 failed, 4 skipped, 56 min 53 s; leftover check clean.
+- Final runs, both accounts: exit 3 each, 284 findings (administrator) and 277 (standard account). Against the first runs of the day: a new CRL of the legacy root (two warnings gone), a note about its OCSP cache, new CRL numbers of `sub-ca01`.
+- Next: an independent round with new faults (ROADMAP, "FIX-5 follow-ups", F5-4).
