@@ -637,7 +637,7 @@ function Get-MspkiGuiChainModel {
     $prop = { param($e, $n) if ($null -ne $e.Properties -and $null -ne $e.Properties.PSObject.Properties[$n]) { $e.Properties.$n } else { $null } }
     $cards = New-Object System.Collections.ArrayList
     $links = New-Object System.Collections.ArrayList
-    $cur = $StartId; $guard = 0; $seen = @{}
+    $cur = $StartId; $guard = 0; $seen = @{}; $assumed = $false; $unreadHere = $false
     while ($cur -and -not $seen.ContainsKey($cur) -and $guard -lt 8) {
         $seen[$cur] = $true; $guard++
         $e = $ent[$cur]
@@ -725,14 +725,17 @@ function Get-MspkiGuiChainModel {
         # An address that answered with a warning still served the issuer: it counts as served (the warning is on the address).
         $served = $ok + $warnN
         $lt = 'Neutral'; $lx = ''
-        $allText = $(if ($aia.Count -eq 1) { 'the one address in the certificate' } elseif ($aia.Count -eq 2) { 'both addresses in the certificate' } else { 'all {0} addresses in the certificate' -f $aia.Count })
+        # C5-28: for a certificate on this computer the addresses are the ones its CA writes, not ones read in the certificate.
+        $inIt = $(if ($fromCa) { $assumed = $true; 'its CA writes into new certificates' } else { 'in the certificate' })
+        if ([string]$e.Type -eq 'LocalCertificate' -and ($addr.AIA.Count + $addr.CDP.Count) -eq 0) { $unreadHere = $true }
+        $allText = $(if ($aia.Count -eq 1) { 'the one address ' + $inIt } elseif ($aia.Count -eq 2) { 'both addresses ' + $inIt } else { 'all {0} addresses {1}' -f $aia.Count, $inIt })
         if ([string]$e.Type -eq 'LocalCertificate' -and $aia.Count -eq 0) { $lx = '{0} issued this certificate (matched by key identifier).' -f $iname; $lt = 'Good' }
         elseif ($aia.Count -eq 0) { $lx = '{0} issued {1}. The certificate names no address to fetch {0} from: clients must already have it (for example from Active Directory).' -f $iname, $child }
         elseif ($ok -eq $aia.Count) { $lt = 'Good'; $lx = '{0} issued {1}. Clients can fetch {0} from {2}.' -f $iname, $child, $allText }
         elseif ($served -eq $aia.Count) { $lt = 'Warn'; $lx = '{0} issued {1}. Clients can fetch {0} from {2}, but with a warning (see the address above).' -f $iname, $child, $allText }
         elseif ($served -gt 0) { $lt = 'Warn'; $lx = '{0} issued {1}. Clients can fetch {0} from {2} of {3} addresses; they try the addresses in order, so a failing one first slows every chain check.' -f $iname, $child, $served, $aia.Count }
-        elseif ($badN -gt 0) { $lt = 'Bad'; $lx = '{0} issued {1}, but no address in the certificate served {0} in this run: a client that does not already have {0} cannot build this chain. This is where the chain breaks.' -f $iname, $child }
-        else { $lx = '{0} issued {1}. This run did not check the addresses in the certificate.' -f $iname, $child }
+        elseif ($badN -gt 0) { $lt = 'Bad'; $lx = '{0} issued {1}, but no address {2} served {0} in this run: a client that does not already have {0} cannot build this chain. This is where the chain breaks.' -f $iname, $child, $inIt }
+        else { $lx = '{0} issued {1}. This run did not check the addresses {2}.' -f $iname, $child, $inIt }
         if ($conf -eq 'Inferred') { $lx += ' The link is matched by name only (the certificate has no key identifier), so it is Inferred.' }
         [void]$links.Add([pscustomobject]@{ Tone = $lt; Text = $lx; Inferred = ($conf -eq 'Inferred'); Ok = $served; Warn = $warnN; Total = $aia.Count })
         $cur = $issuer
@@ -754,7 +757,10 @@ function Get-MspkiGuiChainModel {
     elseif ($noRev.Count -gt 0) { $head = 'The chain builds, but clients cannot check whether {0} was revoked: none of its CDP addresses served a valid CRL. Clients that require a revocation check reject it.' -f $noRev[0].Title; $headTone = 'Bad' }
     elseif ($warnL -gt 0 -or $warnRev.Count -gt 0) { $head = 'The chain builds, but some addresses fail or serve an older CRL: clients may wait on them first.'; $headTone = 'Warn' }
     elseif ($cards[$cards.Count - 1].Placeholder) { $head = 'The chain could not be followed to a root.'; $headTone = 'Neutral' }
+    elseif ($unreadHere) { $head = 'The CAs of this chain were found. This run did not read the addresses in the certificate on this computer, so whether a client can fetch and check them from there is not known.'; $headTone = 'Neutral' }
+    elseif ($assumed) { $head = 'The chain can be built and checked from the addresses its CA writes into new certificates. This run did not read the ones in this certificate.'; $headTone = 'Neutral' }
     else { $head = 'The chain can be built and checked from the addresses in the certificates.' }
+    if ($assumed -and $headTone -in 'Bad', 'Warn') { $head += ' This is judged by the addresses its CA writes into new certificates: this run did not read the ones in this certificate.' }
     return [pscustomobject]@{ Cards = @($cards); Links = @($links); Headline = $head; HeadlineTone = $headTone }
 }
 

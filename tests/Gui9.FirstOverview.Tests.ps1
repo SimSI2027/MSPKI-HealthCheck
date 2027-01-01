@@ -39,6 +39,7 @@ BeforeAll {
         foreach ($i in 1..5) { [System.Threading.Thread]::Sleep(60); Wait-MspkiGuiIdle -Rounds 2 }
         $d = Read-MspkiGuiResults -Path $results
         $r = [ordered]@{ TourDoneBefore = [bool]$g.Settings.TourDone }
+        . (Join-Path $folder '..\..\tests\TestTiming.ps1'); Clear-TestTimingMemory
 
         # The heartbeat: due every 4 ms at input priority. It also ends the wait (no sleeping in between, which would read as a hold).
         $script:G9Beats = New-Object 'System.Collections.Generic.List[double]'

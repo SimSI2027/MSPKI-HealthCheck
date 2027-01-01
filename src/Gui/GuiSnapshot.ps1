@@ -1004,7 +1004,7 @@ function Invoke-MspkiGuiSnapshot {
             }
             & $page $ui.TabLog
             & $shot '40-log'
-            # GX9: Explain mode on the Overview, the four tour stops, and the Learn page (a term, a search, no match). Settings are not saved
+            # GX9: Explain mode on the Overview, the five tour stops, and the Learn page (a term, a search, no match). Settings are not saved
             # by the snapshot (SnapshotMode keeps gui-settings.json as it is).
             & $page $ui.TabSummary
             $osv2 = $ui.PanelResults.Parent

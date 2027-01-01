@@ -1316,6 +1316,8 @@
                 <!-- Results -->
                 <StackPanel x:Name="PanelResults" Margin="24,20,24,24" Visibility="Collapsed">
                   <DockPanel Margin="0,0,0,16">
+                    <!-- C5-27: the end of a run and the offer of the tour, at the right of the heading: a notice there covers nothing. -->
+                    <WrapPanel x:Name="HeadNotes" DockPanel.Dock="Right" MaxWidth="640" HorizontalAlignment="Right" VerticalAlignment="Center" AutomationProperties.Name="Notes on this run"/>
                     <TextBlock Text="Overview" Style="{StaticResource PageTitle}" DockPanel.Dock="Top"/>
                     <TextBlock Text="Health of Active Directory Certificate Services as seen by this run." Style="{StaticResource PageSub}" Margin="0,2,0,0"/>
                   </DockPanel>
@@ -1690,7 +1692,8 @@
                                 <!-- GUI-2 B2: the wrench marks a finding that is offered a fix script (its words are in the cell's accessible name). -->
                                 <DockPanel>
                                   <TextBlock DockPanel.Dock="Left" Style="{StaticResource Glyph}" Text="{Binding FixGlyph}" FontSize="12" Foreground="{DynamicResource B.Accent}" Margin="0,0,6,0" VerticalAlignment="Center" ToolTip="{Binding FixSay}" Visibility="{Binding HasFix, Converter={StaticResource BoolToVis}}"/>
-                                  <TextBlock Text="{Binding Message}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" ToolTip="{Binding Message}"/>
+                                  <!-- C5-26: two small lines in the height of the row: the words that decide often stand at the end of a message. -->
+                                  <TextBlock Text="{Binding Message}" FontSize="12" LineHeight="15.5" LineStackingStrategy="BlockLineHeight" TextWrapping="Wrap" MaxHeight="31" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" ToolTip="{Binding Message}"/>
                                 </DockPanel>
                               </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>
@@ -4523,7 +4526,7 @@
               </Style>
             </TabItem.Resources>
             <DockPanel Margin="24,20,24,24">
-              <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+              <DockPanel x:Name="MgHead" DockPanel.Dock="Top" Margin="0,0,0,12">
                 <Button x:Name="BtnMgExport" DockPanel.Dock="Right" Style="{StaticResource SubtleButton}" Padding="10,0" Margin="16,2,0,0" VerticalAlignment="Top" IsEnabled="False" AutomationProperties.Name="Export the plan" ToolTip="Write the plan on show as Markdown, HTML and JSON into this run's output folder. The files are for reading: no script is made.">
                   <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource CmdGlyph}" Text="&#xEDE1;"/><TextBlock Text="Export the plan"/></StackPanel>
                 </Button>
@@ -4900,14 +4903,15 @@
 
                     <!-- ===== Step 3: what depends on it (the list form of the Migration view) ===== -->
                     <DockPanel x:Name="MgDepends" Visibility="Collapsed">
-                      <Border DockPanel.Dock="Top" Style="{StaticResource Card}" Margin="0,0,0,12">
+                      <Border x:Name="MgDependHead" DockPanel.Dock="Top" Style="{StaticResource Card}" Margin="0,0,0,12">
                         <DockPanel>
                           <Button x:Name="BtnMgOpenMap" DockPanel.Dock="Right" Style="{StaticResource PrimaryButton}" Padding="16,0" Margin="16,0,0,0" VerticalAlignment="Center" AutomationProperties.Name="Show it on the Discovery map" ToolTip="Open the Migration view of the Discovery map: the same objects in three states">
                             <TextBlock Text="Show it on the map"/>
                           </Button>
                           <StackPanel>
                             <TextBlock Text="Everything the move touches" Style="{StaticResource H2}" TextWrapping="Wrap"/>
-                            <TextBlock TextWrapping="Wrap" Margin="0,2,0,0"><Run Text="{Binding DependLead, Mode=OneWay}"/><Run Text=" The Discovery map draws the same objects and lets you step through the three states; this list says the same in words."/></TextBlock>
+                            <TextBlock TextWrapping="Wrap" Margin="0,2,0,0"><Run Text="{Binding DependLead, Mode=OneWay}"/></TextBlock>
+                            <TextBlock x:Name="MgDependMore" TextWrapping="Wrap" Text="The Discovery map draws the same objects and lets you step through the three states; this list says the same in words."/>
                           </StackPanel>
                         </DockPanel>
                       </Border>
@@ -4971,7 +4975,7 @@
                               </DataTemplate>
                             </ItemsControl.ItemTemplate>
                           </ItemsControl>
-                          <DockPanel Margin="16,8,16,10">
+                          <DockPanel x:Name="MgRunNoteRow" Margin="16,8,16,10">
                             <TextBlock x:Name="TxtMgProgress" DockPanel.Dock="Right" Style="{StaticResource Small}" Foreground="{DynamicResource B.Text}" Margin="16,0,0,0" VerticalAlignment="Top" TextWrapping="NoWrap" AutomationProperties.LiveSetting="Polite"/>
                             <StackPanel>
                               <TextBlock x:Name="TxtMgPhaseWhat" TextWrapping="Wrap"/>
@@ -4980,7 +4984,7 @@
                           </DockPanel>
                         </StackPanel>
                       </Border>
-                      <Grid Margin="0,12,0,0">
+                      <Grid x:Name="MgRunbookWork" Margin="0,12,0,0">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="2*" MinWidth="250" MaxWidth="400"/><ColumnDefinition Width="12"/><ColumnDefinition Width="3*"/></Grid.ColumnDefinitions>
                         <Border Style="{StaticResource Panel}" ClipToBounds="True">
                           <Grid>
@@ -5013,7 +5017,7 @@
                         </Border>
                         <Border Grid.Column="2" Style="{StaticResource Panel}" ClipToBounds="True">
                           <DockPanel x:Name="MgStepPane">
-                            <Border DockPanel.Dock="Bottom" BorderBrush="{DynamicResource B.Divider}" BorderThickness="0,1,0,0" Padding="16,8">
+                            <Border x:Name="MgStepFoot" DockPanel.Dock="Bottom" BorderBrush="{DynamicResource B.Divider}" BorderThickness="0,1,0,0" Padding="16,8">
                               <DockPanel>
                                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                                   <Button x:Name="BtnMgPrev" Style="{StaticResource SubtleButton}" Padding="10,0" AutomationProperties.Name="Previous step" ToolTip="The step before this one"><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource CmdGlyph}" Text="&#xE76B;" FontSize="12"/><TextBlock Text="Previous"/></StackPanel></Button>
@@ -5023,7 +5027,7 @@
                               </DockPanel>
                             </Border>
                             <ScrollViewer x:Name="MgStepScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False" AutomationProperties.Name="The step on show">
-                              <StackPanel Margin="20,16,20,16">
+                              <StackPanel x:Name="MgStepText" Margin="20,16,20,16">
                                 <DockPanel>
                                   <TextBlock DockPanel.Dock="Right" Text="{Binding Id}" Style="{StaticResource MgId}" Margin="12,0,0,0" ToolTip="The product's own number of this step: the exported plan uses the same one."/>
                                   <TextBlock Style="{StaticResource Label}" TextWrapping="Wrap"><Run Text="{Binding Head, Mode=OneWay}"/><Run Text="  &#x00B7;  "/><Run Text="{Binding PhaseTitle, Mode=OneWay}"/></TextBlock>
@@ -5191,7 +5195,7 @@
           </StackPanel>
         </Grid>
       </Border>
-      <!-- ===== First-run tour (GX9): four stops, offered once; Enter or Right for the next stop, Left for the previous, Esc to close. ===== -->
+      <!-- ===== First-run tour (GX9): five stops, offered once; Enter or Right for the next stop, Left for the previous, Esc to close. ===== -->
       <Canvas x:Name="TourLayer" Grid.RowSpan="3" Grid.ColumnSpan="2" Visibility="Collapsed" Panel.ZIndex="95" Background="#59101828" Focusable="True" KeyboardNavigation.TabNavigation="Cycle" AutomationProperties.Name="Tour">
         <Border x:Name="TourRing" BorderBrush="{DynamicResource B.Accent}" BorderThickness="2" CornerRadius="10" IsHitTestVisible="False"/>
         <Border x:Name="TourCard" Width="360" Background="{DynamicResource B.Card}" BorderBrush="{DynamicResource B.Border}" BorderThickness="1" CornerRadius="10" Padding="20,16">

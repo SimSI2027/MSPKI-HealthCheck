@@ -169,7 +169,7 @@ BeforeAll {
         & $size 1360.0 860.0; & $tabOf $ui.TabSummary
         # (Not compared: the read-only bar of a file from disk, the notice that offers the tour, and "Open report", which the run
         # shown here does not have.)
-        $skip = @('BtnReadOnlyRun', 'ToastHost', 'BtnOpenReport')
+        $skip = @('BtnReadOnlyRun', 'ToastHost', 'HeadNotes', 'BtnOpenReport')
         $r.OverviewOnePiece = @(@(& $stops $ui.BtnRun 120) | Where-Object { $skip -notcontains $_.Token } | ForEach-Object { $_.Token })
         [void]$ui.BtnOpenFolder.Focus(); Wait-MspkiGuiIdle -Rounds 1
         $r.FocusBeforeShow = [string](& $token ([System.Windows.Input.Keyboard]::FocusedElement))

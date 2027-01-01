@@ -35,7 +35,9 @@ BeforeAll {
         foreach ($i in 1..2) { Show-MspkiGuiResult -Data $d -Defer; [void](Wait-MspkiGuiResultShown); Wait-MspkiGuiIdle -Rounds 3 }
         $all = New-Object System.Collections.ArrayList
         $sync = New-Object System.Collections.ArrayList
+        . (Join-Path $folder '..\..\tests\TestTiming.ps1')
         foreach ($i in 1..5) {
+            Clear-TestTimingMemory
             $sw = [Diagnostics.Stopwatch]::StartNew()
             Show-MspkiGuiResult -Data $d -Defer
             [void]$sync.Add([double]$sw.Elapsed.TotalMilliseconds)

@@ -118,8 +118,9 @@ Describe 'B-9: the end of a run does not block the window' {
             $r = [ordered]@{}
             # Warm up once, then compare the synchronous part of a full show with a deferred one.
             Show-MspkiGuiResult -Data $d; Wait-MspkiGuiIdle -Rounds 4
-            $full = @(foreach ($i in 1..3) { $sw = [Diagnostics.Stopwatch]::StartNew(); Show-MspkiGuiResult -Data $d; $sw.ElapsedMilliseconds; Wait-MspkiGuiIdle -Rounds 4 })
-            $sync = @(foreach ($i in 1..3) { $sw = [Diagnostics.Stopwatch]::StartNew(); Show-MspkiGuiResult -Data $d -Defer; $sw.ElapsedMilliseconds; [void](Wait-MspkiGuiResultShown) })
+            . (Join-Path $folder '..\..\tests\TestTiming.ps1')
+            $full = @(foreach ($i in 1..3) { Clear-TestTimingMemory; $sw = [Diagnostics.Stopwatch]::StartNew(); Show-MspkiGuiResult -Data $d; $sw.ElapsedMilliseconds; Wait-MspkiGuiIdle -Rounds 4 })
+            $sync = @(foreach ($i in 1..3) { Clear-TestTimingMemory; $sw = [Diagnostics.Stopwatch]::StartNew(); Show-MspkiGuiResult -Data $d -Defer; $sw.ElapsedMilliseconds; [void](Wait-MspkiGuiResultShown) })
             $r.FullMs = ($full | Measure-Object -Minimum).Minimum
             $r.SyncMs = ($sync | Measure-Object -Minimum).Minimum
             # Right after a deferred show nothing is built yet (FIX-6 D5: even the Overview is worked out by the background worker);

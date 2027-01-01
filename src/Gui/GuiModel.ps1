@@ -706,6 +706,18 @@ function Read-MspkiGuiResults {
     }
     # Adapter for every format version this tool has written (format 1 has no graph); a newer format throws a plain message.
     $j = ConvertFrom-MspkiResultsDocument -Document $j
+    # C5-29: what the report leaves out of an edited or partly unreadable file, the window leaves out and names too (the same function).
+    $raw = $null; $notice = [string]$j.Notice; $runInfo = $j.RunInfo; $inventory = $j.Inventory; $findings = @($j.Findings)
+    $mod = Get-Module -Name MspkiHealthCheck
+    if ($null -ne $mod) {
+        $safe = & $mod { param($d) ConvertTo-MspkiReportInput -RunInfo $d.RunInfo -Inventory $d.Inventory -Findings @($d.Findings) } $j
+        if (@($safe.Unread).Count -gt 0) {
+            $raw = [pscustomobject]@{ RunInfo = $runInfo; Inventory = $inventory; Findings = $findings }
+            $runInfo = $safe.RunInfo; $inventory = $safe.Inventory; $findings = @($safe.Findings)
+            $some = @($safe.Unread | Select-Object -First 5); $more = @($safe.Unread).Count - $some.Count
+            $notice = ('{0} Part of this file could not be read: {1}{2}. Everything else is shown.' -f $notice, ($some -join '; '), $(if ($more -gt 0) { '; and {0} more' -f $more } else { '' })).Trim()
+        }
+    }
     $folder = Split-Path -Parent $full
     $html = Join-Path $folder 'report.html'
     $log = Join-Path $folder 'run.log'
@@ -713,13 +725,14 @@ function Read-MspkiGuiResults {
     $logPath = ''
     if (Test-Path -LiteralPath $log -PathType Leaf) { $logPath = $log }
     return [pscustomobject][ordered]@{
-        RunInfo      = $j.RunInfo
-        Inventory    = $j.Inventory
-        Findings     = @($j.Findings)
+        RunInfo      = $runInfo
+        Inventory    = $inventory
+        Findings     = @($findings)
         ExitCode     = $j.ExitCode
         Graph        = $j.Graph
         SchemaVersion = $j.SchemaVersion
-        Notice       = $j.Notice
+        Notice       = $notice
+        Raw          = $raw
         Coverage     = $j.Coverage
         OutputFolder = $folder
         ResultsPath  = $full
@@ -764,7 +777,9 @@ function New-MspkiGuiReadOnlyReport {
     return [string](& $mod {
             param($Root, $D)
             $folder = New-MspkiOutputFolder -Root $Root
-            Export-MspkiHtml -Path (Join-Path $folder 'report.html') -RunInfo $D.RunInfo -Inventory $D.Inventory -Findings @($D.Findings) -ExitCode ([int]$D.ExitCode) -SavedReport
+            # The report names what it could not read by itself, so it gets the file as it was.
+            $src = $(if ($null -ne $D.PSObject.Properties['Raw'] -and $null -ne $D.Raw) { $D.Raw } else { $D })
+            Export-MspkiHtml -Path (Join-Path $folder 'report.html') -RunInfo $src.RunInfo -Inventory $src.Inventory -Findings @($src.Findings) -ExitCode ([int]$D.ExitCode) -SavedReport
         } $root $Data)
 }
 

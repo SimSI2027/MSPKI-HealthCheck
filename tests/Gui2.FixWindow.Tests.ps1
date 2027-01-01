@@ -205,10 +205,8 @@ BeforeAll {
             $r.ClosedByEsc = [bool]($ui.FixLayer.Visibility -ne 'Visible')
             $r.FocusBackOnOpen = [bool]$open.IsKeyboardFocused
             # --- opening it is one short step of the window's thread (median of five) ------------------------------------------------------
-            $times = @(foreach ($i in 1..5) { [void](Open-MspkiGuiFixFinding -FindingId $fid); $ui.FixCard.UpdateLayout(); $t = [double]$g.FixOpenMs; $sw = [System.Diagnostics.Stopwatch]::StartNew(); $ui.FixCard.UpdateLayout(); Wait-MspkiGuiIdle -Rounds 2; [void](Close-MspkiGuiFixSheet); $t })
-            $r.OpenMs = [math]::Round(@($times | Sort-Object)[2], 1)
-            $whole = @(foreach ($i in 1..5) { $sw = [System.Diagnostics.Stopwatch]::StartNew(); [void](Open-MspkiGuiFixFinding -FindingId $fid); $ui.FixLayer.UpdateLayout(); $ms = $sw.Elapsed.TotalMilliseconds; Wait-MspkiGuiIdle -Rounds 2; [void](Close-MspkiGuiFixSheet); $ms })
-            $r.OpenWithLayoutMs = [math]::Round(@($whole | Sort-Object)[2], 1)
+            $r.OpenMs = [math]::Round((Measure-TestMedianOfFive { [void](Open-MspkiGuiFixFinding -FindingId $fid); $ui.FixCard.UpdateLayout(); $t = [double]$g.FixOpenMs; Wait-MspkiGuiIdle -Rounds 2; [void](Close-MspkiGuiFixSheet); $t }), 1)
+            $r.OpenWithLayoutMs = [math]::Round((Measure-TestMedianOfFive { $sw = [System.Diagnostics.Stopwatch]::StartNew(); [void](Open-MspkiGuiFixFinding -FindingId $fid); $ui.FixLayer.UpdateLayout(); $ms = $sw.Elapsed.TotalMilliseconds; Wait-MspkiGuiIdle -Rounds 2; [void](Close-MspkiGuiFixSheet); $ms }), 1)
             # --- the palette: the command and the finding's own entry ---------------------------------------------------------------------
             $hits = @(Find-MspkiGuiPaletteItem -Query 'fix script' -Items (@($g.PaletteFixed) + @($g.PaletteItems)))
             if (@($g.PaletteFixed).Count -eq 0) { Open-MspkiGuiPalette; Wait-MspkiGuiIdle -Rounds 2; $hits = @(Find-MspkiGuiPaletteItem -Query 'fix script' -Items (@($g.PaletteFixed) + @($g.PaletteItems))); Close-MspkiGuiPalette; Wait-MspkiGuiIdle -Rounds 2 }
@@ -270,8 +268,7 @@ BeforeAll {
             $value.SetValue($name.Substring(0, $name.Length - 1)); Wait-MspkiGuiIdle -Rounds 3
             $r.RmWrongCopyOn = [bool]$ui.BtnFixCopy.IsEnabled; $r.RmWrongMark = [string]$ui.TxtFixConfirmState.Text; $r.RmWrongHeld = ([string]$g.FixSheet.Script + [string]$g.FixSheet.CopyScript + [string]$g.FixSheet.Command)
             # The name, typed through UI Automation's Value pattern (as a screen reader would): Copy and Save start to work.
-            $times = @(foreach ($i in 1..5) { $value.SetValue(''); Wait-MspkiGuiIdle -Rounds 2; $sw = [System.Diagnostics.Stopwatch]::StartNew(); $value.SetValue($name); $ui.FixCard.UpdateLayout(); $ms = $sw.Elapsed.TotalMilliseconds; Wait-MspkiGuiIdle -Rounds 2; $ms })
-            $r.RmConfirmMs = [math]::Round(@($times | Sort-Object)[2], 1)
+            $r.RmConfirmMs = [math]::Round((Measure-TestMedianOfFive { $value.SetValue(''); Wait-MspkiGuiIdle -Rounds 2; $sw = [System.Diagnostics.Stopwatch]::StartNew(); $value.SetValue($name); $ui.FixCard.UpdateLayout(); $ms = $sw.Elapsed.TotalMilliseconds; Wait-MspkiGuiIdle -Rounds 2; $ms }), 1)
             $r.RmOkCopyOn = [bool]$ui.BtnFixCopy.IsEnabled; $r.RmOkSaveOn = [bool]$ui.BtnFixSave.IsEnabled; $r.RmOkMark = [string]$ui.TxtFixConfirmState.Text; $r.RmOkStatus = [string]$ui.TxtFixStatus.Text
             $r.RmOkScriptShown = [bool]$ui.TxtFixScript.IsVisible; $r.RmOkFocusStays = [bool]$ui.TxtFixConfirm.IsKeyboardFocused
             & $invoke $ui.BtnFixCopy

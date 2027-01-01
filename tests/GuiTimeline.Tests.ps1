@@ -283,16 +283,17 @@ Describe 'Performance budget (GX7: the timeline is computed off the UI thread)' 
         $ix = New-MspkiGuiGraphIndex -Graph $doc.Graph -Findings $doc.Findings
         $st = @{}; foreach ($f in $doc.Findings) { $st[[string]$f.Id] = [string]$f.Status }
         $now = ConvertTo-MspkiGuiDateTime -Value $doc.RunInfo.StartedUtc
-        $best = [double]::MaxValue; $r = $null
-        foreach ($i in 1..3) {
+        $keep = @{}
+        $jobMs = Measure-TestMedianOfFive {
+            param($i)
             $sw = [Diagnostics.Stopwatch]::StartNew()
-            $r = Invoke-MspkiGuiTimelineJob -Request @{ Kind = 'Timeline'; Gen = $i; Options = @{ Now = $now; RunInfo = $doc.RunInfo; View = 'Crls'; SpanDays = 0; Copies = $true } } -Index $ix -Status $st -Cache @{}
-            $best = [math]::Min($best, $sw.Elapsed.TotalMilliseconds)
+            $keep.R = Invoke-MspkiGuiTimelineJob -Request @{ Kind = 'Timeline'; Gen = $i; Options = @{ Now = $now; RunInfo = $doc.RunInfo; View = 'Crls'; SpanDays = 0; Copies = $true } } -Index $ix -Status $st -Cache @{}
+            $sw.Elapsed.TotalMilliseconds
         }
+        $r = $keep.R
         @($r.Items).Count | Should -BeGreaterThan 80
-        $bestMs = $best
-        $bestMs | Should -BeLessThan (Get-TestPerfBudget 300)
-        Write-Host ('    timeline job (model and {0} CRL rows, 300-object estate): {1:0} ms, best of 3' -f @($r.Items).Count, $best)
+        $jobMs | Should -BeLessThan (Get-TestPerfBudget 300)
+        Write-Host ('    timeline job (model and {0} CRL rows, 300-object estate): {1:0} ms, median of five' -f @($r.Items).Count, $jobMs)
     }
 }
 
@@ -395,11 +396,9 @@ Describe 'The Timeline page in the real window (scenario expired-crl, keyboard, 
             $ui.Tabs.SelectedItem = $ui.TabTimeline; $ui.RbTlCrls.IsChecked = $true; Wait-MspkiGuiMapIdle; Wait-MspkiGuiIdle -Rounds 2
             $req = @{ Kind = 'Timeline'; Gen = [int]$g.MapGen; Options = @{ Now = $g.TlNow; RunInfo = $g.TlRunInfo; View = 'Crls'; SpanDays = 0; Copies = $true } }
             $res2 = Invoke-MspkiGuiTimelineJob -Request $req -Index $g.Index -Status $g.MapStatus -Cache @{}
-            $best = [double]::MaxValue
-            foreach ($i in 1..3) { $sw.Restart(); Complete-MspkiGuiTimelineJob -Result $res2; Wait-MspkiGuiIdle -Rounds 1; $best = [math]::Min($best, $sw.Elapsed.TotalMilliseconds) }
-            $r.LargeApplyMs = $best
-            $r.LargeRows = @($g.TlItems).Count
             . (Join-Path $folder '..\..\tests\TestTiming.ps1')
+            $r.LargeApplyMs = Measure-TestMedianOfFive { $sw.Restart(); [void](Complete-MspkiGuiTimelineJob -Result $res2); [void](Wait-MspkiGuiIdle -Rounds 1); $sw.Elapsed.TotalMilliseconds }
+            $r.LargeRows = @($g.TlItems).Count
             # FIX-14: the page switch as the median of five after a warm-up, each on a freshly opened run (waits included, as before).
             $r.SwitchMs = Measure-TestMedianOfFive {
                 [void](Open-MspkiGuiResultsFile -Path $results); [void](Wait-MspkiGuiMapIdle); [void](Wait-MspkiGuiIdle -Rounds 2)

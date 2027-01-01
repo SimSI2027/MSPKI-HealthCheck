@@ -572,7 +572,8 @@ function Show-MspkiGuiArea {
     [CmdletBinding()]
     param([string]$Tag)
     $g = $script:MspkiGui
-    if (-not $Tag -or -not $Tag.StartsWith('area:') -or $null -eq $g.View) { return }
+    if (-not $Tag -or -not $Tag.StartsWith('area:')) { return }
+    if ((Add-MspkiGuiPendingOpen -Page Findings -Kind Area -Value $Tag) -or $null -eq $g.View) { return }
     $area = @(Get-MspkiGuiScoreAreaList | Where-Object { $_.Key -eq $Tag.Substring(5) })[0]
     if ($null -eq $area) { return }
     Clear-MspkiGuiFilter
@@ -589,7 +590,7 @@ function Show-MspkiGuiAllActions {
     [CmdletBinding()]
     param()
     $g = $script:MspkiGui
-    if ($null -eq $g.View) { return }
+    if ((Add-MspkiGuiPendingOpen -Page Findings -Kind AllActions) -or $null -eq $g.View) { return }
     Clear-MspkiGuiFilter
     foreach ($c in $g.Chips) { if ([string]$c.Tag -in @('Critical', 'Fail', 'Error', 'Warning')) { $c.IsChecked = $true } }
     Update-MspkiGuiFilter
@@ -931,6 +932,7 @@ function Show-MspkiGuiObject {
     param([Parameter(Mandatory = $true)][string]$Id)
     $g = $script:MspkiGui
     $ui = $g.Ui
+    if (Add-MspkiGuiPendingOpen -Page Objects -Kind Object -Value $Id) { return }
     $ui.Tabs.SelectedItem = $ui.TabObjects
     $row = @($g.ObjRows | Where-Object { $_.Id -eq $Id }) | Select-Object -First 1
     if ($null -ne $row) {
@@ -970,6 +972,7 @@ function Show-MspkiGuiObjectsOfType {
     [CmdletBinding()]
     param([Parameter(Mandatory = $true)][string]$Type)
     $ui = $script:MspkiGui.Ui
+    if (Add-MspkiGuiPendingOpen -Page Objects -Kind ObjectType -Value $Type) { return }
     Clear-MspkiGuiObjectFilter
     $label = (Get-MspkiGuiEntityTypeInfo -Type $Type).Label
     $idx = @($ui.FltObjType.Items).IndexOf($label)
@@ -988,6 +991,7 @@ function Clear-MspkiGuiResult {
     param()
     $g = $script:MspkiGui
     $ui = $g.Ui
+    $g.PendingOpen = $null; Clear-MspkiGuiHeadNote -Kind Run
     $g.Data = $null; $g.Summary = $null; $g.Rows = (New-Object 'System.Collections.Generic.List[object]'); $g.View = $null; $g.RowById = @{}; $g.MapPane = $null
     $g.Chips = @()
     $ui.FindingsGrid.ItemsSource = $null
@@ -1272,6 +1276,7 @@ function Invoke-MspkiGuiResultStage {
             $objRows = @(Get-MspkiGuiObjectList -Index $g.Index -RowById $g.RowById)
             Set-MspkiGuiObjectsData -ObjRows $objRows -PaletteItems (Get-MspkiGuiPaletteIndex -Rows ($g.Rows.ToArray()) -ObjRows $objRows)
             Complete-MspkiGuiObjectsPage -TypeChoice @(Get-MspkiGuiObjectTypeChoice -Rows $objRows)
+            Invoke-MspkiGuiPendingOpen -Page Objects
         }
         'Services' {
             # PKI services (one card per service kind; without a graph they are built from the findings alone)
@@ -1405,6 +1410,7 @@ function Complete-MspkiGuiFindingsPage {
     $g = $script:MspkiGui
     Update-MspkiGuiFilter
     if ($g.Rows.Count -gt 0) { $g.Ui.FindingsGrid.SelectedIndex = 0 }
+    Invoke-MspkiGuiPendingOpen -Page Findings
 }
 
 function Set-MspkiGuiTreeRoot {
@@ -1561,6 +1567,7 @@ function Complete-MspkiGuiStageJob {
             Add-MspkiGuiStageStep -Stage 'Findings' -Generation $gen -Name filters -Argument $Result -Step { param($r) Set-MspkiGuiFindingsFilters -Choices $r.Choices }
             Add-MspkiGuiStageStep -Stage 'Findings' -Generation $gen -Name apply -Step { Update-MspkiGuiFilter }
             Add-MspkiGuiStageStep -Stage 'Findings' -Generation $gen -Name select -Step { if ($script:MspkiGui.Rows.Count -gt 0) { $script:MspkiGui.Ui.FindingsGrid.SelectedIndex = 0 } }
+            Add-MspkiGuiStageStep -Stage 'Findings' -Generation $gen -Name chosen -Step { Invoke-MspkiGuiPendingOpen -Page Findings }
             Add-MspkiGuiStageStep -Stage 'Findings' -Generation $gen -Argument $gen -Step { param($gn) Start-MspkiGuiDeferredStage -Stage 'Tree' -Generation $gn }
         }
         'Tree' {
@@ -1570,6 +1577,7 @@ function Complete-MspkiGuiStageJob {
         'Objects' {
             Add-MspkiGuiStageStep -Stage 'Objects' -Generation $gen -Name data -Argument $Result -Step { param($r) Set-MspkiGuiObjectsData -ObjRows @($r.ObjRows) -PaletteItems $r.PaletteItems }
             Add-MspkiGuiStageStep -Stage 'Objects' -Generation $gen -Name complete -Argument $Result -Step { param($r) Complete-MspkiGuiObjectsPage -TypeChoice @($r.TypeChoice) }
+            Add-MspkiGuiStageStep -Stage 'Objects' -Generation $gen -Name chosen -Step { Invoke-MspkiGuiPendingOpen -Page Objects }
             Add-MspkiGuiStageStep -Stage 'Objects' -Generation $gen -Argument $gen -Step { param($gn) Start-MspkiGuiDeferredStage -Stage 'Services' -Generation $gn }
         }
         'Services' {
@@ -2018,12 +2026,12 @@ function Complete-MspkiGuiRunShown {
     if ($g.Summary.Health.Level -ne 'Green') { $state = 'Warn' }
     if ($Cancelled) {
         Set-MspkiGuiState -Text 'Cancelled. Partial results are shown and were saved.' -State Warn
-        if (-not $g.CloseRequested) { [void](Show-MspkiGuiToast -Title 'Run cancelled' -Text 'What was found so far is shown and was saved.' -Tone Warn) }
+        if (-not $g.CloseRequested) { [void](Show-MspkiGuiHeadNote -Kind Run -Title 'Run cancelled' -Text 'What was found so far is shown and was saved.' -Tone Warn) }
     }
     else {
         $ui.Progress.Value = 100; Set-MspkiGuiState -Text ('Finished: {0}' -f $g.Summary.Health.Title) -State $state
         $tone = 'Good'; if ($state -ne 'Done') { $tone = 'Info' }
-        if (-not $g.CloseRequested) { [void](Show-MspkiGuiToast -Title 'Run finished' -Text ('{0}. The results are on the Overview.' -f $g.Summary.Health.Title) -Tone $tone) }
+        if (-not $g.CloseRequested) { [void](Show-MspkiGuiHeadNote -Kind Run -Title 'Run finished' -Text ([string]$g.Summary.Health.Title) -Tone $tone) }
         # GX9: once per healthy live run, a short celebration (the toast says what it does and does not mean).
         if (-not $g.CloseRequested) { try { [void](Invoke-MspkiGuiCelebration -RunKey $RunKey) } catch { $null = $_ } }
     }
@@ -2099,6 +2107,42 @@ function Move-MspkiGuiPaneToCauses {
     $sv.ScrollToVerticalOffset([math]::Max(0, $sv.VerticalOffset + $top - 36))
 }
 
+function Add-MspkiGuiPendingOpen {
+    <#
+    .SYNOPSIS
+    Keeps a choice made on the Overview for a page that is still being built after a run (C5-24): the page opens at once and says so, and
+    the choice is carried out when the page is ready (Invoke-MspkiGuiPendingOpen). The last choice counts. False when the page is ready.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)][ValidateSet('Findings', 'Objects')][string]$Page, [Parameter(Mandatory = $true)][string]$Kind, [string]$Value = '', [switch]$ToCauses)
+    $g = $script:MspkiGui
+    if ($null -eq $g.Data -or [int]$g[$Page + 'Ready'] -eq [int]$g.ShowGeneration) { return $false }
+    $g.PendingOpen = @{ Page = $Page; Kind = $Kind; Value = $Value; ToCauses = [bool]$ToCauses; Gen = [int]$g.ShowGeneration }
+    $say = 'One moment: this page is being built. What you chose opens by itself.'
+    if ($Page -eq 'Findings') { $g.Ui.TxtShowing.Text = $say; $g.Ui.Tabs.SelectedItem = $g.Ui.TabFindings } else { $g.Ui.ObjHost.Content = Get-MspkiGuiEmptyPane -Text $say; $g.Ui.Tabs.SelectedItem = $g.Ui.TabObjects }
+    return $true
+}
+
+function Invoke-MspkiGuiPendingOpen {
+    # C5-24: a page is ready. Carries out what was chosen for it meanwhile, unless the user has gone to another page since.
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)][ValidateSet('Findings', 'Objects')][string]$Page)
+    $g = $script:MspkiGui
+    $g[$Page + 'Ready'] = [int]$g.ShowGeneration
+    $p = $g.PendingOpen
+    if ($null -eq $p -or $p.Page -ne $Page) { return }
+    $g.PendingOpen = $null
+    if ([int]$p.Gen -ne [int]$g.ShowGeneration -or -not [object]::ReferenceEquals($g.Ui.Tabs.SelectedItem, $g.Ui['Tab' + $Page])) { return }
+    switch ($p.Kind) {
+        'Finding' { Show-MspkiGuiFinding -Id $p.Value -ToCauses:($p.ToCauses) }
+        'Area' { Show-MspkiGuiArea -Tag $p.Value }
+        'AllActions' { Show-MspkiGuiAllActions }
+        'Status' { Show-MspkiGuiFilteredStatus -Value $p.Value }
+        'Object' { Show-MspkiGuiObject -Id $p.Value }
+        'ObjectType' { Show-MspkiGuiObjectsOfType -Type $p.Value }
+    }
+}
+
 function Show-MspkiGuiFinding {
     <#
     .SYNOPSIS
@@ -2108,7 +2152,9 @@ function Show-MspkiGuiFinding {
     param([Parameter(Mandatory = $true)][string]$Id, [switch]$ToCauses)
     $g = $script:MspkiGui
     $ui = $g.Ui
-    if (-not $g.RowById.ContainsKey($Id)) { return }
+    # C5-24: right after a run the actions are on screen before the list of findings is built. The choice is kept and opened when it is.
+    if (Add-MspkiGuiPendingOpen -Page Findings -Kind Finding -Value $Id -ToCauses:$ToCauses) { return }
+    if (-not $g.RowById.ContainsKey($Id)) { [void](Show-MspkiGuiToast -Text 'This finding is not in the results on show.' -Tone Info); return }
     $row = $g.RowById[$Id]
     $ui.Tabs.SelectedItem = $ui.TabFindings
     $visible = Test-MspkiGuiRowFilter -Row $row -Text $g.Filter.Text -Status $g.Filter.Status -Category $g.Filter.Category -Confidence $g.Filter.Confidence -Severity $g.Filter.Severity -FixOnly ([bool]$g.Filter.FixOnly)
@@ -2129,7 +2175,8 @@ function Show-MspkiGuiFilteredStatus {
     param([string]$Value)
     $g = $script:MspkiGui
     $ui = $g.Ui
-    if (-not $Value -or $null -eq $g.View) { return }
+    if (-not $Value) { return }
+    if ((Add-MspkiGuiPendingOpen -Page Findings -Kind Status -Value $Value) -or $null -eq $g.View) { return }
     Clear-MspkiGuiFilter
     if ($script:MspkiGuiStatusOrder -contains $Value) {
         foreach ($c in $g.Chips) { if ([string]$c.Tag -eq $Value) { $c.IsChecked = $true } }
@@ -2327,6 +2374,72 @@ function Show-MspkiGuiToast {
     catch { $null = $_ }
     $timer.Start()
     $g.LastToast = $name
+    return $true
+}
+
+function Clear-MspkiGuiHeadNote {
+    # Takes a note out of the heading of the Overview (Kind Run or Tour).
+    param([Parameter(Mandatory = $true)][ValidateSet('Run', 'Tour')][string]$Kind)
+    $g = $script:MspkiGui
+    if ($null -eq $g -or $null -eq $g.Ui -or -not $g.Ui.ContainsKey('HeadNotes')) { return }
+    foreach ($c in @($g.Ui.HeadNotes.Children)) { if ([string]$c.Tag.Kind -eq $Kind) { if ($null -ne $c.Tag.Timer) { $c.Tag.Timer.Stop() }; $g.Ui.HeadNotes.Children.Remove($c) } }
+}
+
+function Show-MspkiGuiHeadNote {
+    <#
+    .SYNOPSIS
+    C5-27: a one-line note at the right of the Overview's heading, where nothing can be chosen: it never lies over the actions as a notice
+    does. The end of a run stays for 8 seconds (longer while the mouse is over it); the offer of the tour stays until it is taken, closed
+    or a run starts, because it covers nothing. One note of each kind. Returns false when the window is not on screen yet.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)][ValidateSet('Run', 'Tour')][string]$Kind, [Parameter(Mandatory = $true)][string]$Title, [Parameter(Mandatory = $true)][string]$Text,
+        [ValidateSet('Info', 'Good', 'Warn')][string]$Tone = 'Info', [string]$ActionText = '', [scriptblock]$Action = $null)
+    $g = $script:MspkiGui
+    if ($null -eq $g -or $null -eq $g.Ui -or -not $g.Ui.ContainsKey('HeadNotes') -or -not $g.Window.IsVisible) { return $false }
+    Clear-MspkiGuiHeadNote -Kind $Kind
+    $fore = @{ Info = 'B.InfoFore'; Good = 'B.GoodFore'; Warn = 'B.WarnFore' }[$Tone]
+    $glyph = @{ Info = 0xE946; Good = 0xE73E; Warn = 0xE7BA }[$Tone]
+    $note = New-Object System.Windows.Controls.StackPanel
+    $note.Orientation = 'Horizontal'; $note.Height = 24; $note.Margin = New-Object System.Windows.Thickness(16, 0, 0, 0); $note.Background = [System.Windows.Media.Brushes]::Transparent
+    $ic = New-Object System.Windows.Controls.TextBlock
+    $ic.Style = $g.Window.FindResource('Glyph'); $ic.Text = [string][char]$glyph; $ic.FontSize = 14; $ic.VerticalAlignment = 'Center'; $ic.Margin = New-Object System.Windows.Thickness(0, 0, 6, 0)
+    $ic.SetResourceReference([System.Windows.Controls.TextBlock]::ForegroundProperty, $fore)
+    $tt = New-Object System.Windows.Controls.TextBlock
+    $tt.Text = $Title; $tt.FontWeight = 'SemiBold'; $tt.VerticalAlignment = 'Center'; $tt.Margin = New-Object System.Windows.Thickness(0, 0, 8, 0)
+    $tx = New-Object System.Windows.Controls.TextBlock
+    $tx.Text = $Text; $tx.VerticalAlignment = 'Center'; $tx.TextTrimming = 'CharacterEllipsis'; $tx.MaxWidth = 330; $tx.ToolTip = $Text
+    foreach ($x in $ic, $tt, $tx) { [void]$note.Children.Add($x) }
+    $state = @{ Kind = $Kind; Action = $Action; Timer = $null }
+    $note.Tag = $state
+    if ($ActionText -and $null -ne $Action) {
+        $act = New-Object System.Windows.Controls.Button
+        $act.Style = $g.Window.FindResource('LinkButton'); $act.Content = $ActionText; $act.VerticalAlignment = 'Center'; $act.Margin = New-Object System.Windows.Thickness(10, 0, 0, 0); $act.Tag = $state
+        $act.Add_Click({ param($s, $e) $st = $s.Tag; $e.Handled = $true; Clear-MspkiGuiHeadNote -Kind $st.Kind; try { & $st.Action } catch { $null = $_ } })
+        [void]$note.Children.Add($act)
+    }
+    $close = New-Object System.Windows.Controls.Button
+    $close.Style = $g.Window.FindResource('SubtleButton'); $close.Width = 24; $close.Height = 24; $close.MinHeight = 24; $close.Padding = New-Object System.Windows.Thickness(0); $close.Margin = New-Object System.Windows.Thickness(6, 0, 0, 0)
+    $close.ToolTip = 'Dismiss'; $close.Tag = $state
+    [System.Windows.Automation.AutomationProperties]::SetName($close, ('Dismiss: {0}' -f $Title))
+    $x = New-Object System.Windows.Controls.TextBlock
+    $x.Style = $g.Window.FindResource('CmdGlyph'); $x.Text = [string][char]0xE711; $x.FontSize = 10; $x.Margin = New-Object System.Windows.Thickness(0); $x.HorizontalAlignment = 'Center'
+    $close.Content = $x
+    $close.Add_Click({ param($s, $e) $e.Handled = $true; Clear-MspkiGuiHeadNote -Kind $s.Tag.Kind })
+    [void]$note.Children.Add($close)
+    [System.Windows.Automation.AutomationProperties]::SetName($note, ('{0}: {1}' -f $Title, $Text))
+    try { [System.Windows.Automation.AutomationProperties]::SetLiveSetting($tx, [System.Windows.Automation.AutomationLiveSetting]::Polite); [System.Windows.Automation.AutomationProperties]::SetName($tx, ('{0}: {1}' -f $Title, $Text)) } catch { $null = $_ }
+    if ($Kind -eq 'Run') {
+        $timer = New-Object System.Windows.Threading.DispatcherTimer
+        $timer.Interval = [TimeSpan]::FromSeconds(8)
+        $state.Timer = $timer
+        $timer.Add_Tick({ param($s, $e) $s.Stop(); Clear-MspkiGuiHeadNote -Kind Run })
+        $note.Add_MouseEnter({ param($s, $e) $s.Tag.Timer.Stop() })
+        $note.Add_MouseLeave({ param($s, $e) $s.Tag.Timer.Start() })
+        $timer.Start()
+    }
+    [void]$g.Ui.HeadNotes.Children.Add($note)
+    try { $peer = [System.Windows.Automation.Peers.UIElementAutomationPeer]::CreatePeerForElement($tx); if ($null -ne $peer) { $peer.RaiseAutomationEvent([System.Windows.Automation.Peers.AutomationEvents]::LiveRegionChanged) } } catch { $null = $_ }
     return $true
 }
 

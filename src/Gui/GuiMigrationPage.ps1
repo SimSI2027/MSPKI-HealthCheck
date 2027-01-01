@@ -278,7 +278,7 @@ function Show-MspkiGuiMigrationChoice {
         $ui.CmbMgBefore.ItemsSource = [string[]]@($runs | ForEach-Object { [string]$_.Text })
         if ($runs.Count -gt 0) { $ui.CmbMgBefore.SelectedIndex = 0 }
         $ui.TxtMgBeforeHint.Text = $(if ($runs.Count -eq 0) { 'No earlier run is kept in the output folder. Choose a results file of a run made before the move.' } else { '{0} in the output folder, the newest first.' -f (Format-MspkiGuiCount -Count $runs.Count -Singular 'earlier run') })
-        $ui.MgReadOnly.Visibility = $(if ($m.Loaded) { 'Visible' } else { 'Collapsed' })
+        Set-MspkiGuiMigrationReadOnlyBar
     }
     finally { $m.Silent = $false }
     Set-MspkiGuiMigrationColumn
@@ -467,7 +467,7 @@ function Set-MspkiGuiMigrationColumn {
     if ($ui.MgAnswerCols.Columns -ne $cols) { $ui.MgAnswerCols.Columns = $cols }
     Set-MspkiGuiMigrationCardWidth
     # Seven phases side by side: a narrow window sets their titles one size smaller, so no title breaks inside a word.
-    $size = $(if ($w -lt 1000) { 13.0 } else { 14.0 })
+    $size = $(if ($w -lt 1000) { 12.0 } else { 14.0 })
     if ([System.Windows.Documents.TextElement]::GetFontSize($ui.MgPhases) -ne $size) { [System.Windows.Documents.TextElement]::SetFontSize($ui.MgPhases, $size) }
     Set-MspkiGuiMigrationRunNote
 }
@@ -519,7 +519,7 @@ function Show-MspkiGuiMigrationPlan {
             $m.PhaseId = $(if ($null -ne $first) { [string]$first.Id } elseif (@($v.Runbook.Phases).Count -gt 0) { [string]$v.Runbook.Phases[0].Id } else { '' })
             $m.StepId = ''
         }
-        $ui.MgReadOnly.Visibility = $(if ($m.Loaded) { 'Visible' } else { 'Collapsed' })
+        Set-MspkiGuiMigrationReadOnlyBar
         $ui.MgCompareCard.Visibility = 'Collapsed'; $ui.TxtMgExported.Visibility = 'Collapsed'; $ui.BtnMgCopyFolder.Visibility = 'Collapsed'
     }
     finally { $m.Silent = $false }
@@ -548,10 +548,53 @@ function Set-MspkiGuiMigrationRunNote {
     $m = Get-MspkiGuiMigrationState
     $fill = $(if ($null -ne $m.View -and $m.View.Runbook.HasFillNote) { ' ' + [string]$m.View.Runbook.FillNote } else { '' })
     $long = ('Read every command before you run it yourself, where and as whom the step says. This page copies one step at a time and runs nothing; a tick is your own mark and proves nothing.{0}' -f $fill)
-    $low = ([double]$ui.MgBody.ActualHeight -gt 0 -and [double]$ui.MgBody.ActualHeight -lt 470)
+    # Measured without the room that the low layout itself gives back (the gap under the heading): else the two would take turns for ever.
+    $tall = [double]$ui.MgBody.ActualHeight + [double]$ui.MgHead.Margin.Bottom - 12
+    $low = ([double]$ui.MgBody.ActualHeight -gt 0 -and $tall -lt 470)
     $ui.TxtMgRunNote.Text = $(if ($low) { 'This page runs nothing: you run each step yourself.' } else { $long })
     $ui.TxtMgRunNote.ToolTip = $(if ($low) { $long } else { $null })
     $ui.TxtMgPhaseWhat.Visibility = $(if ($low) { 'Collapsed' } else { 'Visible' })
+    Set-MspkiGuiMigrationLow -Low $low
+}
+
+function Set-MspkiGuiMigrationReadOnlyBar {
+    # The bar that says why nothing can be copied from a file. In a low window it gives its room to the table of step 3, where there is
+    # nothing to copy: the bar over the page says there that these results are a read-only report.
+    param([AllowNull()]$Low = $null)
+    $ui = $script:MspkiGui.Ui; $m = Get-MspkiGuiMigrationState
+    if ($null -eq $Low) { $Low = ($ui.MgBody.Tag -is [bool] -and [bool]$ui.MgBody.Tag) }
+    $want = $(if ($m.Loaded -and -not ($Low -and $ui.RbMgDepends.IsChecked)) { 'Visible' } else { 'Collapsed' })
+    if ([string]$ui.MgReadOnly.Visibility -ne $want) { $ui.MgReadOnly.Visibility = $want }
+}
+
+function Set-MspkiGuiMigrationLow {
+    <#
+    .SYNOPSIS
+    C5-25: in a low window what stands above and below the work gives way, so that "What depends on it" shows rows and the runbook shows the
+    step: one line of heading, a smaller card below, and smaller gaps. The bar about a results file says in one line what the bar of the
+    window above it does not say (nothing can be copied or exported); that bar has the button.
+    #>
+    [CmdletBinding()]
+    param([bool]$Low)
+    $g = $script:MspkiGui; $ui = $g.Ui
+    Set-MspkiGuiMigrationReadOnlyBar -Low $Low
+    if ($ui.MgBody.Tag -is [bool] -and [bool]$ui.MgBody.Tag -eq $Low) { return }
+    $ui.MgBody.Tag = $Low
+    $t = { param($l, $tp, $r, $b) New-Object System.Windows.Thickness($l, $tp, $r, $b) }
+    $gap = $(if ($Low) { 6 } else { 12 })
+    $ui.MgHead.Margin = & $t 0 0 0 $(if ($Low) { 4 } else { 12 }); $ui.MgRail.Margin = & $t 0 0 0 $gap; $ui.MgReadOnly.Margin = & $t 0 0 0 $gap
+    $ui.MgReadOnly.Padding = $(if ($Low) { & $t 14 3 14 3 } else { & $t 14 8 14 8 })
+    $ui.BtnMgReadOnlyRun.Visibility = $(if ($Low) { 'Collapsed' } else { 'Visible' })
+    $long = 'These results were opened from a file, so the plan is for reading: nothing can be copied or exported from it. Run the health check now to work with a plan of your own run.'
+    $ui.TxtMgReadOnly.Text = $(if ($Low) { 'Opened from a file: the plan is for reading, and nothing can be copied or exported from it.' } else { $long })
+    $ui.TxtMgReadOnly.ToolTip = $(if ($Low) { $long } else { $null })
+    $ui.MgDependHead.Margin = & $t 0 0 0 $gap; $ui.MgDependHead.Padding = $(if ($Low) { & $t 16 6 16 6 } else { & $t 20 16 20 16 })
+    $ui.MgDependMore.Visibility = $(if ($Low) { 'Collapsed' } else { 'Visible' })
+    $ui.MgCoexCard.Margin = & $t 0 $gap 0 0; $ui.MgCoexCard.Padding = $(if ($Low) { & $t 16 6 16 6 } else { & $t 20 16 20 16 }); $ui.MgCoexCard.MaxHeight = $(if ($Low) { 64 } else { 260 })
+    $ui.MgRunNoteRow.Margin = $(if ($Low) { & $t 16 4 16 4 } else { & $t 16 8 16 10 })
+    $ui.MgRunbookWork.Margin = & $t 0 $gap 0 0
+    $ui.MgStepFoot.Padding = $(if ($Low) { & $t 16 3 16 3 } else { & $t 16 8 16 8 })
+    $ui.MgStepText.Margin = $(if ($Low) { & $t 16 8 16 12 } else { & $t 20 16 20 16 })
 }
 
 function Sync-MspkiGuiMigrationPhase {

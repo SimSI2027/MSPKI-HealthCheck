@@ -179,10 +179,11 @@ Describe 'Performance budget (GX8: reading and comparing runs is off the UI thre
         $b = New-MspkiTestLargeResults -CaCount 8 -EndpointCount 60 -ObjectCount 300 -WithLifecycle
         & $script:SetKeys $a.Findings; & $script:SetKeys $b.Findings
         $pa = & $script:WriteRun $root 'a' $a; $pb = & $script:WriteRun $root 'b' $b
-        $best = [double]::MaxValue
-        for ($i = 0; $i -lt 3; $i++) { $r = Invoke-MspkiGuiHistoryJob -Request @{ Kind = 'HistoryCompare'; Gen = 1; Options = @{ OldPath = $pa; NewPath = $pb } } -Cache @{}; $best = [math]::Min($best, [double]$r.Ms) }
-        Write-Host ('    history compare (two 300-object estates, read and compared): {0} ms, best of 3' -f $best)
-        $best | Should -BeLessThan (Get-TestPerfBudget 3000)
+        $keep = @{}
+        $compareMs = Measure-TestMedianOfFive { $keep.R = Invoke-MspkiGuiHistoryJob -Request @{ Kind = 'HistoryCompare'; Gen = 1; Options = @{ OldPath = $pa; NewPath = $pb } } -Cache @{}; [double]$keep.R.Ms }
+        $r = $keep.R
+        Write-Host ('    history compare (two 300-object estates, read and compared): {0:N0} ms, median of five' -f $compareMs)
+        $compareMs | Should -BeLessThan (Get-TestPerfBudget 3000)
         @($r.Compare.NewProblems).Count | Should -Be 0
     }
 }
@@ -283,10 +284,8 @@ Describe 'The History page in the real window (J4 in two clicks, keyboard, palet
             $r.Unnamed = ($unnamed -join ',')
             # The UI-thread part of a big comparison (two 300-object estates): putting it on screen stays under 50 ms.
             $big = Invoke-MspkiGuiHistoryJob -Request @{ Kind = 'HistoryCompare'; Gen = [int]$g.MapGen; Options = @{ OldPath = $lpa; NewPath = $lpb } } -Cache @{}
-            $best = [double]::MaxValue
-            foreach ($i in 1..3) { $sw.Restart(); Complete-MspkiGuiHistoryJob -Result $big; Wait-MspkiGuiIdle -Rounds 1; $best = [math]::Min($best, $sw.Elapsed.TotalMilliseconds) }
-            $r.BigApplyMs = $best
             . (Join-Path $folder '..\..\tests\TestTiming.ps1')
+            $r.BigApplyMs = Measure-TestMedianOfFive { $sw.Restart(); [void](Complete-MspkiGuiHistoryJob -Result $big); [void](Wait-MspkiGuiIdle -Rounds 1); $sw.Elapsed.TotalMilliseconds }
             # FIX-14: the page switch as the median of five after a warm-up, each on a freshly opened run with the history not yet read.
             $r.SwitchMs = Measure-TestMedianOfFive {
                 [void](Open-MspkiGuiResultsFile -Path $results); [void](Wait-MspkiGuiMapIdle); [void](Wait-MspkiGuiIdle -Rounds 2)

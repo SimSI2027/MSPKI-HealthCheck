@@ -333,7 +333,7 @@ Describe 'The full-page map in the real window (large estate, keyboard, Back, zo
             $m = $g.MapPageModel
             $r.PageGroups = [int]$m.Groups; $r.Total = [int]$m.Total
             $r.LayoutMs = [int]$g.MapPerf.LastLayoutMs
-            $tk = $g.MapPerf.Ticks.ToArray(); [Array]::Sort($tk); $r.Ticks = $tk.Count; $r.P95Ms = $tk[[int][math]::Floor(0.95 * ($tk.Count - 1))]; $r.P99Ms = $tk[[int][math]::Floor(0.99 * ($tk.Count - 1))]; $r.GcTicks = (@($g.MapPerf.GcTicks) -join ',')
+            $tk = $g.MapPerf.Ticks.ToArray(); [Array]::Sort($tk); $r.Ticks = $tk.Count; $r.P95Ms = $tk[[int][math]::Floor(0.95 * ($tk.Count - 1))]; $r.GcTicks = (@($g.MapPerf.GcTicks) -join ',')
             $r.Worker = ($null -ne $g.MapWorker)
             $r.Mini = [string]$ui.MiniMap.Visibility
             $r.Replay = [bool]$ui.BtnMapReplay.IsEnabled; $r.Export = [bool]$ui.BtnMapExport.IsEnabled
@@ -383,7 +383,7 @@ Describe 'The full-page map in the real window (large estate, keyboard, Back, zo
             $r.TreeVisible = [bool]$ui.MapTree.IsVisible; $r.PaneAfterTree = [string]$ui.MapHost.Content.Kind
             # FIX-14: the page switch and the longest drawing slice as the median of five after a warm-up, each on a freshly opened run.
             $ui.RbMapCanvas.IsChecked = $true; Wait-MspkiGuiIdle -Rounds 1
-            $slices = New-Object System.Collections.ArrayList
+            $slices = New-Object System.Collections.ArrayList; $p99 = New-Object System.Collections.ArrayList
             $r.PageSwitchMs = Measure-TestMedianOfFive {
                 $ui.Tabs.SelectedItem = $ui.TabSummary; [void](Wait-MspkiGuiIdle -Rounds 1)
                 $g.MapPerf.MaxSliceMs = 0; $ticksBefore = $g.MapPerf.Ticks.Count
@@ -392,9 +392,12 @@ Describe 'The full-page map in the real window (large estate, keyboard, Back, zo
                 [void](Wait-MspkiGuiMapIdle); [void](Wait-MspkiGuiIdle -Rounds 2)
                 if ($g.MapPerf.Ticks.Count -le $ticksBefore) { throw 'the map was not drawn again' }
                 [void]$slices.Add([double]$g.MapPerf.MaxSliceMs)
+                # The time below which 99 % of this drawing's ticks stayed.
+                $tk = @($g.MapPerf.Ticks.ToArray() | Select-Object -Skip $ticksBefore | Sort-Object); [void]$p99.Add([double]$tk[[int][math]::Floor(0.99 * ($tk.Count - 1))])
                 $switchMs
             }
             $r.MaxSliceMs = Get-TestMedian -Sample @($slices | Select-Object -Skip 1)
+            $r.P99Ms = Get-TestMedian -Sample @($p99 | Select-Object -Skip 1); $r.P99All = (@($p99 | ForEach-Object { '{0:0}' -f $_ }) -join '/')
             $win.Close()
             [pscustomobject]$r
         }
@@ -416,14 +419,14 @@ Describe 'The full-page map in the real window (large estate, keyboard, Back, zo
         $script:WinR.PageGroups | Should -BeGreaterThan 0
         $script:WinR.P99Ms | Should -BeLessThan (Get-TestPerfBudget 50)
         # A single tick can be stretched by the machine (a loaded full test run measured 54 ms once); it stays far from a freeze.
-        # FIX-14: MaxSliceMs is the median of five drawings' longest slice; PageSwitchMs and PanMs are medians of five.
+        # FIX-14: MaxSliceMs is the median of five drawings' longest slice, P99Ms the median of their 99 % times; PageSwitchMs and PanMs are medians of five.
         $script:WinR.MaxSliceMs | Should -BeLessThan (Get-TestPerfBudget 100)
         $script:WinR.PageSwitchMs | Should -BeLessThan (Get-TestPerfBudget 150)
         $script:WinR.PanMs | Should -BeLessThan (Get-TestPerfBudget 5)
         $script:WinR.Mini | Should -Be 'Visible'
         $script:WinR.Replay | Should -BeTrue
         $script:WinR.Export | Should -BeTrue
-        Write-Host ('    window: page switch {0} ms, map ticks {4} (95th percentile {5} ms, worst {1} ms; ticks with a full .NET garbage collection, counted apart: [{6}]), layout {2} ms (worker), pan {3:0.00} ms' -f $script:WinR.PageSwitchMs, $script:WinR.MaxSliceMs, $script:WinR.LayoutMs, $script:WinR.PanMs, $script:WinR.Ticks, $script:WinR.P95Ms, $script:WinR.GcTicks)
+        Write-Host ('    window: page switch {0} ms, map ticks {4} (95th percentile {5} ms, 99 % per drawing {7} ms, worst {1} ms; ticks with a full .NET garbage collection, counted apart: [{6}]), layout {2} ms (worker), pan {3:0.00} ms' -f $script:WinR.PageSwitchMs, $script:WinR.MaxSliceMs, $script:WinR.LayoutMs, $script:WinR.PanMs, $script:WinR.Ticks, $script:WinR.P95Ms, $script:WinR.GcTicks, $script:WinR.P99All)
     }
     It 'zooms with Ctrl+plus and fits again with Ctrl+0' { $script:WinR.ZoomIn | Should -BeTrue; $script:WinR.FitBack | Should -BeTrue }
     It 'moves between nodes with the arrow keys, opens with Enter, and Alt+Left returns to the previous object' {

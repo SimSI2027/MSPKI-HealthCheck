@@ -93,13 +93,11 @@ BeforeAll {
                 Wait-MspkiGuiIdle -Rounds 2
             }
             $c = @{ n = 0 }
-            # BUILD-4 E5: the median of 7, after one warm-up and with a full garbage collection and an idle window before each sample, so
-            # that a collection of what earlier test files left (full-suite load) does not land inside one action. The budget is unchanged.
+            # The shared measurement (tests\TestTiming.ps1), with an idle window before each sample.
+            . (Join-Path $folder '..\..\tests\TestTiming.ps1')
             $med = {
                 param([scriptblock]$op)
-                $c.n++; $sw = [Diagnostics.Stopwatch]::StartNew(); & $op; Wait-MspkiGuiIdle -Rounds 1
-                $v = @(foreach ($i in 1..7) { [GC]::Collect(); [GC]::WaitForPendingFinalizers(); Wait-MspkiGuiIdle -Rounds 1; $c.n++; $sw = [Diagnostics.Stopwatch]::StartNew(); & $op; $sw.Elapsed.TotalMilliseconds })
-                [math]::Round(@($v | Sort-Object)[3], 1)
+                [math]::Round((Measure-TestMedianOfFive { Wait-MspkiGuiIdle -Rounds 1; $c.n++; $sw = [Diagnostics.Stopwatch]::StartNew(); & $op; $sw.Elapsed.TotalMilliseconds }), 1)
             }
             $peerTexts = {
                 param($root)

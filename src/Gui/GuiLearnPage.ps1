@@ -1,5 +1,5 @@
 # GX9 in the window: the Learn page (F1), Explain mode (dotted underline + plain-words tooltip on the terms a page shows), the
-# first-run tour (four stops, offered once) and the small celebration of a healthy run. Data and rules come from GuiLearn.ps1.
+# first-run tour (five stops, offered once) and the small celebration of a healthy run. Data and rules come from GuiLearn.ps1.
 
 $script:MspkiGuiExplainIndex = $null
 
@@ -293,7 +293,7 @@ function Request-MspkiGuiExplainUpdate {
 function Start-MspkiGuiTour {
     <#
     .SYNOPSIS
-    Shows the first-run tour on the Overview (four stops). It needs results on the Overview; otherwise it says so in a toast.
+    Shows the first-run tour on the Overview (five stops). It needs results on the Overview; otherwise it says so in a toast.
     #>
     [CmdletBinding()]
     param()
@@ -363,7 +363,7 @@ function Stop-MspkiGuiTour {
 }
 
 function Request-MspkiGuiTourOffer {
-    # The first time results are on the Overview, the tour is offered once, in a notice with "Take the tour" (it never starts by itself).
+    # The first time results are on the Overview, the tour is offered once, in a note at the heading with "Take the tour" (it never starts by itself).
     # Offered means done: Ctrl+K "Take the tour" shows it again at any time. Never during a snapshot.
     $g = $script:MspkiGui
     if ($null -eq $g.Settings -or $g.Settings.TourDone -or [bool]$g.SnapshotMode) { return }
@@ -372,7 +372,7 @@ function Request-MspkiGuiTourOffer {
         if (-not $g.TourOfferPending) { $g.TourOfferPending = $true; $g.Window.Add_ContentRendered({ $script:MspkiGui.TourOfferPending = $false; Request-MspkiGuiTourOffer }) }
         return
     }
-    $shown = Show-MspkiGuiToast -Title 'New here?' -Text 'A four-stop tour shows the score, what to do next, the map and Ctrl+K.' -Tone Info -Seconds 15 -ActionText 'Take the tour' -Action { Start-MspkiGuiTour }
+    $shown = Show-MspkiGuiHeadNote -Kind Tour -Title 'New here?' -Text 'Five short stops show you around.' -Tone Info -ActionText 'Take the tour' -Action { Start-MspkiGuiTour }
     if ($shown) { $g.Settings.TourDone = $true; [void](Save-MspkiGuiSettings -Settings $g.Settings -AllowedRoot ([string]$g.OutputRoot)) }
 }
 

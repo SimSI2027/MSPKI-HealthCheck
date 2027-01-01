@@ -39,13 +39,12 @@ BeforeAll {
             $r.Connected = [System.Windows.Automation.Peers.AutomationPeer]::ListenerExists([System.Windows.Automation.Peers.AutomationEvents]::PropertyChanged)
             Invoke-MspkiGuiCommand -Name 'pkitpl'; & $settle
             $r.Rows = [int]$ui.PkiGrid.Items.Count; $r.Cols = [int]$ui.PkiGrid.Columns.Count
-            # The same measurement as tests/Gui1.PkiWindow.Tests.ps1: the median of seven after a warm-up, an idle window before each sample.
+            # The shared measurement (tests\TestTiming.ps1), with an idle window before each sample.
+            . (Join-Path $folder '..\..\tests\TestTiming.ps1')
             $c = @{ n = 0 }
             $med = {
                 param([scriptblock]$op)
-                $c.n++; $sw = [Diagnostics.Stopwatch]::StartNew(); & $op; Wait-MspkiGuiIdle -Rounds 1
-                $v = @(foreach ($i in 1..7) { [GC]::Collect(); [GC]::WaitForPendingFinalizers(); Wait-MspkiGuiIdle -Rounds 1; $c.n++; $sw = [Diagnostics.Stopwatch]::StartNew(); & $op; $sw.Elapsed.TotalMilliseconds })
-                [math]::Round(@($v | Sort-Object)[3], 1)
+                [math]::Round((Measure-TestMedianOfFive { Wait-MspkiGuiIdle -Rounds 1; $c.n++; $sw = [Diagnostics.Stopwatch]::StartNew(); & $op; $sw.Elapsed.TotalMilliseconds }), 1)
             }
             $ms = [ordered]@{}
             $ms.Filter = & $med { $ui.FltPki.Text = ('app {0}' -f $c.n); $ui.PkiGrid.UpdateLayout() }

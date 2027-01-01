@@ -218,9 +218,10 @@ Describe 'Addresses: the real window (view, filters, pane, copy, CSV, palette, k
                 $pair = {
                     param([string]$NameA, [scriptblock]$A, [string]$NameB, [scriptblock]$B)
                     $sa = New-Object System.Collections.ArrayList; $sb = New-Object System.Collections.ArrayList
+                    . (Join-Path $folder '..\..\tests\TestTiming.ps1')
                     foreach ($i in 0..5) {
-                        $sw = [Diagnostics.Stopwatch]::StartNew(); & $A $i; $win.UpdateLayout(); $ms = [double]$sw.Elapsed.TotalMilliseconds; if ($i -gt 0) { [void]$sa.Add($ms) }; Wait-MspkiGuiIdle -Rounds 1
-                        $sw = [Diagnostics.Stopwatch]::StartNew(); & $B $i; $win.UpdateLayout(); $ms = [double]$sw.Elapsed.TotalMilliseconds; if ($i -gt 0) { [void]$sb.Add($ms) }; Wait-MspkiGuiIdle -Rounds 1
+                        Clear-TestTimingMemory; $sw = [Diagnostics.Stopwatch]::StartNew(); & $A $i; $win.UpdateLayout(); $ms = [double]$sw.Elapsed.TotalMilliseconds; if ($i -gt 0) { [void]$sa.Add($ms) }; Wait-MspkiGuiIdle -Rounds 1
+                        Clear-TestTimingMemory; $sw = [Diagnostics.Stopwatch]::StartNew(); & $B $i; $win.UpdateLayout(); $ms = [double]$sw.Elapsed.TotalMilliseconds; if ($i -gt 0) { [void]$sb.Add($ms) }; Wait-MspkiGuiIdle -Rounds 1
                     }
                     $medians[$NameA] = @($sa | Sort-Object)[2]; $medians[$NameB] = @($sb | Sort-Object)[2]
                 }

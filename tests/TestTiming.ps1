@@ -12,12 +12,19 @@ function Get-TestMedian {
     return ([double]$sorted[$half - 1] + [double]$sorted[$half]) / 2
 }
 
+function Clear-TestTimingMemory {
+    # D115: every speed test measures one way. What earlier tests and samples left behind is collected before a sample, not inside it: a
+    # collection in the middle of a sample measures the test computer, not the page. No limit is changed by it.
+    [GC]::Collect(); [GC]::WaitForPendingFinalizers(); [GC]::Collect()
+}
+
 function Measure-TestMedianOfFive {
     # Runs the script block six times: the first is the warm-up. Each run must write exactly one value, the time it measured (setup that
     # is not to be timed goes in the block, outside the stopwatch). Returns the median of the last five. The block gets the run number
     # (0 = warm-up) as its argument. The odd variable names keep the block's own variables from being hidden by this function's.
     param([Parameter(Mandatory = $true)][scriptblock]$MspkiTimedBlock)
     $mspkiTimedValues = @(foreach ($mspkiTimedRun in 0..5) {
+            Clear-TestTimingMemory
             $mspkiTimedOutput = @(& $MspkiTimedBlock $mspkiTimedRun)
             if ($mspkiTimedOutput.Count -ne 1) { throw ('Measure-TestMedianOfFive: the block wrote {0} values, expected one time' -f $mspkiTimedOutput.Count) }
             if ($mspkiTimedRun -gt 0) { [double]$mspkiTimedOutput[0] }

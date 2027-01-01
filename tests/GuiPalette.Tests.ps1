@@ -1,7 +1,7 @@
 # Command palette (GX4): pages, commands, objects and findings in one search (src/Gui/GuiPalette.ps1). Pure functions: no window needed.
 
 BeforeAll {
-    . (Join-Path $PSScriptRoot 'TestHelpers.ps1')   # Get-TestPerfBudget, Measure-TestMedian (audit 4 L-4)
+    . (Join-Path $PSScriptRoot 'TestHelpers.ps1')   # Get-TestPerfBudget, Measure-TestMedianOfFive (audit 4 L-4)
     $script:RepoRoot = Split-Path -Parent $PSScriptRoot
     Import-Module (Join-Path $script:RepoRoot 'src\MspkiHealthCheck.psd1') -Force
     foreach ($f in 'GuiModel.ps1', 'GuiView.ps1', 'GuiPalette.ps1') { . (Join-Path $script:RepoRoot ('src\Gui\' + $f)) }
@@ -108,7 +108,7 @@ Describe 'Find-MspkiGuiPaletteItem' {
         $r = @(Find-MspkiGuiPaletteItem -Query 'host12' -Fixed $script:Fixed -Items $big)
         $r.Count | Should -BeGreaterThan 0
         # Audit 4 L-4: the median of three searches against a budget scaled to this machine's speed.
-        $medianMs = Measure-TestMedian { $sw = [System.Diagnostics.Stopwatch]::StartNew(); [void](Find-MspkiGuiPaletteItem -Query 'host12' -Fixed $script:Fixed -Items $big); $sw.Elapsed.TotalMilliseconds }
+        $medianMs = Measure-TestMedianOfFive { $sw = [System.Diagnostics.Stopwatch]::StartNew(); [void](Find-MspkiGuiPaletteItem -Query 'host12' -Fixed $script:Fixed -Items $big); $sw.Elapsed.TotalMilliseconds }
         $medianMs | Should -BeLessThan (Get-TestPerfBudget 400)
     }
 }

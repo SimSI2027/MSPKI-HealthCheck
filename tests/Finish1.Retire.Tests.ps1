@@ -233,11 +233,12 @@ Describe 'Decommission readiness: the real window (keyboard routes, links, Copy,
                 # The 50 ms rule (FIX-12, prompt item 9): for every CA, the show and the layout that follows are each timed once as a warm-up
                 # (not counted) and then five times; the median of the five is held to the rule (a single sample on a shared desktop failed the
                 # same way before GUI-7).
+                . (Join-Path $folder '..\..\tests\TestTiming.ps1')
                 $medians = New-Object System.Collections.ArrayList
                 foreach ($row in $rows) {
                     $show = New-Object System.Collections.ArrayList; $lay = New-Object System.Collections.ArrayList
                     foreach ($i in 0..5) {
-                        Show-MspkiGuiPkiPane -Tag ('pkica:' + [string]$row.Key); Wait-MspkiGuiIdle -Rounds 1
+                        Show-MspkiGuiPkiPane -Tag ('pkica:' + [string]$row.Key); Wait-MspkiGuiIdle -Rounds 1; Clear-TestTimingMemory
                         $sw = [Diagnostics.Stopwatch]::StartNew()
                         Show-MspkiGuiPkiPane -Tag ('pkiretire:' + [string]$row.Key) -Push
                         $ms = [double]$sw.Elapsed.TotalMilliseconds
