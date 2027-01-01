@@ -255,10 +255,18 @@ Describe 'The documents of test round 2 (NIGHT-5 A3, A4)' {
 
     It 'README names the release, the last independent check and its result, and lists no closed fix as open' {
         $script:status | Should -Match 'v0\.1\.0-test2'
-        $script:status | Should -Match 'CHECK-3C'
-        $script:status | Should -Match 'FIX-3C'
+        $script:status | Should -Match 'CHECK-5\.md.*2026-12-26.*ready after the listed fixes.*29 findings'
+        $script:status | Should -Match 'FIX-5\.md'
+        $script:status | Should -Not -Match 'CHECK-3C' -Because 'a newer independent check exists'
         $script:status | Should -Not -Match '(?i)still open|are still to|ready for a test release after a list of fixes'
         $script:status | Should -Match '(?i)not (yet )?been checked independently' -Because 'the latest fixes were tested, not independently checked'
+    }
+
+    It 'README and the user guide say what the blind check of the product means for a reader (limits first)' {
+        $lim = [regex]::Match((& $script:docText 'README.md'), '(?s)### Known limitations.*?(?=\r?\n## )').Value -replace '\s+', ' '
+        $guide = [regex]::Match((& $script:docText 'docs\USER-GUIDE.md'), '(?s)## 5\. Reading a finding.*?(?=\r?\n## )').Value -replace '\s+', ' '
+        foreach ($x in $lim, $guide) { $x | Should -Match '10 of 16'; $x | Should -Match '1 of 16'; $x | Should -Match 'Several causes fit'; $x | Should -Match '(?i)no finding does not mean' }
+        $lim | Should -Not -Match 'D\d{2,3}\b|FIX-\d'
     }
 
     It 'README links the guide of this round, and its title and first section name the round and the version' {

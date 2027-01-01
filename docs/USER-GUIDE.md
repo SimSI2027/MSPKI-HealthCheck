@@ -125,6 +125,11 @@ the evidence. **One cause is left, not proven** and **The usual cause, not prove
 them, rules out those that the run disproved, and gives **one quick look** that decides between them. That look comes first: the order of
 the list says only how common each cause is, not which one you have.
 
+**What a test with unknown faults says.** In December 2026 an independent check planted 16 faults that the tool had never met. It saw 10 of 16, and
+its first cause was fully right for 1 of 16; for 5 it said something that was not true. All 16 are repaired now, and **Several causes fit** comes
+from that lesson. But a fault that nobody has thought of yet can still be missed or explained badly. Two rules help: **no finding does not mean that
+nothing is wrong**, so when users report a problem and the report is clean, trust the users; and do the quick look before you change anything.
+
 Findings about **leftovers** (for example an AIA or NTAuth entry of a retired CA) are deliberately careful: a CA that is down, or that only
 your computer cannot resolve, is not called retired. A CA can also move to another server with its name and key: while its newest CRL is
 not overdue, the tool says "moved, or lost a short time ago" and offers no removal. Where the run cannot prove it, it says what it saw. Confirm with the PKI owner before any

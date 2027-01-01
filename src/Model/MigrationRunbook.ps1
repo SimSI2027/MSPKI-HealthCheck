@@ -364,6 +364,9 @@ function New-MspkiMigrationPlan {
         # MIG-3 (D82): the result of Import-MspkiOfflineRootEvidence, applied only to a plan for that offline root.
         [AllowNull()]$OfflineRootEvidence = $null)
     $subject = Resolve-MspkiMigrationSubject -Results $Results -Name $Server
+    # FIX-5: a short name would end up in the alias and in the CA's settings. The target joins the domain of the source (step S-02), so that domain is added.
+    $TargetHost = $TargetHost.Trim().TrimEnd('.'); $targetState = 'Planned: not verified by this tool'; $dot = ([string]$subject.Host).IndexOf('.')
+    if ($TargetHost -and -not $TargetHost.Contains('.') -and $dot -gt 0) { $TargetHost += ([string]$subject.Host).Substring($dot); $targetState += '; the domain of the old server was added to the short name' }
     $ri = Get-MspkiMigrationProp $Results 'RunInfo'
     $plans = New-Object System.Collections.ArrayList
     $evSummary = $null
@@ -392,7 +395,7 @@ function New-MspkiMigrationPlan {
     $kb = Get-MspkiMigrationKnowledge
     return [pscustomobject][ordered]@{
         Kind = 'MspkiMigrationPlan'; Version = 2; Scenario = 'Replace a server'; Slice = 'The CA role, Web Enrolment, OCSP, CEP, CES, NDES and web publishing'
-        Subject = $subject; Target = [pscustomobject][ordered]@{ Host = $(if ($TargetHost) { $TargetHost } else { '<NEW SERVER>' }); OS = $(if ($TargetOS) { $TargetOS } else { '<NEW SERVER WINDOWS VERSION>' }); State = 'Planned: not verified by this tool' }
+        Subject = $subject; Target = [pscustomobject][ordered]@{ Host = $(if ($TargetHost) { $TargetHost } else { '<NEW SERVER>' }); OS = $(if ($TargetOS) { $TargetOS } else { '<NEW SERVER WINDOWS VERSION>' }); State = $targetState }
         BuiltAt = $Now.ToString('yyyy-MM-ddTHH:mm:ssZ'); FromRun = [pscustomobject][ordered]@{ StartedAt = [string](Get-MspkiMigrationRunStart $Results); UserContext = [string](Get-MspkiMigrationProp $ri 'UserContext'); IsAdmin = [bool](Get-MspkiMigrationProp $ri 'IsAdmin') }
         OfflineRootEvidence = $evSummary
         # C4-10: what became of the "before" file (Compare-MspkiMigrationBeforeFile); $null when none was given.

@@ -75,7 +75,9 @@ function Compare-MspkiMigrationRun {
         if ($hb -and $hb -ine $ha) {
             $short = Get-MspkiMigrationShortName $hb
             $pat = '(?i)\b(' + [regex]::Escape($hb) + '|' + [regex]::Escape($short) + ')\b'
-            $left = @(Get-MspkiMigrationProp $After 'Findings' | Where-Object { $_ -and [string]$_.Status -notin @('Pass', 'Information') -and ([string]$_.Target -match $pat -or [string]$_.Message -match $pat) })
+            # FIX-5: a CA's name often holds the name of its first server. The names of the CAs are taken out of the text before it is searched.
+            $cas = '(?i)' + ((@(@($CAName) + @(Get-MspkiMigrationProp (Get-MspkiMigrationProp $After 'Inventory') 'EnterpriseCAs' | Where-Object { $_ } | ForEach-Object { [string]$_.Name }) | Where-Object { $_ } | Select-Object -Unique | Sort-Object Length -Descending | ForEach-Object { [regex]::Escape($_) })) -join '|')
+            $left = @(Get-MspkiMigrationProp $After 'Findings' | Where-Object { $_ -and [string]$_.Status -notin @('Pass', 'Information') -and (([string]$_.Target + [char]10 + [string]$_.Message) -replace $cas, '<CA>') -match $pat })
             foreach ($f in $left) { & $add 'Leftovers' ([string]$f.Message) '' ([string]$f.Status) 'Leftover' $false ('Finding {0} ({1}) of the after run names the old host.' -f [string]$f.Id, [string]$f.StatusCode) }
             if ($left.Count -eq 0) { & $add 'Leftovers' ('Findings that name the old host ' + $hb) '' 'none' 'Same' $true 'The after run reports nothing about the old host.' }
         }

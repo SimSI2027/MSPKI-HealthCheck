@@ -220,6 +220,14 @@ The window only shows and filters what the engine found; it checks nothing itsel
 
 ### Known limitations
 
+- **It does not find every fault, and it does not always know the cause.** An independent check (26 December 2026) planted 16 faults that the
+  tool had never met. It saw 10 of 16, its first cause was fully right for 1 of 16, and for 5 it said something that was not true. The faults it
+  was built against were all found and explained. Since then it calls a cause **the** cause only when the run proves it; otherwise it says
+  **Several causes fit** and names the one quick look that decides. Those 16 are repaired: all are seen now (two of them only by an
+  administrator), and none gets a wrong cause. But of six more new faults, tried for the first time after that, it saw five, and its first
+  answer to three of them was wrong or misleading (since repaired). So **no finding does not mean that nothing is wrong**, and the first line
+  of a list of causes is a place to start, not a verdict.
+- OCSP is asked with the GET form only. A responder or a filter that refuses the POST form, which some clients use, looks healthy here.
 - Read-only and anonymous web checks: a page that needs a sign-in shows as "answers" (for example HTTP 403), never as working.
 - The Intune Certificate Connector is only checked on the computer that runs the tool; its state in Intune (Microsoft Graph) is not read.
 - Without the CA database reader (`CertificateAuthority.View`, not in-box on clients) NDES is found from template permissions and
@@ -297,9 +305,9 @@ files to send back (they contain real names and must never be committed or poste
 This is **v0.1.0-test2**, the release of test round 2. What changed since the release before it (**v0.1.0-test1**, 2026-11-29; its plan is
 [docs/TEST-ROUND-1.md](docs/TEST-ROUND-1.md)) is listed under "0.1.0-test2" in [docs/CHANGELOG.md](docs/CHANGELOG.md).
 
-- **Last independent check.** `docs/CHECK-3C.md` in the project repository, 2026-12-12: no release blocker, and four small fixes to make
-  before the release. All four are done (`docs/FIX-3C.md`, same place), with tests that failed before each fix. Those last fixes have not
-  been checked independently.
+- **Last independent check.** `docs/CHECK-5.md` in the project repository, 2026-12-26, of the code after this release: ready after the listed
+  fixes; 29 findings, one of them a release blocker. What was done about each is in `docs/FIX-5.md` (same place), with tests that failed before
+  each fix. Those fixes have not been checked independently, and no release holds them yet.
 - **Last full audit.** The test1 build passed the fourth audit **with conditions** ([docs/AUDIT-4.md](docs/AUDIT-4.md), checked in
   [docs/AUDIT-4-VERIFY.md](docs/AUDIT-4-VERIFY.md)), and the conditions are now met. That audit does not cover what came after.
 - **Not tried by a person yet:** a real Windows contrast theme, a screen reader, and real 125 % and 150 % screens. Testers are asked to.

@@ -1,4 +1,4 @@
-# FIX-5 of 2026-12-26 (docs\CHECK-5.md C5-01, C5-03, C5-08, C5-09): the migration runbook never renames a CA, and a step is either a command that runs
+﻿# FIX-5 of 2026-12-26 (docs\CHECK-5.md C5-01, C5-03, C5-08, C5-09): the migration runbook never renames a CA, and a step is either a command that runs
 # as copied or a step that is done by hand. tests\fixtures\certsvc-configuration-export.reg is a real registry export of a CA whose name holds
 # its server's name, with every name, hash and security descriptor replaced.
 BeforeAll {
@@ -118,4 +118,40 @@ Describe 'What Microsoft''s guide has and the plan had not' {
         ($p.NotCovered -join ' ') | Should -Match 'failover cluster'
         [System.IO.File]::ReadAllText((Join-Path $script:RepoRoot 'src\Gui\GuiMigration.ps1')) | Should -Match "'NotCovered' \| Where-Object \{ \[string\]\`$_ -match 'failover cluster'" -Because 'the page shows it beside its other limits'
     }
+}
+
+Describe 'A new server that is named by its short name' {
+    It 'gets the domain of the old server, so that no command and no alias points at a name of one label (<Given>)' -ForEach @(@{ Given = 'CA03' }, @{ Given = 'CA03.' }, @{ Given = ' CA03 ' }) {
+        $p = & $script:Plan $script:Named 'ca01.corp.example.test' $Given
+        $p.Target.Host | Should -Be 'CA03.corp.example.test'; $p.Target.State | Should -Match 'the domain of the old server was added'
+        (& $script:StepIn $p 'X-10').Command | Should -Match 'HostNameAlias = "CA03\.corp\.example\.test\."'
+        (& $script:StepIn $p 'X-09').Command | Should -Match '"CA03\.corp\.example\.test"'
+    }
+    It 'a full name stays as it was given, and so does "no name"' {
+        $script:NamedPlan.Target.Host | Should -Be 'ca03.corp.example.test'; $script:NamedPlan.Target.State | Should -Be 'Planned: not verified by this tool'
+        (& $script:Plan $script:Named 'ca01.corp.example.test' '').Target.Host | Should -Be '<NEW SERVER>'
+    }
+}
+
+Describe 'What the second real move showed' {
+    It 'a finding is a leftover of the old server only when it names that server, not when it names the CA whose name holds the server''s name' {
+        $after = ($script:Named | ConvertTo-Json -Depth 14) | ConvertFrom-Json
+        $after.RunInfo.StartedUtc = '2027-02-01T12:00:00Z'; $ca = @($after.Inventory.EnterpriseCAs | Where-Object Name -eq 'CORP-CA01-CA')[0]
+        $ca.DnsHostName = 'ca03.corp.example.test'; $ca.Config = 'ca03.corp.example.test\CORP-CA01-CA'
+        $after.Findings = @(
+            [pscustomobject]@{ Id = 'F0001'; Status = 'Skipped'; StatusCode = 'UNSUPPORTED'; Target = 'CORP-CA01-CA'; Message = 'The certificates issued by CORP-CA01-CA were not read.' }
+            [pscustomobject]@{ Id = 'F0002'; Status = 'Warning'; StatusCode = 'CONFIG_RISK'; Target = 'Example-Root-CA'; Message = 'The CAs under it (CORP-CA01-CA) do not start again.' }
+            [pscustomobject]@{ Id = 'F0003'; Status = 'Warning'; StatusCode = 'STALE'; Target = 'CORP-CA01-CA'; Message = 'The CDP container CA01 of CORP-CA01-CA is still there.' })
+        $c = InModuleScope MspkiHealthCheck -Parameters @{ B = $script:Named; A = $after } { param($B, $A) Compare-MspkiMigrationRun -Before $B -After $A -CAName 'CORP-CA01-CA' }
+        $left = @($c.Items | Where-Object Result -eq 'Leftover'); $left.Count | Should -Be 1; $left[0].Detail | Should -Match 'F0003'
+    }
+    It 'the key of the CA stays on the old server when only the role is removed: two steps say so, and how to delete it' {
+        (& $script:StepIn $script:NamedPlan 'X-05').Why | Should -Match 'key stays in the key store of this server, also after the role is removed'
+        $d = @($script:Data.Steps | Where-Object Id -eq 'D-02')[0].Why; $d | Should -Match 'its copy of the key is still there, also when the CA role was removed'; $d | Should -Match '-delkey "\{CAName\}"'
+    }
+    It 'the members of Cert Publishers are read with the command that can find a domain local group' {
+        (& $script:StepIn $script:NamedPlan 'X-12').Command | Should -Be 'net localgroup "Cert Publishers" /domain'
+    }
+    It 'the step that makes a share says what Windows adds with the first one' { @($script:Data.Steps | Where-Object Id -eq 'X-27')[0].Why | Should -Match 'adds the File Server role service and opens file sharing in the firewall' }
+    It 'the second list of step X-09 says what it leaves out' { (& $script:StepIn $script:NamedPlan 'X-09').Why | Should -Match 'the lines with the CA''s own name are left out' }
 }
