@@ -65,6 +65,7 @@
         CONTENT_WRONG_TYPE = @{ Coverage = 'Guided'; Why = 'The file at the address is not what it should be (for example an HTML page): a person must put the right file there.' }
         CRL_EXPIRED = @{ Coverage = 'NothingYet'; Why = '' }
         CRL_EXPIRING = @{ Coverage = 'NothingYet'; Why = '' }
+        CRL_KIND_SWAPPED = @{ Coverage = 'Guided'; Why = 'The repair is a publication address of the CA or a file on a web server: a person must look first which of the two it is.' }
         CRL_NUMBER_MISMATCH = @{ Coverage = 'NothingYet'; Why = '' }
         CRL_PUBLICATION_FAIL = @{ Coverage = 'NothingYet'; Why = '' }
         CRL_PUBLICATION_OVERDUE = @{ Coverage = 'NothingYet'; Why = '' }

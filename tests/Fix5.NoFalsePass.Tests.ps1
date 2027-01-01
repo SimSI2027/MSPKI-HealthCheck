@@ -74,6 +74,12 @@ Describe 'the wrong kind of CRL at an address (C5-15)' {
     It 'a base CRL at the address of the delta CRL is no Pass' {
         @(& $script:Serve (New-TestCrl -Issuer $script:root -Number 4) 'FreshestCRL' | Where-Object { $_.Status -eq 'Pass' }).Count | Should -Be 0
     }
+    It 'the causes are those of a swapped kind, never "the CA certificate was renewed" or "the file of another CA"' {
+        foreach ($f in @(& $script:Serve (New-TestCrl -Issuer $script:root -Number 4 -Delta -BaseNumber 2) 'CDP') + @(& $script:Serve (New-TestCrl -Issuer $script:root -Number 4) 'FreshestCRL')) {
+            if ($f.Status -notin 'Fail', 'Warning') { continue }
+            $d = Get-MspkiFindingDiagnosis -Finding $f -Recompute; $d.Topic | Should -Be 'CRL_KIND_SWAPPED'; $d.Conclusion | Should -Be 'SeveralFit'; $d.QuickLook | Should -Match 'CRLPublicationURLs'
+            @($d.Causes | ForEach-Object Id) | Should -Be @('one-name-for-both', 'copied-to-wrong-name') }
+    }
     It 'each kind at its own address passes' {
         @(& $script:Serve (New-TestCrl -Issuer $script:root -Number 4) 'CDP' | Where-Object { $_.Status -eq 'Pass' }).Count | Should -Be 1
         @(& $script:Serve (New-TestCrl -Issuer $script:root -Number 4 -Delta -BaseNumber 2) 'FreshestCRL' | Where-Object { $_.Status -eq 'Pass' }).Count | Should -Be 1

@@ -55,7 +55,8 @@ function New-MspkiEndpointFinding {
         [string]$Confidence = 'Referenced',
         [string]$Notes = '',
         [string]$Category = '',
-        [string]$Severity = ''
+        [string]$Severity = '',
+        [string]$Rule = ''
     )
     if (-not $Category) { $Category = $script:MspkiLeadCategory[$Lead.Kind] }
     $target = $Lead.Host
@@ -73,7 +74,7 @@ function New-MspkiEndpointFinding {
     if ($Severity -and -not $sc.Capped) { $sev = $Severity }
     return (New-MspkiFinding -Stage 'Probe' -Category $Category -Role $script:MspkiLeadRole[$Lead.Kind] -Target $target -Endpoint $Url `
         -RelatedCA (@($Lead.RelatedCAs) -join ', ') -Status $Status -StatusCode $Code -Confidence $Confidence -Severity $sev `
-        -Sources @($Lead.Sources) -Scope $Lead.Scope -Message $Message -Evidence $ev -Notes $Notes -Layers $l)
+        -Sources @($Lead.Sources) -Scope $Lead.Scope -Message $Message -Evidence $ev -Notes $Notes -Layers $l -Rule $Rule)
 }
 
 function Test-MspkiAiaCertificateMatch {
@@ -599,7 +600,7 @@ function Test-MspkiLeadEndpoint {
     # CHECK-5 C5-15: the address of the base CRL must return a base CRL, the address of the delta CRL a delta CRL.
     if (([string]$Lead.Kind -eq 'FreshestCRL') -ne [bool]$crl.IsDelta) {
         $layers['ContentStatus'] = 'Fail'
-        [void]$out.Findings.Add((New-MspkiEndpointFinding -Lead $Lead -Url $Url -Status 'Fail' -Code 'CONTENT_MISMATCH' -Layers $layers -Evidence @($ev) -Confidence 'Confirmed' `
+        [void]$out.Findings.Add((New-MspkiEndpointFinding -Lead $Lead -Url $Url -Status 'Fail' -Code 'CONTENT_MISMATCH' -Layers $layers -Evidence @($ev) -Confidence 'Confirmed' -Rule 'crl-kind-swapped' `
             -Message $(if ($crl.IsDelta) { 'This is the address of the base CRL, but it returns a delta CRL of {0}. A delta CRL lists only the changes since a base CRL, so a client that gets it here has no complete CRL.' -f $crl.Issuer } else { 'This is the address of the delta CRL, but it returns a base CRL of {0}.' -f $crl.Issuer }) `
             -Notes 'Usually both files were given one name: the name of the delta CRL needs the sign "+" that the CA writes into it (the variable <DeltaCRLAllowed> in the CA''s publication address).'))
         return $out
@@ -1155,7 +1156,7 @@ function Test-MspkiCrlHealth {
         $msg = '{0} CRL of {1} at {2} is past the time the CA planned to publish the next one ({3}, {4} h ago), and this run saw no newer CRL. It stays valid until {5} ({6} h left); after that, revocation checks fail.' -f `
             $type, $caName, $Record.Url, $crl.NextPublish.ToString('yyyy-MM-ddTHH:mm:ssZ'), $lateHours, $crl.NextUpdate.ToString('yyyy-MM-ddTHH:mm:ssZ'), $fr.HoursLeft
     }
-    $expected = @($Record.ExpectedIssuer)
+    $expected = @($Record.ExpectedIssuer); $rule = ''
     if ($status -notin @('Fail', 'Critical') -and $expected.Count -gt 0 -and $expected -notcontains $crl.Issuer) {
         # Another CA's CRL is as useless to a client as a missing file, so it is graded like one (HTTP 404).
         $status = 'Fail'; $code = 'CONTENT_MISMATCH'
@@ -1163,15 +1164,15 @@ function Test-MspkiCrlHealth {
         $ev += ('Expected issuer: {0}' -f ($expected -join ' | '))
     }
     if ($status -notin @('Fail', 'Critical') -and $lead.Kind -eq 'FreshestCRL' -and -not $crl.IsDelta) {
-        $status = 'Warning'; $code = 'CONTENT_MISMATCH'
+        $status = 'Warning'; $code = 'CONTENT_MISMATCH'; $rule = 'crl-kind-swapped'
         $msg = 'The Freshest CRL location {0} returns a base CRL, not a delta CRL.' -f $Record.Url
     }
     if ($status -notin @('Fail', 'Critical') -and $lead.Kind -eq 'CDP' -and $crl.IsDelta -and [string]$lead.Id -notlike 'CA-*') {
-        $status = 'Fail'; $code = 'CONTENT_MISMATCH'
+        $status = 'Fail'; $code = 'CONTENT_MISMATCH'; $rule = 'crl-kind-swapped'
         $msg = 'The address of the base CRL {0} returns a delta CRL.' -f $Record.Url
     }
     if ($sigOk -eq $false) {
-        $status = 'Fail'; $code = 'SIGNATURE_INVALID'
+        $status = 'Fail'; $code = 'SIGNATURE_INVALID'; $rule = ''
         $msg = 'The CRL at {0} has a signature that does not verify.' -f $Record.Url
     }
     $confidence = 'Referenced'
@@ -1194,7 +1195,7 @@ function Test-MspkiCrlHealth {
     }
     $finding = New-MspkiFinding -Stage 'Analysis' -Category 'CRL' -Role 'CDPEndpoint' -Target $caName -Endpoint $Record.Url `
         -RelatedCA (@($lead.RelatedCAs) -join ', ') -Status $status -StatusCode $code -Confidence $confidence -Sources @($lead.Sources) `
-        -Scope $lead.Scope -Severity $severity -Message $msg -Evidence $ev -Notes $notes -Layers @{ ContentStatus = 'Pass'; ChainStatus = $chain }
+        -Scope $lead.Scope -Severity $severity -Message $msg -Evidence $ev -Notes $notes -Layers @{ ContentStatus = 'Pass'; ChainStatus = $chain } -Rule $rule
     if ($Record.PSObject.Properties['ReviewOnly'] -and $Record.ReviewOnly) { $finding = ConvertTo-MspkiReviewFinding -Finding $finding -Reason $Record.ReviewReason }
     return $finding
 }

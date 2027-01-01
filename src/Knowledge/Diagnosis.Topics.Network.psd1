@@ -388,6 +388,19 @@
                    Fix = @('Give each CA its own file name (use the CA name and key suffix variables in the extension).') }
             ) }
 
+        'CRL_KIND_SWAPPED' = @{
+            Title = 'The address of one kind of CRL returns the other kind'
+            What = 'A CA publishes two files: the base CRL (the complete list) and the delta CRL (only the changes since a base). Here the address of one of them returns the other. A client that gets a delta CRL at the address of the base CRL has no complete list, so its revocation check fails, although the file itself is valid and signed by the right CA.'
+            Sources = @('S14', 'S26')
+            Causes = @(
+                @{ Id = 'one-name-for-both'; Cause = 'The CA gives both files one name, so the file written last overwrites the other: the publication address has no variable for the delta CRL (<DeltaCRLAllowed> in the CA console, %9 in the setting).'
+                   Confirm = @('On the CA host: certutil -getreg CA\CRLPublicationURLs  (every file name must hold %9 before .crl).')
+                   Fix = @('Add <DeltaCRLAllowed> to the file name of that address in the CA''s properties (Extensions), restart Certificate Services, wait until the CA answers, and publish both CRLs again.') }
+                @{ Id = 'copied-to-wrong-name'; Cause = 'The CA gives the files two names, but a copy job or a person stored one of them under the name of the other.'
+                   Confirm = @('Compare the folder of the web server with %windir%\System32\CertSrv\CertEnroll on the CA host: the delta CRL has a plus sign (+) at the end of its name, the base CRL has none.')
+                   Fix = @('Copy both files from the CA again, each under its own name, and correct the copy job.') }
+            ) }
+
         'SIZE_LIMIT' = @{
             Title = 'A download was larger than this tool''s limit'
             What = 'The tool refuses to read huge answers. A CA certificate is a few kilobytes and a normal CRL is small, so a very large answer is not a certificate or an ordinary CRL.'

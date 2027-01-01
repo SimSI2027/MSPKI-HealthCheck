@@ -111,6 +111,7 @@
         'ca-request-handling'         = 'CA_REQUEST_HANDLING'
         'template-nobody-enrolls'     = 'TEMPLATE_NOBODY_ENROLLS'
         'name-dead-address'           = 'NAME_DEAD_ADDRESS'
+        'crl-kind-swapped'            = 'CRL_KIND_SWAPPED'
         'ndes-no-scep-answer'         = 'NDES_NO_SCEP_ANSWER'
         'ca-audit-partly-checked'     = 'CA_AUDIT_PARTLY_CHECKED'
         'ndes-templates-not-read'     = 'NDES_TEMPLATES_NOT_READ'

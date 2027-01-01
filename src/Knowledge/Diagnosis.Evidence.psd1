@@ -274,6 +274,11 @@
         'other-ca-file' = @('The file at the address is issued by another CA.', 'The file is issued by the expected CA.', 'is issued by .*, not by the expected CA')
         'shared-path' = @('The publication settings of two CAs lead to the same file name.', 'Only one CA writes to that file name.')
     }
+    'CRL_KIND_SWAPPED' = @{
+        Look = 'On the CA host run: certutil -getreg CA\CRLPublicationURLs. A file name without %9 before .crl: the CA writes both CRLs to one name. All names have it: a copy job or a person stored the file under the wrong name.'
+        'one-name-for-both' = @('A publication address of the CA has no %9 in its file name.', 'Every publication address of the CA has %9 in its file name.')
+        'copied-to-wrong-name' = @('Every publication address of the CA has %9 in its file name, and the web folder still holds the wrong file under that name.', 'The folder of the CA itself holds the same wrong file under that name.')
+    }
     'CONTENT_WRONG_TYPE' = @{
         Look = 'Open the file at the address in a text editor: readable markup is a web page; text that begins with "-----BEGIN" is a copy saved as text; an empty or short file is a damaged copy.'
         'text-copy' = @('The file is Base64 text.', 'The file is binary, or it is a web page.', 'the file is Base64 text', 'the answer is a web page|the file is cut off|the file is empty')
