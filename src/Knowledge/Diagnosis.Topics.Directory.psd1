@@ -118,7 +118,7 @@
                 # issuing CA): stopped live by hand, two of three runs without rights to read the exit code had named the start-up check first.
                 @{ Id = 'stopped-by-hand'; Cause = 'The service was stopped for maintenance (a backup, a restore, a configuration change, an update) and not started again, or its start type is Manual or Disabled.'
                    Confirm = @('On the CA host (owner): sc.exe qc CertSvc  (START_TYPE).', 'System log, source Service Control Manager: events 7036 and 7040 show who stopped it or changed the start type, and when.')
-                   Fix = @('Start Certificate Services and set the start type back to Automatic.')
+                   Fix = @('Ask first whether the service was switched off on purpose (a retired or replaced CA). If not: set the start type to Automatic (a disabled service cannot be started), then start Certificate Services.')
                    Signals = @(@{ When = 'stopped with exit code 0 \(a normal stop\)'; Weight = 40; Because = 'the service stopped normally (exit code 0, read on the CA host in this run)' }
                                @{ When = 'start mode (Manual|Disabled)'; Weight = 20; Because = 'the service''s start mode, read on the CA host in this run, is not automatic' }) }
                 @{ Id = 'startup-revocation'; Cause = 'The service stopped itself at start-up because it could not check the revocation of its own CA certificate (error 0x80092013, revocation server offline): the issuing CA''s CRL is expired or was not reachable at that moment (the delta CRL counts too: when the base CRL names one, an expired delta CRL is enough). When that CRL is published over LDAP only, a domain controller that is not ready yet during a cold start is enough.'

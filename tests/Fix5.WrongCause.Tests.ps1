@@ -128,6 +128,22 @@ Describe 'A known NDES server that never answers a SCEP request is a warning' {
         }
     }
 }
+Describe 'A known NDES server that answers one SCEP request with an error and the other not at all' {
+    BeforeAll {
+        $script:Mixed = { param([string]$Origin, [string]$Code, [int]$Http, [string]$Code2, [int]$Http2)
+            InModuleScope MspkiHealthCheck -Parameters @{ O = $Origin; C = $Code; H = $Http; C2 = $Code2; H2 = $Http2 } { param($O, $C, $H, $C2, $H2)
+                Mock Get-MspkiNdesTransport { [pscustomobject]@{ Dns = [pscustomobject]@{ Status = 'Pass'; Addresses = @('192.0.2.30'); Error = '' }; Attempts = @('TCP 80: Pass'); Tls = $null; Chosen = [pscustomobject]@{ Scheme = 'http'; Port = 80 }; FailLayer = ''; FailCode = '' } }
+                Mock Send-MspkiNdesRequest { [pscustomobject]@{ Code = $(if ($Name -eq 'GetCACaps') { $C } else { $C2 }); HttpStatus = $(if ($Name -eq 'GetCACaps') { $H } else { $H2 }); Bytes = @(); ContentType = ''; Redirected = $false; ProxyMode = 'none'; Url = 'http://ndes01.example.test/'; Error = '' } }
+                $lead = [pscustomobject]@{ Url = 'http://ndes01.example.test/certsrv/mscep/'; Host = 'ndes01.example.test'; Scope = 'Local'; Origins = @('T') }
+                @((Test-MspkiNdesHost -Lead $lead -Info ([pscustomobject]@{ Origin = $O; RelatedCAs = @('Example-Sub-CA'); Lines = @(); Sources = @('T') })).Findings)[0] } }
+    }
+    It 'is the same outage, whichever of the two came first (<Code>, then <Code2>)' -ForEach @(@{ Code = 'HTTP_500'; Http = 500; Code2 = 'TIMEOUT'; Http2 = 0 }, @{ Code = 'TIMEOUT'; Http = 0; Code2 = 'HTTP_500'; Http2 = 500 }) {
+        $f = & $script:Mixed 'Probable' $Code $Http $Code2 $Http2
+        $f.Status | Should -Be 'Warning'; $f.Message | Should -Match 'devices cannot enroll'; $f.Message | Should -Match 'HTTP 500'; $f.Message | Should -Match 'no answer within 30 seconds'
+        $d = Get-MspkiFindingDiagnosis -Finding $f -Recompute; $d.Topic | Should -Be 'NDES_NO_SCEP_ANSWER'; @($d.Causes | ForEach-Object Id) | Should -Contain 'ca-not-reachable-from-ndes'
+    }
+    It 'a host that answers "not found" to one of them stays an information line' { (& $script:Mixed 'Probable' 'TIMEOUT' 0 'HTTP_404' 404).Status | Should -Be 'Information' }
+}
 Describe 'A CA that refused the request is not counted as read' {
     It 'the coverage page says why' {
         $f = & $script:ReadCa '80094011' 'x'

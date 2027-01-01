@@ -389,6 +389,18 @@ function Test-MspkiEnrollmentEndpoint {
         }
         return $out
     }
+    if ($status -eq 403 -and -not $constructed -and $null -ne $info -and [string]$info.AuthName -eq 'Kerberos') {
+        # Lab proof of FIX-5: an address published for Windows sign-in asks for it (HTTP 401). HTTP 403 is a refusal before any sign-in.
+        $out.State = 'Failing'; $out.Summary = 'HTTP 403'
+        $layers['HttpStatus'] = 'Fail'
+        [void]$ev.Add('Reachability (HTTP): the host answered with HTTP 403 and offered no sign-in. An address for Windows sign-in answers an anonymous request with HTTP 401 and the offer to sign in.')
+        $f = & $mk 'Warning' 'HTTP_401_403' ('{0} endpoint {1} refuses the request with HTTP 403 and does not ask for a sign-in, although it is published for Windows sign-in (Kerberos). A client that gets this answer cannot enroll through the address.' -f $label, $n.Host) @()
+        $f.Notes = 'Seen from this computer: a rule for one network or one computer gives the same answer only there. The tool never signs in.'
+        if ([string]$f.Status -eq 'Warning' -and [string]$f.Severity -in @('', 'None')) { $f.Severity = 'Medium' }
+        Set-MspkiFindingRule -Finding $f -Rule 'ces-refuses-sign-in'
+        [void]$out.Findings.Add($f)
+        return $out
+    }
     if ($status -eq 401 -or $status -eq 403) {
         # Reachable, authentication required. A service that wants Windows, certificate or user name authentication answers 401, but so
         # does a site-wide rule for every path, and 403 is what a WAF or "SSL required" returns: not proof of the service (audit 2 M2).

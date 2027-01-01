@@ -44,6 +44,7 @@
         CES_CEP_NOT_A_SERVICE = @{ Coverage = 'NothingToRepair'; Why = 'Nothing found is not a fault.' }
         CES_CEP_SIGNIN_REQUIRED = @{ Coverage = 'NothingToRepair'; Why = 'Found and answering; not tested further by design.' }
         CES_CEP_SIGNIN_EXPECTED = @{ Coverage = 'NothingToRepair'; Why = 'The normal answer of a working Kerberos or client-certificate endpoint.' }
+        CES_REFUSES_SIGN_IN = @{ Coverage = 'Guided'; Why = 'The setting of the web folder, or the rule in front of it, may be there on purpose: a person must look which of them refuses.' }
         CES_SPN_MISSING = @{ Coverage = 'Guided'; Why = 'A proven script for this problem is being revised; use the guided steps until it is offered again.' }
         CES_SPN_DUPLICATE = @{ Coverage = 'NothingYet'; Why = 'RP-29 handles a duplicate (-RemoveFrom) but could not be proven: the directory refuses a second owner of an SPN (SPN uniqueness), so the fault could not be made to test it.' }
         CES_ACCOUNT_DISABLED = @{ Coverage = 'Guided'; Why = 'A proven script for this problem is being revised; use the guided steps until it is offered again.' }

@@ -129,9 +129,9 @@
                    Confirm = @('On the web server (owner): read the HTTP Redirect setting and the URL rewrite rules of the site and of the CRL folder.')
                    Fix = @('Remove the redirect from the CRL/AIA virtual directory, or exclude the target address from the rule.')
                    Signals = @(@{ When = 'More than \d+ redirect'; Weight = 60; Because = 'the web server sent one redirect after another and never the file' }) }
-                @{ Id = 'moved-content'; Cause = 'The files were moved to another web server or path and the old server redirects.'
-                   Confirm = @('Follow the redirect target and check that it returns the CRL or certificate.')
-                   Fix = @('Update the CDP/AIA extension to the final address for new certificates; keep the old redirect only while old certificates exist.') }
+                @{ Id = 'moved-content'; Cause = 'The web server sends the request on to another server or path: the files were moved there, or the redirect was left behind and that server is gone.'
+                   Confirm = @('Resolve-DnsName <host of the target address>  (no answer: that server is gone).', 'Open the target address: it must return the CRL or the certificate.')
+                   Fix = @('The target is gone: remove the redirect from the publication folder and put the files at the address itself.', 'The files were moved on purpose: write the final address into the CDP/AIA extension for new certificates, and keep the redirect only while old certificates exist.') }
                 @{ Id = 'sign-in-page'; Cause = 'A proxy, captive portal or web application firewall redirects anonymous requests to a sign-in page.'
                    Confirm = @('Request the URL from the client network without credentials and look at the page returned.')
                    Fix = @('Exempt the CRL/AIA URLs from authentication and inspection.') }

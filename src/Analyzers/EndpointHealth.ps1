@@ -513,9 +513,15 @@ function Test-MspkiLeadEndpoint {
         # The content type is checked before any certificate object is built: a PKCS #12 / PFX is refused (audit 2 M10).
         $read = ConvertFrom-MspkiCertificateBytes -Bytes $bytes
         if (@($read.Certificates).Count -gt 0) {
-            $cert = @($read.Certificates)[0]
+            $cert = @($read.Certificates)[0]; $bundle = $(if ($read.ContentType -eq 'Pkcs7') { @($read.Certificates).Count } else { 0 })
+            # Lab proof of FIX-5: Windows looks for the issuer in the whole bundle (measured: it builds the full chain from one), so this check does too.
+            if ($bundle) {
+                $fit = @($read.Certificates | Where-Object { $ExpectedIssuer -contains $_.Subject }) + @($read.Certificates | Where-Object { $ExpectedIssuer -notcontains $_.Subject })
+                $cert = $fit[0]
+                foreach ($x in $fit) { if ((Test-MspkiAiaCertificateMatch -Downloaded $x -Lead $Lead -KnownCertificates $KnownCertificate -ExpectedIssuer $ExpectedIssuer).Result -eq 'Verified') { $cert = $x; break } }
+            }
             Add-MspkiCryptoSighting -Touchpoint 'AIA' -Role 'CA' -Address $Url -RelatedCA ((@($Lead.RelatedCAs) | Where-Object { $_ }) -join ', ') -Certificate $cert
-            if ($read.ContentType -eq 'Pkcs7') { [void]$ev.Add(('PKCS #7 with {0} certificate(s); the first is checked.' -f @($read.Certificates).Count)) }
+            if ($bundle) { [void]$ev.Add(('PKCS #7 with {0} certificate(s); the one that fits this address is checked.' -f $bundle)) }
         }
         elseif ($read.Error) { [void]$ev.Add(('Content type: {0}. {1}' -f $read.ContentType, $read.Error)) }
         if ($null -eq $cert) {
@@ -533,7 +539,7 @@ function Test-MspkiLeadEndpoint {
             # Another CA's certificate is as useless to a client as a missing file, so it is graded like one (HTTP 404).
             $layers['ContentStatus'] = 'Fail'
             [void]$out.Findings.Add((New-MspkiEndpointFinding -Lead $Lead -Url $Url -Status 'Fail' -Code 'CONTENT_MISMATCH' -Layers $layers -Evidence @($ev) `
-                -Confidence 'Confirmed' -Message ('The AIA location returns a certificate for {0}, not the expected issuer.' -f $cert.Subject)))
+                -Confidence 'Confirmed' -Message $(if ($bundle) { 'The AIA location returns a bundle of {0} certificates (PKCS #7), and none of them is the expected issuer.' -f $bundle } else { 'The AIA location returns a certificate for {0}, not the expected issuer.' -f $cert.Subject })))
             return $out
         }
         # The key proof above says the downloaded key is the right one. It says nothing about the certificate itself: the key of a CA is
@@ -567,7 +573,8 @@ function Test-MspkiLeadEndpoint {
         elseif ($m.Result -eq 'Verified' -and $trust.Trusted) {
             $out.Validated = $true
             [void]$out.Findings.Add((New-MspkiEndpointFinding -Lead $Lead -Url $Url -Status 'Pass' -Code 'OK' -Layers $layers -Evidence @($ev) `
-                -Confidence 'Confirmed' -Message ('The AIA location returns the CA certificate {0}.' -f $cert.Subject)))
+                -Confidence 'Confirmed' -Message $(if ($bundle) { 'The AIA location returns a bundle of {0} certificates (PKCS #7), and the CA certificate {1} is in it.' -f $bundle, $cert.Subject } else { 'The AIA location returns the CA certificate {0}.' -f $cert.Subject }) `
+                -Notes $(if ($bundle) { 'Windows finds the CA certificate in such a bundle. Some other programs and devices expect a single certificate at this address.' } else { '' })))
         }
         elseif ($m.Result -eq 'Verified') {
             [void]$out.Findings.Add((New-MspkiEndpointFinding -Lead $Lead -Url $Url -Status 'Information' -Code 'OK' -Layers $layers -Evidence @($ev) `
@@ -802,6 +809,7 @@ function Test-MspkiOcspResponderAnswer {
     $ev = New-Object System.Collections.ArrayList
     foreach ($e in $Evidence) { [void]$ev.Add($e) }
     [void]$ev.Add(('OCSP request (RFC 6960, GET form, anonymous, no nonce): issuer {0} [{1}], SHA-1 name hash {2}, key hash {3}, test serial number {4} (unique to this run, so it cannot be answered from a cache)' -f $issuer.Subject, $issuer.Thumbprint, $q.NameHashHex, $q.KeyHashHex, $q.SerialHex))
+    [void]$ev.Add('Only the GET form was sent; the POST form, which some clients use, was not tried.')
     # FIX-15 (D59): why this certificate names the issuer.
     if ($null -ne $script:MspkiOcspIssuerSet) {
         $b = @(@($script:MspkiOcspIssuerSet.Eligible) | Where-Object { $null -ne $_ -and $_.Certificate.Thumbprint -eq $issuer.Thumbprint } | ForEach-Object { [string]$_.Basis }) | Select-Object -First 1

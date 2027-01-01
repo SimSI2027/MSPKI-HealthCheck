@@ -258,8 +258,12 @@ function Test-MspkiNdesHost {
     }
     # C5-19: a known NDES server whose web server takes the connection and whose SCEP address never answers is an outage. A server that gave NDES
     # up answers 404 at once; one that waits has the application, and the application waits for something (most often its CA).
-    if ([string]$caps.Code -eq 'TIMEOUT' -and [string]$cc.Code -eq 'TIMEOUT' -and @('Referenced', 'Probable') -contains [string]$Info.Origin) {
-        $f = & $mk $(if ($Info.Origin -eq 'Referenced') { 'Fail' } else { 'Warning' }) 'TIMEOUT' ('NDES on {0} ({1}) accepts connections, but its SCEP service gave no answer within 30 seconds, so devices cannot enroll through it now.' -f $hostName, $why0) $conf @($extra) `
+    # One of the two answered with a server error and the other not at all: the same outage (the CA call ran out of time in between).
+    $silent = @($caps, $cc | Where-Object { [string]$_.Code -eq 'TIMEOUT' }).Count; $broken = @($caps, $cc | Where-Object { $_.HttpStatus -ge 500 }).Count
+    if ($silent -ge 1 -and ($silent + $broken) -eq 2 -and @('Referenced', 'Probable') -contains [string]$Info.Origin) {
+        $how = 'its SCEP service gave no answer within 30 seconds'
+        if ($broken) { $how = 'its SCEP service gave no usable answer ({0})' -f ((@(@('GetCACaps', $caps), @('GetCACert', $cc)) | ForEach-Object { '{0}: {1}' -f $_[0], $(if ([string]$_[1].Code -eq 'TIMEOUT') { 'no answer within 30 seconds' } else { 'HTTP {0}' -f $_[1].HttpStatus }) }) -join ', ') }
+        $f = & $mk $(if ($Info.Origin -eq 'Referenced') { 'Fail' } else { 'Warning' }) 'TIMEOUT' ('NDES on {0} ({1}) accepts connections, but {2}, so devices cannot enroll through it now.' -f $hostName, $why0, $how) $conf @($extra) `
             'A server without NDES answers "not found" at once. Only GetCACaps and GetCACert were sent; nothing was enrolled.'
         Set-MspkiFindingRule -Finding $f -Rule 'ndes-no-scep-answer'
         [void]$findings.Add($f)

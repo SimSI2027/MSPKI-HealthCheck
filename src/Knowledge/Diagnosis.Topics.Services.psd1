@@ -526,6 +526,22 @@
                    Fix = @('Nothing to fix for the PKI; if the service is really gone, remove its address from the CA''s Enrollment Services object.') }
             ) }
 
+        'CES_REFUSES_SIGN_IN' = @{
+            Title = 'An enrollment address refuses clients before they can sign in'
+            What = 'Active Directory publishes this address for Windows sign-in. Such an address asks an anonymous visitor to sign in (HTTP 401). This one says no at once (HTTP 403), so a computer or user that wants to sign in with Windows gets no chance to.'
+            Sources = @('S11', 'S12', 'S06')
+            Causes = @(
+                @{ Id = 'client-certificate-demanded'; Cause = 'The folder of the service demands a client certificate (IIS: SSL Settings, Client certificates, Require). A client that signs in with Windows has none to show, so IIS refuses it.'
+                   Confirm = @('IIS Manager on the web server (view): SSL Settings of the application of this address.', 'The newest IIS log: the request with status 403 and substatus 7.')
+                   Fix = @('Set Client certificates to Ignore for the application with Windows sign-in, and keep Require only for the application that is published for client certificates.') }
+                @{ Id = 'address-rule'; Cause = 'A rule refuses this computer: an address rule in IIS, or a firewall or proxy in front of the server.'
+                   Confirm = @('The newest IIS log: status 403 with substatus 6 is an address rule; no line for the request means that another device answered.', 'Open the address from a computer of another network.')
+                   Fix = @('Allow the networks of the clients that enroll here in that rule.') }
+                @{ Id = 'service-gone'; Cause = 'The service was removed from the server, and a general rule of the web site answers for every address.'
+                   Confirm = @('IIS Manager on the web server (view): is there an application at this address?')
+                   Fix = @('Install the web service again, or take the address out of Active Directory if the service is retired.') }
+            ) }
+
         'CES_CEP_ENDPOINT_FAIL' = @{
             Title = 'An enrollment web service address does not work'
             What = 'A CES or CEP address referenced in AD or Group Policy did not answer correctly. Clients that use it cannot enroll.'

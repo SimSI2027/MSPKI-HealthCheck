@@ -364,7 +364,9 @@ function Get-MspkiCaRpcFailureDiagnosis {
             Kind = 'ServiceNotRunning'; Status = 'Fail'; StatusCode = 'SERVICE_STOPPED'; Confidence = 'Confirmed'; Layer = 'Fail'; Severity = 'High'; Outcome = 'ServiceStopped'; ServiceStateRead = [string]$ServiceState.State
             # C5-17: only a service that ended normally, or that nobody started, is repaired by starting it.
             NormalStop = ($null -ne $ServiceState.PSObject.Properties['ExitRead'] -and [bool]$ServiceState.ExitRead -and [int64]$ServiceState.ExitCode -in @(0, 1077))
-            Message = ('Certificate Services on the CA host {0} is not running (service state: {1}), so {2} was not read. While the service is down the CA issues no certificates and publishes no new CRLs.' -f $HostName, $ServiceState.State, $caText)
+            # Lab proof of FIX-5: a disabled service cannot be started, and the script that starts the service refuses it (it is often off on purpose).
+            StartRepairs = ([string]$ServiceState.PSObject.Properties['StartMode'].Value -ne 'Disabled')
+            Message = ('Certificate Services on the CA host {0} is not running (service state: {1}), so {2} was not read. While the service is down the CA issues no certificates and publishes no new CRLs.{3}' -f $HostName, $ServiceState.State, $caText, $(if ([string]$ServiceState.PSObject.Properties['StartMode'].Value -eq 'Disabled') { ' Its start type is Disabled: it does not come back after a restart of the computer either, and somebody may have switched it off on purpose.' } else { '' }))
             Evidence = @(@($svcLine, (Get-MspkiCaServiceExitLine -ServiceState $ServiceState), $timing | Where-Object { $_ }) + $(if ($IsRoot) { @('This CA is a root CA: its certificate on the Enrollment Services object is self-signed, so it never checks the revocation of its own certificate.') }
                 elseif ($IssuerName) { @(('This CA''s certificate is issued by {0}: at start-up the CA checks the revocation of its own certificate against that CA''s CRL.' -f $IssuerName)) } else { @() }))
             Notes = 'The service state was read from the CA host itself, so this is an outage of the CA and not a permission of the account running the tool. Services that depend on this CA (enrollment, NDES, CES) fail while it is down, and its CRLs run out when their next update passes.'
@@ -558,7 +560,7 @@ function Get-MspkiCAProperty {
         # FINISH-1 (D23): the cause is confirmed only when the service state was READ on the CA host and is exactly "Stopped" (not
         # stopping, starting or paused: a script that starts the service would act on a state that is still changing).
         # C5-17 (D114): a service that ended with an error stops again, so its exit code must say that it was stopped normally or never started.
-        if ($Diag.Kind -eq 'ServiceNotRunning' -and $null -ne $Diag.PSObject.Properties['ServiceStateRead'] -and [string]$Diag.ServiceStateRead -eq 'Stopped' -and $null -ne $Diag.PSObject.Properties['NormalStop'] -and $Diag.NormalStop) {
+        if ($Diag.Kind -eq 'ServiceNotRunning' -and $null -ne $Diag.PSObject.Properties['ServiceStateRead'] -and [string]$Diag.ServiceStateRead -eq 'Stopped' -and $null -ne $Diag.PSObject.Properties['NormalStop'] -and $Diag.NormalStop -and $null -ne $Diag.PSObject.Properties['StartRepairs'] -and $Diag.StartRepairs) {
             Add-MspkiConfirmedCause -Finding $made -Cause 'ca-service-stopped' -Evidence ('The state of Certificate Services was read on the CA host {0} in this run: Stopped, and its exit code says that it did not end with an error.' -f $CA.DnsHostName)
         }
         return $made

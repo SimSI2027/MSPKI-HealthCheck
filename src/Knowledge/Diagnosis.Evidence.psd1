@@ -310,7 +310,7 @@
         'other-server' = @('The answer carries the Server header of another product, or the IIS log has no line for the request.', 'The answer came from IIS itself.', '', 'Server header: Microsoft-IIS')
     }
     'HTTP_NOT_FOUND' = @{
-        Look = 'On the web server look into the folder of the address: is a file with exactly this name there? Not there: it was not published, or has another name. There: IIS refuses it, and its log names the reason (404.11 double escaping, 404.3 unknown file type).'
+        Look = 'On the web server look into the folder of the address: is a file with exactly this name there? Not there: it was not published, or has another name. There: IIS refuses it, and its log names the reason (404.11 double escaping, 404.3 unknown file type); no line in the log at all means that no site of it serves this host name.'
         'not-published' = @('IIS says that the file does not exist (404.0) while the same folder serves another file of this CA.', 'The file is in the folder.', '', 'IIS substatus: 404\.(?!0(?![0-9]))\d+')
         'double-escaping' = @('IIS names 404.11: it refused the plus sign in the file name.', 'The name holds no plus sign, or IIS names another reason.', '', 'IIS substatus: 404\.(?!11)\d+')
         'name-mismatch' = @('The folder holds the file under a slightly different name.', 'The name in the address is the one that Windows gives the file.', '', 'IIS substatus: 404\.(?!0(?![0-9]))\d+|The file name in the address is the one that Windows gives')
@@ -323,11 +323,11 @@
         'method-or-gone' = @('The answer is HTTP 405 or 410.', 'The answer has another number.', '\bHTTP (405|410)\b')
     }
     'HTTP_REDIRECT' = @{
-        Look = 'Read the address that the redirect leads to: the same address with https, a sign-in page, or another server.'
-        'http-to-https' = @('The target is the same host and path with https.', 'The target is another host or page.', 'http://(\S+?)[\s,][\s\S]*?redirects to https://\1[\s,]|redirects to https://(\S+?),[\s\S]*?http://\2(?!\S)')
+        Look = 'Read the address that the redirect leads to: the same address with https, a sign-in page, or another server. Another server: ask DNS for its name; no answer means that the redirect was left behind and the server is gone.'
+        'http-to-https' = @('The target is the same host and path with https.', 'The target is another host or page, or is itself plain HTTP.', 'http://(\S+?)[\s,][\s\S]*?redirects to https://\1[\s,;]|redirects to https://(\S+?),[\s\S]*?http://\2(?!\S)', 'redirects to http://')
         'redirect-loop' = @('The redirect leads to an address that redirects again, without an end.', 'The last address answers.', 'More than \d+ redirect')
-        'moved-content' = @('The target is another server that holds the file.', 'The target is the same host.')
-        'sign-in-page' = @('The target is a sign-in page.', 'The target is a file.')
+        'moved-content' = @('The target is the same file name on another server, over plain HTTP.', 'The target is the same address with https.', 'https?://([^/\s]+)/\S*?([^/\s]+\.(?:crl|crt|cer|p7c)) answers HTTP \d+ and redirects to http://(?!\1/)\S*/\2[\s,;]', 'http://(\S+?)[\s,][\s\S]*?redirects to https://\1[\s,;]')
+        'sign-in-page' = @('The target is a sign-in page.', 'The target is a file.', '', 'redirects to \S+\.(?:crl|crt|cer|p7c)[\s,;]')
     }
     'HTTP_SERVER_ERROR' = @{
         Look = 'Open the address in a browser on the web server itself: IIS then shows the detailed error with its number (500.19 is a broken web.config, 503 a stopped pool). For a service, the Application log of that server names the reason.'
@@ -443,8 +443,8 @@
     }
     'AIA_WRONG_CERT' = @{
         Look = 'Open the certificate at the address and compare its subject and its key identifier with the CA: another name, the same name with an older key, or a certificate that no CA here knows.'
-        'renewed-not-republished' = @('The certificate is an earlier one of the same CA.', 'The certificate belongs to another CA.', '', 'returns a certificate for .*, not the expected issuer')
-        'other-ca-file' = @('The certificate names another CA.', 'The certificate names the expected CA.', 'returns a certificate for .*, not the expected issuer')
+        'renewed-not-republished' = @('The certificate is an earlier one of the same CA.', 'The certificate belongs to another CA.', '', 'returns a certificate for .*, not the expected issuer|none of them is the expected issuer')
+        'other-ca-file' = @('The certificate names another CA.', 'The certificate names the expected CA.', 'returns a certificate for .*, not the expected issuer|none of them is the expected issuer')
         'tampered' = @('The certificate names the expected CA, and the CA never had this key.', 'The CA lists the certificate as one of its own.')
     }
     'CA_CERT_EXPIRED' = @{
@@ -665,6 +665,12 @@
         Look = 'Run setspn -Q HTTP/<host>: it lists both accounts; the one that runs the pools in IIS Manager is the right one.'
         'second-registration' = @('Both accounts are in use, and the name was added to the second one later.', 'One of the two accounts is an old one that was replaced.')
         'account-replaced' = @('The account that no longer runs the pools still holds the name.', 'Both accounts are in use.')
+    }
+    'CES_REFUSES_SIGN_IN' = @{
+        Look = 'On the web server open the newest IIS log and find the request: 403.7 is "client certificate required" (SSL Settings of the folder), 403.6 is an address rule. No line at all means that something in front of the server answered.'
+        'client-certificate-demanded' = @('The IIS log shows 403.7 for the request, and the SSL Settings of the folder say "Require".', 'The IIS log shows another number, or has no line for the request.')
+        'address-rule' = @('The IIS log shows 403.6, or has no line because another device answered.', 'The IIS log shows 403.7.')
+        'service-gone' = @('IIS Manager shows no application at this address.', 'IIS Manager shows the application of the service at this address.')
     }
     'CES_SPN_MISSING' = @{
         Look = 'In IIS Manager look at the identity of the pools, and compare the host name in the address with the name of the server.'
