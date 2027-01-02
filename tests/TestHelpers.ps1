@@ -649,6 +649,35 @@ function Test-TestFullSuitePath {
     return [string]::Equals($a, $b, [System.StringComparison]::OrdinalIgnoreCase)
 }
 
+function Get-TestGitPlace {
+    # The usual places of git on a Windows computer, besides the path: Git for Windows (all users, 32-bit, this user) and a portable
+    # copy in a "tools" folder beside the repository. Folders only; nothing is started.
+    param([Parameter(Mandatory)][string]$RepoRoot)
+    $places = New-Object System.Collections.ArrayList
+    foreach ($base in @($env:ProgramFiles, ${env:ProgramFiles(x86)}, $(if ($env:LOCALAPPDATA) { Join-Path $env:LOCALAPPDATA 'Programs' }))) {
+        if ($base) { [void]$places.Add((Join-Path $base 'Git\cmd')) }
+    }
+    $parent = Split-Path -Parent ([System.IO.Path]::GetFullPath($RepoRoot).TrimEnd('\'))
+    if ($parent) {
+        [void]$places.Add((Join-Path $parent 'tools\PortableGit\cmd'))
+        [void]$places.Add((Join-Path $parent 'PortableGit\cmd'))
+    }
+    return @($places)
+}
+
+function Find-TestGit {
+    # Looks for git.exe on the search path first, then in the named places. Returns the folder and whether it is already on the path,
+    # or nothing. It only looks at files; it starts nothing.
+    param([string[]]$Places = @(), [string]$SearchPath = $env:PATH)
+    foreach ($dir in @("$SearchPath" -split ';' | Where-Object { $_ })) {
+        try { if (Test-Path -LiteralPath (Join-Path $dir.Trim('"') 'git.exe') -PathType Leaf) { return [pscustomobject]@{ Folder = $dir.Trim('"'); OnPath = $true } } } catch { }
+    }
+    foreach ($dir in @($Places | Where-Object { $_ })) {
+        try { if (Test-Path -LiteralPath (Join-Path $dir 'git.exe') -PathType Leaf) { return [pscustomobject]@{ Folder = $dir; OnPath = $false } } } catch { }
+    }
+    return $null
+}
+
 function Assert-TestStandIn {
     # Tests run parts of the repair scripts against stand-ins. This is the gate before every such run: a text goes through only when each
     # command in it is a function of that same text, a program inside the test's own folder, or a command that only reads, writes output or

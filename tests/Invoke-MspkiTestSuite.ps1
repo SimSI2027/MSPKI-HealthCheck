@@ -9,7 +9,11 @@ tests\TestHelpers.ps1) looks for any process or window of the product or its tes
 With -CheckOnly it runs only that check (use it at the start and at the end of every session). -CloseLeftovers closes what the check
 finds that belongs to tests or the product (never another program's window, such as a browser: those are reported for the owner).
 -CheckOnly also reports the desktop size. A full suite refuses to start on a desktop smaller than 1920 x 1080 (LAB-5): one line, exit
-code 4, no test run. Exit codes: 0 passed and clean, 1 failures, 2 time limit, 3 leftovers, 4 refused (desktop too small).
+code 4, no test run. Exit codes: 0 passed and clean, 1 failures, 2 time limit, 3 leftovers, 4 refused (desktop too small, or no git).
+
+Git: the release and history tests need git. The harness looks for it on the path and in its usual places (Git for Windows, a portable
+copy in a "tools" folder beside the repository) and puts the folder it found on the path of the test process. A full suite without git,
+or with a git that cannot read this repository, is refused within seconds: one line, exit code 4, no test run. -CheckOnly says where git is.
 Needs Pester 5.7.1 on the developer machine only; the product itself has no dependency on it.
 .EXAMPLE
 powershell.exe -NoProfile -File .\tests\Invoke-MspkiTestSuite.ps1 -ResultFile C:\temp\suite.txt
@@ -27,6 +31,8 @@ param(
     [switch]$CloseLeftovers,
     # For the harness's own tests only (tests\Lab5.Harness.Tests.ps1): use this size, e.g. 1366x768, instead of measuring the desktop.
     [ValidatePattern('^\d+x\d+$')][string]$AssumeDesktopSize = '',
+    # For the harness's own tests only (tests\Gui10.HarnessGit.Tests.ps1): look for git in these folders instead of its usual places.
+    [string[]]$AssumeGitPlaces = @(),
     # Internal: the child process that runs Pester.
     [switch]$Child
 )
@@ -71,6 +77,59 @@ elseif (-not $deskOk -and (Test-TestFullSuitePath -Path $Path -TestsFolder $PSSc
     Write-Output ('Full suite refused: the desktop is {0} x {1}; the wide-screen GUI checks need at least 1920 x 1080. No test was run (nothing failed); enlarge the desktop and start again.' -f $desk.Width, $desk.Height)
     exit 4
 }
+# Git: the release and history tests need it. Several sessions started a full suite from a shell without git and learned it an hour later.
+# The harness looks on the path and in git's usual places, puts the folder it found on the path of the test process (this process only;
+# nothing on the computer is changed), and refuses a FULL suite within seconds when there is no git or git cannot read this repository.
+$gitPlaces = @(Get-TestGitPlace -RepoRoot $repo)
+$AssumeGitPlaces = @($AssumeGitPlaces | ForEach-Object { $_ -split ',' } | Where-Object { $_ })
+if ($AssumeGitPlaces.Count -gt 0) { $gitPlaces = $AssumeGitPlaces }
+$git = Find-TestGit -Places $gitPlaces
+$gitProblem = ''
+function Invoke-HarnessGit {
+    # Starts git with a time limit and returns its exit code and the first line of what it said. Read-only questions only.
+    param([string]$Exe, [string]$Arguments)
+    $gi = New-Object System.Diagnostics.ProcessStartInfo
+    $gi.FileName = $Exe; $gi.Arguments = $Arguments; $gi.UseShellExecute = $false; $gi.CreateNoWindow = $true
+    $gi.RedirectStandardOutput = $true; $gi.RedirectStandardError = $true
+    $gp = [System.Diagnostics.Process]::Start($gi)
+    $errTask = $gp.StandardError.ReadToEndAsync(); $outTask = $gp.StandardOutput.ReadToEndAsync()
+    if (-not $gp.WaitForExit(15000)) { try { $gp.Kill() } catch { }; return [pscustomobject]@{ Code = -1; Said = 'git did not answer within 15 seconds' } }
+    $said = @(("$($errTask.Result)`n$($outTask.Result)") -split "`r?`n" | Where-Object { $_.Trim() }) | Select-Object -First 1
+    return [pscustomobject]@{ Code = $gp.ExitCode; Said = "$said" }
+}
+if ($git) {
+    if (-not $git.OnPath) { $env:PATH = $git.Folder + ';' + $env:PATH }
+    if (Test-Path -LiteralPath (Join-Path $repo '.git')) {
+        $gitExe = Join-Path $git.Folder 'git.exe'
+        $ask = Invoke-HarnessGit -Exe $gitExe -Arguments ('-C "{0}" rev-parse --is-inside-work-tree' -f $repo)
+        if ($ask.Code -ne 0 -and $ask.Said -match 'dubious ownership|safe\.directory' -and -not $env:GIT_CONFIG_COUNT) {
+            # The folder belongs to another account. Trust it for this process and the test process only (no git configuration is written).
+            $env:GIT_CONFIG_COUNT = '1'; $env:GIT_CONFIG_KEY_0 = 'safe.directory'; $env:GIT_CONFIG_VALUE_0 = ($repo -replace '\\', '/')
+            $ask = Invoke-HarnessGit -Exe $gitExe -Arguments ('-C "{0}" rev-parse --is-inside-work-tree' -f $repo)
+        }
+        if ($ask.Code -ne 0) { $gitProblem = $ask.Said }
+    }
+}
+$fullSuite = Test-TestFullSuitePath -Path $Path -TestsFolder $PSScriptRoot
+if ($CheckOnly) {
+    if (-not $git) { Write-Output ('Git: not found on the path or in its usual places ({0}). A full suite needs it and will refuse to start.' -f ($gitPlaces -join '; ')) }
+    elseif ($gitProblem) { Write-Output ('Git: found in {0}, but it cannot read this repository: {1}' -f $git.Folder, $gitProblem) }
+    elseif ($git.OnPath) { Write-Output ('Git: on the path ({0}).' -f $git.Folder) }
+    else { Write-Output ('Git: found in {0} (not on the path; a run puts it on the path of its test process).' -f $git.Folder) }
+}
+elseif (-not $git) {
+    if ($fullSuite) {
+        Write-Output ('Full suite refused: git was not found on the path or in its usual places ({0}). The release and history tests need it. No test was run (nothing failed); put git on the path and start again.' -f ($gitPlaces -join '; '))
+        exit 4
+    }
+}
+elseif ($gitProblem) {
+    if ($fullSuite) {
+        Write-Output ('Full suite refused: git was found in {0}, but it cannot read this repository: {1} No test was run (nothing failed); repair that and start again.' -f $git.Folder, $gitProblem)
+        exit 4
+    }
+}
+elseif (-not $git.OnPath) { Write-Output ('Git: found in {0}; it is on the path of the test process for this run.' -f $git.Folder) }
 if (-not $CheckOnly) {
     [void][System.IO.Directory]::CreateDirectory((Split-Path -Parent $ResultFile))
     if (Test-Path -LiteralPath $ResultFile) { Remove-Item -LiteralPath $ResultFile -Force }
