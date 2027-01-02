@@ -714,6 +714,26 @@ cell "AD says so" E8D4 (the directory glyph: only the directory was read), "Publ
 | guided steps | manual fix, workaround | the probable causes with their read-only checks and the fix for its owner; what a finding offers when no script is proven |
 | copy / save (a fix script) | run, apply, execute, deploy | the only two things the window does with a script |
 
+
+### One voice: the states every page has (GUI-10, January 2027)
+The same state has the same words on every page. Three functions make the sentences (`src/Gui/GuiView.ps1`), so a page cannot drift;
+`tests/Gui10.OneVoice.Tests.ps1` and `tests/Gui10.WayIn.Tests.ps1` hold them, and scan the window's source for other ways of saying it.
+
+| State | The words | Made by |
+|---|---|---|
+| No run yet | "No results yet. Run the health check, or open an earlier run, to see <what the page shows>." | `Get-MspkiGuiWaitText` |
+| A run is going on | "The run is in progress. This page shows <what> when it finishes; the Overview shows the run live." | `Get-MspkiGuiWaitText -Running` |
+| A finished run is being put on the pages | "The results are arriving. This page shows <what> in a moment." | `Get-MspkiGuiWaitText -Arriving` |
+| A search or a filter leaves nothing | "No <thing> matches the search and the filters." (or "the search", or "the filters", whichever the list has), with "Clear filters" beside it | `Get-MspkiGuiNoMatchText` |
+| The run on show has none of it | "This run found no <things>." for things of the PKI (objects, certificates, addresses, CAs); "This run has no findings." for what belongs to the run itself | `Get-MspkiGuiNoneText` |
+| A check did not happen | The status word is "Could not check", with the reason beside it ("needs rights" names the exact right and the host or CA; "Not available here" for a missing component). "Cannot be checked from here" is another state: nothing this computer could do would check it | the status tables of `GuiModel.ps1` |
+| Nothing to do | "Nothing needs action", with what that rests on ("every finding is passing or informational") | the Overview |
+| A results file of an older version | "These results were written by an older version of the tool, without <the part>. Run the health check again to see <it>." | each page |
+
+A page that has a title and a line under it in its empty state (Addresses, Quantum Readiness, Plan a migration) uses the first words as the
+title ("No results yet", "The run is in progress", "The results are arriving") and says the rest in the line. The command palette keeps
+its own sentence, "Nothing matches. Try fewer words, or part of a name.", because it searches everything at once.
+
 ### GX9 round 1 (2026-11-28; Explain mode, Learn page, tour, celebration; Alcyone `expired-crl`; light at 1360 x 860; frames 15 explain, 16-tour-1..4, 37 Learn, 37a search, 37b no match)
 - Defects: Explain mode underlined everyday words ("3 findings", "1 finding", action titles through "finding") so the page looked like a page of links
   (A7, B2); tour stop 4 pointed at Run while its text was about Ctrl+K and Explain (B1). Strong: the Learn page (two panes, search, designed

@@ -472,7 +472,7 @@ function Update-MspkiGuiLogView {
     $ui.BtnLogOpenFolder.Visibility = 'Collapsed'
     if ($g.LogRows.Count -eq 0 -and [bool]$g.NoLogForRun) { $ui.TxtLogEmpty.Text = 'No log for this run: there is no run.log next to its results.json. The findings are complete without it.'; $ui.TxtLogEmpty.Visibility = 'Visible'; $ui.TxtLogCount.Text = 'No log for this run'; $ui.BtnLogOpenFolder.Visibility = 'Visible' }
     elseif ($g.LogRows.Count -eq 0) { $ui.TxtLogEmpty.Text = 'The log fills in while a run is in progress.'; $ui.TxtLogEmpty.Visibility = 'Visible' }
-    elseif ($shown -eq 0) { $ui.TxtLogEmpty.Text = 'No log line matches the filter.'; $ui.TxtLogEmpty.Visibility = 'Visible' }
+    elseif ($shown -eq 0) { $ui.TxtLogEmpty.Text = (Get-MspkiGuiNoMatchText -What 'log line'); $ui.TxtLogEmpty.Visibility = 'Visible' }
     if ($Scroll -and [bool]$ui.ChkFollow.IsChecked -and $shown -gt 0) { $ui.LogList.ScrollIntoView($ui.LogList.Items[$shown - 1]) }
 }
 
@@ -507,12 +507,12 @@ function Update-MspkiGuiFilter {
     # GUI-7 W-11: nothing to export when no row is shown (the same rule as Copy on the other tables).
     $ui.BtnExport.IsEnabled = ($shown -gt 0)
     if ($g.Rows.Count -gt 0 -and $shown -eq 0) {
-        $ui.TxtGridEmpty.Text = 'No finding matches the current filters.'
+        $ui.TxtGridEmpty.Text = (Get-MspkiGuiNoMatchText -What 'finding')
         $ui.BtnGridClear.Visibility = 'Visible'
         $ui.TxtGridEmpty.Visibility = 'Visible'
     }
     elseif ($g.Rows.Count -eq 0) {
-        $ui.TxtGridEmpty.Text = $(if ($null -eq $g.Data) { Get-MspkiGuiWaitText -What 'the findings' -Running ($null -ne $g.Run) -Arriving ([bool]$g.WaitArriving) } else { 'This run has no findings.' })
+        $ui.TxtGridEmpty.Text = $(if ($null -eq $g.Data) { Get-MspkiGuiWaitText -What 'the findings' -Running ($null -ne $g.Run) -Arriving ([bool]$g.WaitArriving) } else { Get-MspkiGuiNoneText -What 'findings' -Own })
         $ui.TxtGridEmpty.Visibility = 'Visible'
     }
     Update-MspkiGuiFindingsFilterMode
@@ -916,7 +916,7 @@ function Update-MspkiGuiObjectFilter {
     $shown = $ui.ObjList.Items.Count
     $total = @($g.ObjRows).Count
     $ui.TxtObjShowing.Text = Get-MspkiGuiShowingText -Shown $shown -Total $total -Singular 'object'
-    if ($shown -eq 0 -and $total -gt 0) { $ui.TxtObjEmpty.Text = 'No object matches the search and filters. Clear the filters to see every object.'; $ui.TxtObjEmpty.Visibility = 'Visible' }
+    if ($shown -eq 0 -and $total -gt 0) { $ui.TxtObjEmpty.Text = ((Get-MspkiGuiNoMatchText -What 'object') + ' Clear the filters to see every object.'); $ui.TxtObjEmpty.Visibility = 'Visible' }
     elseif ($total -gt 0) { $ui.TxtObjEmpty.Visibility = 'Collapsed' }
 }
 
@@ -1495,7 +1495,7 @@ function Complete-MspkiGuiObjectsPage {
     $ui.FltObjType.ItemsSource = @($TypeChoice)
     $ui.FltObjType.SelectedIndex = 0
     if ($g.ObjRows.Count -eq 0) {
-        $ui.TxtObjEmpty.Text = $(if ($null -eq $g.Index) { 'These results were written by an older version of the tool, without the object graph. Run the health check again to see every object.' } else { 'This run recorded no objects.' })
+        $ui.TxtObjEmpty.Text = $(if ($null -eq $g.Index) { 'These results were written by an older version of the tool, without the object graph. Run the health check again to see every object.' } else { Get-MspkiGuiNoneText -What 'objects' })
         $ui.TxtObjEmpty.Visibility = 'Visible'
     }
     else { $ui.TxtObjEmpty.Visibility = 'Collapsed' }
@@ -1883,7 +1883,7 @@ function Update-MspkiGuiWaitingPage {
         $ui.BtnMgEmptyRun.Visibility = 'Collapsed'
         return
     }
-    try { Show-MspkiGuiTimelineEmpty -Text (Get-MspkiGuiWaitText -What 'the certificates and CRLs over time' -Running $run); $ui.TxtTlAsOf.Text = $(if ($run) { 'Run in progress' } else { 'No run yet' }) } catch { $null = $_ }
+    try { Show-MspkiGuiTimelineEmpty -Text (Get-MspkiGuiWaitText -What 'the certificates and CRLs over time' -Running $run); $ui.TxtTlAsOf.Text = $(if ($run) { 'The run is in progress' } else { 'No results yet' }) } catch { $null = $_ }
     if ($null -ne $g.MapQueue) { try { Show-MspkiGuiMapPageEmpty } catch { $null = $_ } }
     try {
         $empty = Get-MspkiGuiQuantumView -Data $null -Running:$run
@@ -2282,7 +2282,7 @@ function Export-MspkiGuiFilteredView {
     $ui = $g.Ui
     if ($null -eq $g.View -or $g.Rows.Count -eq 0) { Show-MspkiGuiMessage -Text 'There are no findings to export yet.' -Icon 'Information'; return }
     $items = @($g.View | ForEach-Object { $_.Finding })
-    if ($items.Count -eq 0) { Show-MspkiGuiMessage -Text 'No finding matches the current filters, so there is nothing to export.' -Icon 'Information'; return }
+    if ($items.Count -eq 0) { Show-MspkiGuiMessage -Text ((Get-MspkiGuiNoMatchText -What 'finding').TrimEnd('.') + ', so there is nothing to export.') -Icon 'Information'; return }
     $folder = ''
     if ($null -ne $g.Data -and $g.Data.OutputFolder) { $folder = [string]$g.Data.OutputFolder }
     $rootFull = [System.IO.Path]::GetFullPath($g.OutputRoot).TrimEnd('\') + '\'

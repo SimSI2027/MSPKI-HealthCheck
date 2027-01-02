@@ -466,8 +466,8 @@ function Show-MspkiGuiMapPageEmpty {
     $ui.TxtMapPageEmpty.Text = $(if ($null -ne $g.Run) { Get-MspkiGuiWaitText -What 'the map' -Running $true }
         elseif ($null -eq $g.Data) { Get-MspkiGuiWaitText -What 'the map' -Arriving ([bool]$g.WaitArriving) }
         elseif ($null -eq $g.Index) { 'These results were written by an older version of the tool, without the object graph, so there is no map. The tree view still lists everything; run the health check again to see the map.' }
-        elseif ($filtered) { 'Nothing on the map matches these filters.' }
-        else { 'This run found no CA certificate or published address to draw.' })
+        elseif ($filtered) { Get-MspkiGuiNoMatchText -What 'object on the map' -By Filters }
+        else { Get-MspkiGuiNoneText -What 'CA certificate or published address to draw' })
     $ui.BtnMapClearEmpty.Visibility = $(if ($filtered) { 'Visible' } else { 'Collapsed' })
     $ui.MapEmptyPanel.Visibility = 'Visible'
     $ui.TxtMapPageStats.Text = ''

@@ -323,6 +323,32 @@ function Get-MspkiGuiWaitText {
     return ('No results yet. Run the health check, or open an earlier run, to see {0}.' -f $What)
 }
 
+function Get-MspkiGuiNoMatchText {
+    <#
+    .SYNOPSIS
+    One voice for a list that a search or a filter has emptied (GUI-10): "No <thing> matches the search and the filters." -What names one
+    of the things in the singular ("finding"); -By says what the list has: a search and filters (Both), a search alone, or filters alone. Pure.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory = $true)][string]$What, [ValidateSet('Both', 'Search', 'Filters')][string]$By = 'Both')
+    $by2 = $(switch ($By) { 'Search' { 'the search' } 'Filters' { 'the filters' } default { 'the search and the filters' } })
+    return ('No {0} matches {1}.' -f $What, $by2)
+}
+
+function Get-MspkiGuiNoneText {
+    <#
+    .SYNOPSIS
+    One voice for a run that has none of what a page shows (GUI-10): "This run found no <things>." for things of the PKI (objects,
+    certificates, addresses), and with -Own "This run has no <things>." for what belongs to the run itself (its findings). Pure.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory = $true)][string]$What, [switch]$Own)
+    if ($Own) { return ('This run has no {0}.' -f $What) }
+    return ('This run found no {0}.' -f $What)
+}
+
 function ConvertTo-MspkiGuiGuideView {
     <#
     .SYNOPSIS

@@ -757,7 +757,7 @@ function Update-MspkiGuiMission {
     $ui.MapCanvas.Height = $(if ($hasMap) { 240 } else { 0 })
     $ui.MapMoreStrip.Visibility = 'Collapsed'; $ui.MapTopStrip.Visibility = 'Collapsed'; $ui.BtnMapMore.Visibility = 'Collapsed'
     $ui.TxtMapEmpty.Visibility = $(if ($hasMap) { 'Collapsed' } else { 'Visible' })
-    $ui.TxtMapEmpty.Text = $(if ($null -eq $g.Index) { 'These results were written by an older version of the tool, without the object graph, so there is no map. Run the health check again to see it.' } else { 'This run found no CA certificate or published address to draw.' })
+    $ui.TxtMapEmpty.Text = $(if ($null -eq $g.Index) { 'These results were written by an older version of the tool, without the object graph, so there is no map. Run the health check again to see it.' } else { Get-MspkiGuiNoneText -What 'CA certificate or published address to draw' })
     $ui.BtnReplay.IsEnabled = $hasMap
     # F-18: without Active Directory the map holds only what this computer has; it says so instead of leaving two nodes unexplained.
     $ui.TxtMapSub.Text = [string]$m.MapSubtitle

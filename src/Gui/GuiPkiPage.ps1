@@ -197,7 +197,7 @@ function Update-MspkiGuiPkiAddressFilter {
     $ui.PkiAddrFooter.Visibility = $(if ($populated) { 'Visible' } else { 'Collapsed' })
     if ($populated -and $shown -gt 0) { $ui.PkiAddrEmpty.Visibility = 'Collapsed' }
     else {
-        if ($populated) { $ui.TxtPkiAddrEmptyTitle.Text = 'No address matches'; $ui.TxtPkiAddrEmptyText.Text = 'No address of this run matches the search and the filters.'; $ui.BtnPkiAddrEmptyClear.Visibility = 'Visible' }
+        if ($populated) { $ui.TxtPkiAddrEmptyTitle.Text = 'No address matches'; $ui.TxtPkiAddrEmptyText.Text = (Get-MspkiGuiNoMatchText -What 'address of this run'); $ui.BtnPkiAddrEmptyClear.Visibility = 'Visible' }
         else {
             $running = ($null -ne $g.Run)
             $ui.TxtPkiAddrEmptyTitle.Text = $(if ($null -ne $v) { [string]$v.EmptyTitle } elseif ($running) { 'The run is in progress' } else { 'No results yet' })
@@ -619,7 +619,7 @@ function Update-MspkiGuiPkiMatrixFilter {
         $ui.TxtPkiTplEmpty.Text = $(if (-not $g.Pki.HasMatrix) { 'This results file has no template matrix: it was written by an older version of the tool. Run the health check again to see which CA publishes which template.' } else { 'No certificate template was read in this run. Templates are read from Active Directory (Certificate Templates container).' })
         $ui.BtnPkiTplEmptyClear.Visibility = 'Collapsed'; $ui.PkiTplEmpty.Visibility = 'Visible'
     }
-    elseif ($shown -eq 0) { $ui.TxtPkiTplEmpty.Text = 'No template matches the search and the filters.'; $ui.BtnPkiTplEmptyClear.Visibility = 'Visible'; $ui.PkiTplEmpty.Visibility = 'Visible' }
+    elseif ($shown -eq 0) { $ui.TxtPkiTplEmpty.Text = (Get-MspkiGuiNoMatchText -What 'template'); $ui.BtnPkiTplEmptyClear.Visibility = 'Visible'; $ui.PkiTplEmpty.Visibility = 'Visible' }
     else { $ui.PkiTplEmpty.Visibility = 'Collapsed' }
     # GUI-2 (D24): nothing on show, nothing to copy or export.
     $ui.BtnPkiTplExport.IsEnabled = ($shown -gt 0)
@@ -1170,7 +1170,7 @@ function Complete-MspkiGuiPkiIssuedJob {
     Set-MspkiGuiPkiIssuedSortMark
     $fmt = { param([int]$n) $n.ToString('N0', [System.Globalization.CultureInfo]::InvariantCulture) }
     $ui.TxtPkiIssuedShowing.Text = $(if ($st.Shown -eq $st.Rows) { 'Showing all {0} certificates' -f (& $fmt $st.Rows) } else { 'Showing {0} of {1} certificates' -f (& $fmt $st.Shown), (& $fmt $st.Rows) })
-    if ($st.Shown -eq 0) { $ui.TxtPkiIssuedGridEmpty.Text = 'No certificate matches the search and the filters.'; $ui.PkiIssuedGridEmpty.Visibility = 'Visible' } else { $ui.PkiIssuedGridEmpty.Visibility = 'Collapsed' }
+    if ($st.Shown -eq 0) { $ui.TxtPkiIssuedGridEmpty.Text = (Get-MspkiGuiNoMatchText -What 'certificate'); $ui.PkiIssuedGridEmpty.Visibility = 'Visible' } else { $ui.PkiIssuedGridEmpty.Visibility = 'Collapsed' }
     $ui.BtnPkiIssuedExport.IsEnabled = ($st.Shown -gt 0)
     $ui.BtnPkiIssuedCopy.IsEnabled = ($st.Shown -gt 0)
     $label = Get-MspkiGuiIssuedQuickLabel -Quick ([string]$st.Quick)

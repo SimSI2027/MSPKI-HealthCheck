@@ -191,7 +191,7 @@ function Update-MspkiGuiQuantumGrid {
     $ui.BtnQrClear.IsEnabled = $filtered -or [bool][string]$ui.FltQr.Text
     $ui.TxtQrSortDir.Text = $(if ($q.Descending) { 'Descending' } else { 'Ascending' })
     if ($rows.Count -eq 0) {
-        $ui.TxtQrGridEmpty.Text = $(if ([int]$inv.Total -eq 0) { 'This run saw no certificate or CRL.' } else { 'No item matches the search and the filters.' })
+        $ui.TxtQrGridEmpty.Text = $(if ([int]$inv.Total -eq 0) { Get-MspkiGuiNoneText -What 'certificate or CRL' } else { Get-MspkiGuiNoMatchText -What 'item' })
         $ui.BtnQrEmptyClear.Visibility = $(if ([int]$inv.Total -eq 0) { 'Collapsed' } else { 'Visible' })
         $ui.QrGridEmpty.Visibility = 'Visible'
     }
