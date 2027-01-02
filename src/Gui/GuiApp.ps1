@@ -2665,6 +2665,7 @@ function Invoke-MspkiGuiCommand {
         'histrefresh' { Select-MspkiGuiTab -Index 6; Update-MspkiGuiHistoryPage -Force; Set-MspkiGuiFocusLater -Element $ui.HistList }
         'tour' { Start-MspkiGuiTour }
         'learnpath' { Open-MspkiGuiLearningPath }
+        'keys' { [void](Open-MspkiGuiKeySheet) }
         'pkihier' { Select-MspkiGuiTab -Index 9; Set-MspkiGuiPkiView -Mode Hierarchy; Set-MspkiGuiFocusLater -Element $ui.PkiHierList }
         'pkitpl' { Select-MspkiGuiTab -Index 9; Set-MspkiGuiPkiView -Mode Templates; Set-MspkiGuiFocusLater -Element $ui.PkiGrid }
         'pkiissued' { Select-MspkiGuiTab -Index 9; Set-MspkiGuiPkiView -Mode Issued; Set-MspkiGuiFocusLater -Element $(if ($ui.PkiIssuedData.Visibility -eq 'Visible') { $ui.FltPkiIssued } else { $ui.BtnPkiIssuedAction }) }
@@ -2923,6 +2924,8 @@ function Invoke-MspkiGuiShortcut {
         return $false
     }
     # F1: the Learn page (the key every Windows user tries for help; GUI-1).
+    # GUI-10: Shift+F1 is the list of all keys of the window.
+    if ($Key -eq 'F1' -and $Shift -and -not $Ctrl -and -not $Alt) { [void](Open-MspkiGuiKeySheet); return $true }
     if ($Key -eq 'F1' -and -not $Ctrl -and -not $Alt) { Select-MspkiGuiTab -Index 8; return $true }
     if ($Ctrl) {
         # Ctrl+1 to Ctrl+9: the pages in the order of the navigation pane, on the top row and on the number pad (GUI-1, A5-22). The map's

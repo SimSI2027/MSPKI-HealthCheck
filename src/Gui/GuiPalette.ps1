@@ -124,6 +124,7 @@ function Get-MspkiGuiPaletteCommand {
         @('execsummary', 'Executive summary', 'One printable page: score, areas, the first three actions, what was not checked', [char]0xE749, '', 'print report manager audit pdf one page'),
         @('learnpath', 'Open the learning path', 'Learn: seven short stops about PKI, with your own PKI as the example when a run is on show', [char]0xE7BE, '', 'learn path course lesson student teach beginner new introduction what is a ca crl trust enrol quantum move'),
         @('tour', 'Take the tour', 'Five stops on the Overview: the score, what to do next, the map, what exists, Ctrl+K', [char]0xE7BE, '', 'help start new introduction guide'),
+        @('keys', 'Keys of this window', 'Every key of the window in one list', [char]0xE765, 'Shift+F1', 'keyboard shortcut shortcuts hotkey hotkeys key help accelerator'),
         @('about', 'About: version, commit and run date', 'Which build this is and which run is on show; copied to the clipboard for your report', [char]0xE946, '', 'version build commit release info help report'),
         @('explain', 'Explain mode on or off', 'Underline the PKI terms and say what each one means when you point at it', [char]0xE736, '', 'glossary help terms meaning define what is'),
         @('themeauto', 'Theme: follow Windows', 'Light or dark as Windows is set; high contrast always wins', [char]0xE7F4, '', 'appearance colour color mode system'),

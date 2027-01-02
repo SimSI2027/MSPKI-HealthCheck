@@ -166,7 +166,8 @@ the NDES admin page*, all off by default, as on the command line.
 
 The window has twelve pages. Ctrl+1 to Ctrl+9 open the first nine, from the top of the navigation pane; Learn is F1. The two planning
 pages have a letter instead of a number, because Ctrl+0 fits the map: Ctrl+Shift+Q opens Quantum Readiness and Ctrl+Shift+M opens Plan a
-migration. Every key is also in the page's tooltip and in the command palette (Ctrl+K).
+migration. Every key is also in the page's tooltip and in the command palette (Ctrl+K), and **Shift+F1** shows all keys of the window in
+one list.
 
 | Page | Key | What it shows |
 |---|---|---|

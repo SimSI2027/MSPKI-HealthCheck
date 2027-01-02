@@ -75,6 +75,7 @@ function Initialize-MspkiGuiLearn {
     $ui.BtnLearnClear.Add_Click({ $script:MspkiGui.Ui.FltLearn.Text = '' })
     # GUI-10: the learning path. Choosing a term (above) brings the terms back.
     $ui.BtnLearnPath.Add_Click({ [void](Show-MspkiGuiLearningStop -Focus) })
+    $ui.BtnLearnKeys.Add_Click({ [void](Open-MspkiGuiKeySheet) })
     $ui.BtnLearnPathClose.Add_Click({ Close-MspkiGuiLearningPath; [void]$script:MspkiGui.Ui.BtnLearnPath.Focus() })
     $ui.BtnLearnPathNext.Add_Click({ Step-MspkiGuiLearningPath -By 1 -Done })
     $ui.BtnLearnPathSkip.Add_Click({ Step-MspkiGuiLearningPath -By 1 })
@@ -541,4 +542,12 @@ function Invoke-MspkiGuiLearningShow {
     $cmd = [string]$stop.ShowCommand
     if ($cmd -match '^page:(\d+)$') { Select-MspkiGuiTab -Index ([int]$Matches[1]); Set-MspkiGuiFocusLater -Element $ui.NavList }
     elseif ($cmd) { Invoke-MspkiGuiCommand -Name $cmd }
+}
+
+function Open-MspkiGuiKeySheet {
+    # GUI-10: every key of the window in one sheet (Shift+F1, the command palette, the button on the Learn page). Esc or Close puts the
+    # keyboard back where it was.
+    [CmdletBinding()]
+    param()
+    return (Open-MspkiGuiSheet -Sheet (Get-MspkiGuiKeySheet))
 }

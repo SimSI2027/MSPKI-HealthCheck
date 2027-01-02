@@ -80,7 +80,8 @@ Each run writes a new folder under `out\` (section 8). **Ctrl+O** opens an earli
 
 The window has twelve pages; the navigation pane lists them in this order. Ctrl+1 to Ctrl+9 open the first nine, and F1 opens Learn. The
 two planning pages have a letter, because Ctrl+0 fits the map: Ctrl+Shift+Q opens Quantum Readiness (the tenth page) and Ctrl+Shift+M
-opens Plan a migration. Each key is also in the page's tooltip and in the command palette (Ctrl+K).
+opens Plan a migration. Each key is also in the page's tooltip and in the command palette (Ctrl+K). **Shift+F1** shows every key of the
+window in one list (also the button *All keys* on the Learn page).
 
 - **Overview (Ctrl+1).** One headline sentence; the health score (0 to 100) with what holds it down, or "Partial score" when some checks
   could not run; one bar per area (CA hierarchy, Revocation, Publication, Enrollment security, Enrollment services, Directory) that opens

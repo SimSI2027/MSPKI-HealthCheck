@@ -1038,6 +1038,10 @@ function Invoke-MspkiGuiSnapshot {
             $ui.LearnDetailScroll.ScrollToBottom(); Wait-MspkiGuiIdle -Rounds 2
             & $shot '37e-learn-path-crl-end'
             Close-MspkiGuiLearningPath; $ui.LearnDetailScroll.ScrollToTop()
+            # GUI-10: the list of all keys (Shift+F1), over the Learn page.
+            [void](Open-MspkiGuiKeySheet); Wait-MspkiGuiIdle -Rounds 3
+            & $shot '37f-keys'
+            [void](Close-MspkiGuiSheet); Wait-MspkiGuiIdle -Rounds 2
             # GUI-8 Priority 2: the Quantum Readiness page, section by section (one scrolling page), the inventory filtered, and the
             # CA certificate sheet opened from a bar of the timeline. Results without the section show the page's plain empty state.
             & $page $ui.TabQuantum

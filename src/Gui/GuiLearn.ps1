@@ -378,3 +378,77 @@ function Get-MspkiGuiLearningPath {
     $out.CardSay = 'Learning path. ' + $out.CardLine
     return $out
 }
+
+# ----------------------------------------------------------------------------------------------------------------- Keys of the window
+
+function Get-MspkiGuiKeyList {
+    <#
+    .SYNOPSIS
+    Every key of the window in one list, in groups (GUI-10): Title, Rows (Keys, Does; Page for a row that opens a page). The page rows are
+    built from the page table the key handler reads (Get-MspkiGuiPageList), so the list and the keys cannot drift apart; the other rows say
+    what Invoke-MspkiGuiShortcut and the pages' own key handlers do, and tests\Gui10.KeysAndWidth.Tests.ps1 presses them.
+    #>
+    [CmdletBinding()]
+    param()
+    $row = { param([string]$keys, [string]$does, [string]$page = '') [pscustomobject][ordered]@{ Keys = $keys; Does = $does; Page = $page } }
+    $group = { param([string]$title, [object[]]$rows) [pscustomobject][ordered]@{ Title = $title; Rows = @($rows) } }
+    $pages = @(Get-MspkiGuiPageList | Where-Object { [string]$_.Shortcut } | ForEach-Object { & $row ([string]$_.Shortcut) ('Opens {0}' -f [string]$_.Title) ([string]$_.Title) })
+    return @(
+        (& $group 'Everywhere' @(
+                (& $row 'F5' 'Runs the health check'),
+                (& $row 'Esc' 'Closes what is open; in a search box, empties it; during a run, stops the run and keeps what was found'),
+                (& $row 'Ctrl+K' 'Opens the command palette: type the name of a page, a command, an object or a finding'),
+                (& $row 'Ctrl+O' 'Opens the results of an earlier run'),
+                (& $row 'Ctrl+F' 'Goes to the search of the page on show'),
+                (& $row 'F6, Shift+F6' 'Goes to the next or the previous part of the window: navigation, command bar, page, details'),
+                (& $row 'Tab, Shift+Tab' 'Goes to the next or the previous control'),
+                (& $row 'Alt+Left' 'Goes back in the details beside a list'),
+                (& $row 'Shift+F1' 'Shows this list')
+            )),
+        (& $group 'Pages' (@($pages) + @((& $row 'Up, Down' 'In the navigation: goes to the page above or below; Enter opens it')))),
+        (& $group 'Discovery map' @(
+                (& $row 'Ctrl+0' 'Fits the map into the page, in the Migration view too (0 alone when the map has the keyboard)'),
+                (& $row 'Ctrl+Plus, Ctrl+Minus' 'Zooms in or out (Plus and Minus alone when the map has the keyboard)'),
+                (& $row 'Arrow keys' 'Goes from object to object when the map has the keyboard'),
+                (& $row 'Enter or Space' 'Opens the object that has the keyboard'),
+                (& $row 'Shift+Arrow keys' 'Moves the map'),
+                (& $row 'Home, End' 'Goes to the top or the bottom of the column')
+            )),
+        (& $group 'Command palette' @(
+                (& $row 'Up, Down' 'Goes to the result above or below'),
+                (& $row 'Page Up, Page Down' 'Goes eight results up or down'),
+                (& $row 'Enter' 'Opens the result'),
+                (& $row 'Esc' 'Closes the palette and puts you back where you were')
+            )),
+        (& $group 'Lists' @(
+                (& $row 'Ctrl+C' 'Copies the selected rows of the Findings list, or the selected entry of the Watch-list and of the certificates of this computer'),
+                (& $row 'Enter' 'History: compares the selected run with the newer run of the comparison'),
+                (& $row 'Delete' 'Watch-list: removes the selected address from your list')
+            )),
+        (& $group 'The tour' @(
+                (& $row 'Right, Left' 'Goes to the next or the previous stop'),
+                (& $row 'Esc' 'Ends the tour')
+            ))
+    )
+}
+
+function Get-MspkiGuiKeySheet {
+    <#
+    .SYNOPSIS
+    The sheet "Keys of this window" (Shift+F1, the command palette, the Learn page): the list of Get-MspkiGuiKeyList, one section for each
+    group, with the whole list as text for "Copy".
+    #>
+    [CmdletBinding()]
+    param()
+    $sections = New-Object System.Collections.ArrayList
+    $copy = New-Object System.Collections.ArrayList
+    [void]$copy.Add('Keys of this window')
+    foreach ($g in @(Get-MspkiGuiKeyList)) {
+        $facts = @($g.Rows | ForEach-Object { [pscustomobject]@{ Name = [string]$_.Keys; Value = [string]$_.Does; Shown = [string]$_.Does } })
+        [void]$sections.Add((New-MspkiGuiPkiSection -Title ([string]$g.Title) -Facts $facts))
+        [void]$copy.Add(''); [void]$copy.Add([string]$g.Title)
+        foreach ($r in @($g.Rows)) { [void]$copy.Add(('  {0}: {1}' -f [string]$r.Keys, [string]$r.Does)) }
+    }
+    $intro = 'Every key of the window in one list. Each key is also in the tooltip of its button, and the command palette (Ctrl+K) finds anything by name when you do not remember a key.'
+    return (New-MspkiGuiSheet -Kind 'Keys' -Glyph 0xE765 -Label 'Keyboard' -Title 'Keys of this window' -Intro $intro -Sections $sections.ToArray() -CopyText ($copy -join "`r`n"))
+}
