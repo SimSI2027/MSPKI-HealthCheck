@@ -171,7 +171,7 @@ one list.
 
 | Page | Key | What it shows |
 |---|---|---|
-| Overview | Ctrl+1 | A one-line headline; the health score (0 to 100) with its band and what holds it down, or "Partial score" when some checks could not run; one bar per area (CA hierarchy, Revocation, Publication, Enrollment security, Enrollment services, Directory) that opens its findings; **What to do next**, the most urgent actions with their probable cause; the discovery map with **Replay discovery**; **Executive summary** |
+| Overview | Ctrl+1 | A one-line headline; the health score (0 to 100) with its band and what holds it down, or "Partial score" when some checks could not run; two lines under the headline, **How sure** (for how many findings the run found the cause) and **Not checked** (what the run could not read); one bar per area (CA hierarchy, Revocation, Publication, Enrollment security, Enrollment services, Directory) that opens its findings; **What to do next**, the most urgent actions with their probable cause; the discovery map with **Replay discovery**; **Executive summary** |
 | Findings | Ctrl+2 | Every finding, with search, status chips, severity, category and confidence filters, grouping, sorting, copy and CSV export of the filtered view |
 | CAs and templates | Ctrl+3 | Views of the estate. **Hierarchy**: every CA under the CA that signed it, one block per root, with its type, validity and time left, CRL state, templates served and certificates issued when known; an offline root is shown as expected to be off, never as a fault. **Templates**: which CA publishes which certificate template, and whether Active Directory and the CA agree, with search, filters, a details pane per template and CSV export. **Issued certificates** (only when the run option was on): what each CA issued, what expires within 30, 60 and 90 days, top requesters, and a searchable table. Also **Addresses**, **This computer** (its certificates), your **Watch-list**, and, from a CA's pane, **Can I retire this CA?** |
 | Discovery map | Ctrl+4 | The whole map: zoom (Ctrl+plus, Ctrl+minus, Ctrl+0 fits), search, "Only problems", replay, PNG export, and the same objects as a tree for screen readers. The **Migration** view draws the plan of a move in three states (Now, During cutover and After) |
@@ -182,16 +182,26 @@ one list.
 | Run log | Ctrl+9 | The run step by step, with a filter |
 | Quantum Readiness | Ctrl+Shift+Q | Planning for post-quantum cryptography: the stage (1 Know to 4 Transition) with its conditions and the next step, the CA certificates against 2030 and 2035, each hierarchy, the inventory of algorithms with CSV and JSON export, and what to plan. Never changes the score or the exit code; no fix scripts |
 | Plan a migration | Ctrl+Shift+M | A plan for replacing one PKI server: whether it can be moved, what you need before you start, what depends on it, and a runbook you copy one step at a time. It plans and never acts, and never changes the score or the exit code |
-| Learn | F1 | The PKI words of the window in plain language, with search |
+| Learn | F1 | The PKI words of the window in plain language, with search; a **learning path** of seven short stops for someone new to PKI; **All keys**, the list of every key of the window |
 
-- **What to do about it.** Every finding that is not passing opens a guided walkthrough: what it means, the likely causes in order (a cause
+- **What to do about it.** Every finding that is not passing opens a guided walkthrough. It begins with one card that says how far the run
+  got with the cause. **Cause found** (a closed frame and a check mark) names the cause and its evidence. **Not decided yet** (a dashed
+  frame and a question mark) says which causes fit, which ones the run ruled out and why, the one quick look that decides, what each result
+  of that look means, and what to do then. Below the card: what the finding means, the likely causes in order (a cause
   the run saw evidence for is marked **Observed in this run**), each read-only check with a copy button and a box to tick (kept with the
   run in `gui-state.json`), how to fix it and who fixes it, and the sources. Buttons there only copy text: the window never runs a check.
   The advice is data in `src/Knowledge`, listed with its dates in `docs/KNOWLEDGE-SOURCES.md`; a cause is probable, never proven.
 - **Executive summary.** One printable page for a manager: the headline, the score, the areas, the first three actions and what was not
   checked. It is written as `executive-summary.html` in the run folder and opens in the browser.
 - **Explain mode and the tour.** The **Explain** button underlines the PKI terms on the page and says what each one means when you point
-  at it. After the first run a five-stop tour of the window is offered once (Ctrl+K, "tour", to take it again).
+  at it. After the first run a five-stop tour of the window is offered once (Ctrl+K, "tour", to take it again), together with the
+  learning path.
+- **Learning path.** On the Learn page (also on the welcome card, and Ctrl+K, "learning path"): seven stops of about two minutes, from
+  what a CA is to moving one to a new server. Each stop shows the real thing from your own PKI when a run is on show, and from a
+  fictional example company when none is; it says why it matters, names its public sources and ends with one thing to try in the window.
+  It never changes the score or the exit code.
+- **A page that waits says why.** Before the first run every page says what to do; while a run is going on it says that, and points to
+  the Overview, which shows the run live.
 - **Command palette and keyboard.** **Ctrl+K** finds any page, command, object or finding by name (Up and Down move, Enter opens, Esc
   closes and puts you back where you were). F6 and Shift+F6 move between the navigation, the command bar, the page and its details;
   Alt+Left goes back in the details; Ctrl+F searches the page. Notices appear briefly at the bottom right instead of message boxes.

@@ -84,7 +84,8 @@ opens Plan a migration. Each key is also in the page's tooltip and in the comman
 window in one list (also the button *All keys* on the Learn page).
 
 - **Overview (Ctrl+1).** One headline sentence; the health score (0 to 100) with what holds it down, or "Partial score" when some checks
-  could not run; one bar per area (CA hierarchy, Revocation, Publication, Enrollment security, Enrollment services, Directory) that opens
+  could not run; under the headline two lines that are always in the same place, **How sure** (for how many of the findings that need
+  attention this run found the cause) and **Not checked** (what the run could not read); one bar per area (CA hierarchy, Revocation, Publication, Enrollment security, Enrollment services, Directory) that opens
   its findings; **What to do next**, the most urgent actions with their probable cause; cards for the CAs in hierarchy order; the
   discovery map with **Replay discovery**; **Executive summary**.
 - **Findings (Ctrl+2).** Every result with its status, severity, category, target, confidence and sources. Search, status chips (also
@@ -107,7 +108,16 @@ window in one list (also the button *All keys* on the Learn page).
 - **Quantum Readiness (Ctrl+Shift+Q; also its line on the Overview).** Planning for post-quantum cryptography. Section 10.
 - **Plan a migration (Ctrl+Shift+M).** A plan for replacing one PKI server. It plans and never acts. Section 11.
 - **Learn (F1).** The PKI words of the window in plain language. **Explain** underlines the terms on any page; **Ctrl+K** finds any
-  page, command, CA, template, finding or fix script by name.
+  page, command, CA, template, finding or fix script by name. If PKI is new to you, begin with the **Learning path** at the top of the
+  list (also on the welcome card): seven stops of about two minutes each (What a CA is; How trust flows; Where a certificate points; Why a CRL
+  can stop a company; Who may enrol; What quantum changes; How a CA moves). A stop shows the
+  real thing from your own PKI when a run is on show, and from a fictional example company when none is. It says why it matters, names
+  its public sources and ends with one thing to try in the window. The window remembers the stops you finished. The learning path never
+  changes the score or the exit code.
+
+A page that has nothing to show yet says why: before the first run it says what to do; while a run is going on it says that the run is
+in progress and that the Overview shows it live; after **Cancel** the Overview says that the run is stopping and that what was found is
+being saved.
 
 **Away from the office.** When no domain controller answers, the window says that only this computer was checked and shows what it
 holds on its own (its certificates from the company PKI with their chains checked locally, the roots copied from AD earlier, enrolment
@@ -120,6 +130,12 @@ authoritative source), **Inferred** (concluded from several facts) or **Unknown*
 
 A finding that is not passing opens a walkthrough: what it means; the causes that can lead to it; for each cause a read-only check you can
 copy and tick off (ticks are kept with the run); how to fix it and who fixes it; and the sources.
+
+The walkthrough begins with one card that says how far the run got with the cause. You can tell its two answers apart without colour:
+**Cause found** has a closed frame, a bar on the left and a check mark; **Not decided yet** and **Not proven yet** have a dashed frame
+and a question mark. A card that is not decided says, in this order: which causes fit; which ones this run ruled out, and because of
+what; the one quick look, with a **Copy** button (it only copies text); what each result of that look means; and what to do then. The
+report says the same in the same order.
 
 **The cause is named only when this run can tell it from the others.** Then the heading says **This run found the cause**, with
 the evidence. **One cause is left, not proven** and **The usual cause, not proven** are weaker, and say so. Very often several causes look the same from where the tool stands. Then it says **Several causes fit**, lists

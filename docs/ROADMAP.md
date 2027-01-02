@@ -936,3 +936,12 @@ Verdict: ready after the listed fixes. The full text, the proof and the size of 
 | F5-2 | Later, engine | For 82 of the 145 topics with several causes no run can prove one. Choose the ones users meet most and find a read that separates them | open |
 | F5-3 | Next catalog session | One sentence in RP-25 (under revision, not offered) still says that `certutil -urlcache` empties the cache of a Windows client; it empties that of the account that runs it. Its playbook text too | open |
 | F5-4 | Before the next release | An independent round with new faults. Of six faults tried for the first time in this session, two got a right answer at the first try | open |
+
+## GUI-10 follow-ups (2027-01-02; design and record: `docs/GUI-10.md`)
+
+| # | Class | Item | State |
+|---|---|---|---|
+| G10-1 | Later, window | Showing a finding takes 78 to 79 ms on average on a real run (70 to 77 before the answer card). The pane's model (`Get-MspkiGuiFindingDetail`, about 30 ms) makes many short-lived objects, and a memory collection of 35 to 40 ms falls into every second display. A lighter model helps every finding | open |
+| G10-2 | Later, window | On a very wide window the read-only bar and the command bar still span the whole width ("Run the check now" stands at the far right), while the page keeps its reading width | open |
+| G10-3 | Later, window | A map of 44 objects fits a 1360 x 860 window only at 28 %, too small to read. "Fit" could stop at a readable size and say that the map is larger than the window | open |
+| G10-4 | Later, demo | The three results files of the demo world (`demo/world`) were written before Quantum Readiness existed, so that page is empty for them. The frames of this session use the estate sample instead | open |

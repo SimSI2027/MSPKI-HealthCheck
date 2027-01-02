@@ -45,3 +45,34 @@ The "New here?" note is part of moments 3 and 5: it offers the learning path as 
   stop names its sources, and `tests/Gui10.LearningPath.Tests.ps1` holds that.
 - Every status keeps an icon and a word. Keyboard, screen reader names, the three themes, the smallest size, 125 % and 150 %, and the
   speed limits hold for everything that was touched.
+
+## 4. As built
+
+| # | As built |
+|---|---|
+| 1 | One card at the top of "What to do about it" (details pane, report, copied text). Not decided: dashed frame, question mark, "Not decided yet"; then what fits, what this run ruled out and because of what, the one quick look with Copy, what each result means, what to do then. Decided: closed frame, bar, check mark, "Cause found". The text comes from one engine-side function, `Get-MspkiDiagnosisGuide`, which only words what the diagnosis already concluded. |
+| 2 | **How sure** and **Not checked** on two lines under the headline. "Not checked" keeps to four lines and shortens the rest; the whole text is in its tooltip and in the name a screen reader reads. |
+| 3 | The learning path: seven stops (What a CA is; How trust flows; Where a certificate points; Why a CRL can stop a company; Who may enrol; What quantum changes; How a CA moves) in `src/Knowledge/LearningPath.psd1`, 17 public sources (`docs/KNOWLEDGE-SOURCES.md`). Facts come from the run on show, else from the example company. The finished stops are remembered. |
+| 4 | Every waiting page uses one function (`Get-MspkiGuiWaitText`): no results yet, the run is in progress, the results are arriving. After Cancel the hero says that the run is stopping and that what was found is being saved. |
+| 5 | The welcome card says what comes out, how long a run usually takes and that Cancel keeps what was found; a third link opens the learning path. |
+| 6 | All keys in one list (Shift+F1, the button on Learn, the palette); the rows of the pages come from the page table, so the list cannot drift. The theme button is a Tab stop. |
+| 7 | The Overview, Quantum Readiness and Plan a migration keep a largest reading width (1,680 pixels of content). **Different from the plan above:** the page stays at the left, beside the navigation, not in the middle, so that the page title is in the same place on every page. Up to 1,920 pixels nothing changes. |
+| 8 | One sentence each for "a search emptied the list" and "this run has none" (`Get-MspkiGuiNoMatchText`, `Get-MspkiGuiNoneText`); the table of the eight states every page has is in `docs/GUI-DESIGN.md` section 9. |
+
+**Left as it was, on purpose.** "Cannot be checked from here" (another state than "Could not check"); the planner's own words; the command
+palette's "Nothing matches"; the widths of the empty-state panels; the note over the score beside the read-only bar of an opened file (the
+bar drops its date in a small window, the note keeps it); the read-only bar and the command bar, which still span a very wide window.
+
+**Measured.** Tests: `tests/Gui10.*.Tests.ps1` (way in, cause card, learning path, keys and width, one voice, quality). At 125 % and
+150 % nothing of the touched parts is cut. Medians of five on a real run of the lab: the learning path opens in 82 ms the first time and a
+stop in 27 ms; the list of keys in 44 ms. Showing a finding with its card: over 96 findings in a row, 78 to 79 ms on average, where it
+was 70 to 77 ms before. The card is new content and the pane makes more short-lived objects than before; making the pane's model lighter
+would help every finding and is left for a later session. No limit was changed.
+
+**Frames** (the fictional demo world, light theme, 1360 x 860, a results file opened from disk, so the read-only bar is on show). The map
+is from the smaller demo sample: the larger one has 44 objects and fits this window only at 28 %.
+
+| | |
+|---|---|
+| ![The Overview with the lines How sure and Not checked](img/gui-10/overview.png) | ![The Discovery map](img/gui-10/discovery-map.png) |
+| ![The learning path at its fourth stop](img/gui-10/learning-path.png) | ![Quantum Readiness](img/gui-10/quantum-readiness.png) |

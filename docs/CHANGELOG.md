@@ -3,6 +3,17 @@
 ## Unreleased
 
 ### Added
+- A **learning path** on the Learn page, for someone who has never seen a CA: seven stops of about two minutes (What a CA is, How trust
+  flows, Where a certificate points, Why a CRL can stop a company, Who may enrol, What quantum changes, How a CA moves). Each stop shows
+  the real thing from your own PKI when a run is on show and from a fictional example company when none is, says why it matters, names
+  its public sources and ends with one thing to try. The welcome card and the "New here?" note offer it. It never changes the score or
+  the exit code.
+- **How sure** and **Not checked**, two lines under the headline of the Overview, always in the same place: for how many findings this
+  run found the cause, and what it could not read.
+- One card at the top of "What to do about it" that says how far the run got with the cause. **Not decided yet** lists the causes that
+  fit, the ones this run ruled out and why, the one quick look that decides (with a Copy button), what each result of the look means and
+  what to do then. **Cause found** has its own frame, sign and word, so the two are told apart without colour. The report says the same.
+- **All keys** of the window in one list: Shift+F1, the button on the Learn page, or Ctrl+K, "keys".
 - The **Plan a migration** page (Ctrl+Shift+M), the eleventh page of the window: a plan for replacing one PKI server, made from what the
   run read. Choose a server (an offline root can bring the results file made on the root itself); read the answer in words, with what you
   need before you start and what the run did not read; see what depends on the server; follow the runbook, which you copy one step at a
@@ -25,6 +36,15 @@
 - Migration plan: the services on other servers that work with the CA, steps for a managed service account, and own texts for a server without a CA.
 
 ### Changed
+- A page that has nothing to show yet says why, in the same words on every page: before a run what to do, during a run that the run is
+  in progress (no page tells you to start the check that is already running), and after Cancel that the run is stopping and that what
+  was found is being saved.
+- The welcome card says what a run gives you, how long it usually takes and that Cancel keeps what was found.
+- One wording on every page for a list that a search or a filter emptied ("No finding matches the search and the filters.") and for a
+  run that has none of what a page shows ("This run found no ...").
+- On a very wide window (above 1,920 pixels) the Overview, Quantum Readiness and Plan a migration keep a largest reading width instead
+  of running across the whole screen.
+- The theme button in the title bar can be reached with Tab.
 - **The tool says when it cannot tell.** It names a cause only when the run proves it. Otherwise it says *Several causes fit*, lists them, strikes out those the run disproved, and names the one quick look that
   decides. A fix script is offered only for a proven cause.
 - The removal scripts look for a sign of life of the CA itself and stop when they find one. A server that is gone does not prove that its CA is gone: it may have been moved.

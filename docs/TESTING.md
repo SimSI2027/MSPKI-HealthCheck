@@ -85,7 +85,7 @@ pages have a letter: Ctrl+Shift+Q opens Quantum Readiness (the tenth page) and C
 | Run log | Ctrl+9 | The run step by step |
 | Quantum Readiness | Ctrl+Shift+Q | How far your PKI is on the way to post-quantum cryptography: the stage and the next step, the 2030 and 2035 timeline, each hierarchy, the inventory |
 | Plan a migration | Ctrl+Shift+M | A plan for replacing one PKI server: whether it can be moved, what you need first, what depends on it, and a runbook |
-| Learn | F1 | The PKI words used in the window, explained in plain language, with search |
+| Learn | F1 | The PKI words used in the window, explained in plain language, with search; a learning path of seven short stops; the list of all keys |
 
 The **Quantum Readiness page** is planning information: it never changes the score or the exit code, and it has no fix scripts. As a normal
 user you will often see "Partial evidence" there. That is expected: a line the run could not read says "Could not check" and names the exact
@@ -99,7 +99,8 @@ report what is wrong, unclear or missing for your PKI.
 
 Other keys that work everywhere: **F5** runs a health check, **Esc** stops a run (or clears a search box), **Ctrl+O** opens an earlier
 run, **Ctrl+K** opens the command palette (a search box for every page, command, object and finding), **F6** moves between the parts of
-the window, **Alt+Left** goes back in a details pane, **Ctrl+F** jumps to the search box of the page.
+the window, **Alt+Left** goes back in a details pane, **Ctrl+F** jumps to the search box of the page. **Shift+F1** shows every key of
+the window in one list.
 
 Top right: the **Explain** button (an open book) turns Explain mode on and off. In the title bar, the **theme** button switches between
 "follow Windows", light and dark.
@@ -121,20 +122,28 @@ Tick each step off. If something is not as described, write down the step number
    - **area bars** (CA hierarchy, Revocation, Publication, Enrollment security, Enrollment services, Directory). Select a bar: the Findings page opens filtered to that area;
    - **What to do next**: up to five actions, most urgent first (with "All N actions" when there are more), each with its most probable cause;
    - the finished **map** card, with **Replay discovery** to watch the run again.
-5. Select **How is this scored?** next to the ring: a plain-language explanation opens.
+5. Under the headline read the two lines **How sure** and **Not checked**. The first says for how many of the findings that need
+   attention this run found the cause; the second says what the run could not read (or that it read everything).
+6. Select **How is this scored?** next to the ring: a plain-language explanation opens.
+7. If you like, start a second run and open another page (for example Ctrl+4) while it is going on: the page says that the run is in
+   progress. It must not tell you to run the health check.
 
 **Good means:** the run finished, the list of CAs is the one you expect, and nothing is marked **Error** with the code
 `INTERNAL_ERROR` (that means the tool itself hit something unexpected; please report it).
 
 ### 2. The tour (1 minute)
-1. After the first run the window offers a short tour in a notice at the bottom right. If you missed it: Ctrl+K, type `tour`, Enter.
+1. After the first run the window offers a short tour in a note beside the page title (**New here?**, with **Take the tour** and
+   **Learning path**). If you missed it: Ctrl+K, type `tour`, Enter.
 2. **You should see:** five stops, each pointing at one part of the window (the score, What to do next, the map, CAs and templates, Ctrl+K and
    Explain). **Next**, **Back** and **Close the tour** work with the mouse and with Enter / Esc.
 
 ### 3. What to do about a problem (5 minutes)
 1. On the Overview, select the first action under **What to do next** (or select any finding that is not green on the Findings page).
-2. **You should see** on the right, under **What to do about it**: what the problem means, the likely causes in order, what this run
-   observed for each, how to check each one, how to fix it, who fixes it, and the sources.
+2. **You should see** on the right, under **What to do about it**: first one card that says how far the run got with the cause. Either
+   **Cause found** (a closed frame and a check mark) with the evidence, or **Not decided yet** (a dashed frame and a question mark) with
+   the causes that fit, the causes this run ruled out and why, **the one quick look**, what each result of the look means and what to do
+   then. Below the card: what the problem means, the likely causes in order, what this run observed for each, how to check each one, how
+   to fix it, who fixes it, and the sources.
 3. Check three things: the first cause is plausible for your system; a cause marked **Most likely** has a fact listed under
    "Observed in this run" (otherwise it says **Most common**); and no "how to check" step asks you to change anything.
 4. Select the copy button next to one check and paste into Notepad: it is the text you saw, and nothing ran.
@@ -210,9 +219,15 @@ A guess must never say Confirmed.
    Select Explain again to turn it off.
 2. Press **F1** (Learn). Search for `CRL`, `AIA` or `NTAuth`: each word has a short and a longer explanation and related words.
    Search for nonsense: a "no match" text and a **Clear the search** button.
+3. Select **Learning path** at the top of the list. Seven numbered stops; **Done, next stop** and **Back** move, and the numbers jump. Each stop
+   shows something of your own PKI (with a run on show) or of an example company (without one), and ends with one thing to try. Open
+   stop 4, *Why a CRL can stop a company*. Please tell us whether a colleague who is new to PKI would follow it.
+4. Select **All keys** at the top right of the page (or press **Shift+F1** anywhere): every key of the window in one list. **Esc** closes
+   it and puts you back where you were.
 
 ### 11. Themes (1 minute)
-1. Select the **theme** button in the title bar: it goes from "follow Windows" to light, then dark, then back. Every page stays readable.
+1. Select the **theme** button in the title bar (with the keyboard: Tab reaches it, Enter or Space presses it): it goes from "follow
+   Windows" to light, then dark, then back. Every page stays readable.
 2. If you can: turn on a Windows **high contrast** theme (Settings > Accessibility > Contrast themes). The window follows it whatever the
    theme button says. Turn it off again afterwards.
 
