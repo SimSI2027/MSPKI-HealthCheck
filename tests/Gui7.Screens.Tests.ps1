@@ -330,7 +330,7 @@ Describe 'Which right unlocks which check' {
         $s = Get-MspkiGuiRightsSheet -Rows (Get-MspkiRightsTable) -HasRun $false
         @($s.Rights).Count | Should -Be 21
         @($s.Rights | Where-Object { $_.HasRun }).Count | Should -Be 0
-        $s.Intro | Should -Match 'Run a health check to see what happened'
+        $s.Intro | Should -Match 'Run the health check to see what happened'
     }
     It 'copies as plain text' {
         $script:Sheet.CopyText | Should -Match 'Which right unlocks which check'
