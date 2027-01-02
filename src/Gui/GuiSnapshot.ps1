@@ -1029,6 +1029,15 @@ function Invoke-MspkiGuiSnapshot {
             $ui.FltLearn.Text = 'no-such-term-text'; Wait-MspkiGuiIdle -Rounds 2
             & $shot '37b-learn-nomatch'
             $ui.FltLearn.Text = ''
+            # GUI-10: the learning path: its first stop, and the CRL stop from its top and from its end. The progress is not kept by the
+            # snapshot (nothing is marked as done).
+            [void](Show-MspkiGuiLearningStop -Index 0); Wait-MspkiGuiIdle -Rounds 3
+            & $shot '37c-learn-path'
+            [void](Show-MspkiGuiLearningStop -Key 'crl'); Wait-MspkiGuiIdle -Rounds 3
+            & $shot '37d-learn-path-crl'
+            $ui.LearnDetailScroll.ScrollToBottom(); Wait-MspkiGuiIdle -Rounds 2
+            & $shot '37e-learn-path-crl-end'
+            Close-MspkiGuiLearningPath; $ui.LearnDetailScroll.ScrollToTop()
             # GUI-8 Priority 2: the Quantum Readiness page, section by section (one scrolling page), the inventory filtered, and the
             # CA certificate sheet opened from a bar of the timeline. Results without the section show the page's plain empty state.
             & $page $ui.TabQuantum

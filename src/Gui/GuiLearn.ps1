@@ -109,12 +109,13 @@ function Get-MspkiGuiTourStop {
 function Read-MspkiGuiSettings {
     <#
     .SYNOPSIS
-    The window settings from out\gui-settings.json: TourDone, ExplainMode, Celebrated (the runs already celebrated). Missing or unreadable
+    The window settings from out\gui-settings.json: TourDone, ExplainMode, Celebrated (the runs already celebrated), LearnDone (the stops of
+    the learning path that are done). Missing or unreadable
     file: the defaults.
     #>
     [CmdletBinding()]
     param([AllowEmptyString()][string]$OutputRoot)
-    $s = [pscustomobject][ordered]@{ Path = ''; TourDone = $false; ExplainMode = $false; Celebrated = @(); WatchAddresses = @(); SaveError = '' }
+    $s = [pscustomobject][ordered]@{ Path = ''; TourDone = $false; ExplainMode = $false; Celebrated = @(); WatchAddresses = @(); LearnDone = @(); SaveError = '' }
     if (-not $OutputRoot) { return $s }
     $s.Path = Join-Path $OutputRoot $script:MspkiGuiSettingsFileName
     try {
@@ -123,6 +124,8 @@ function Read-MspkiGuiSettings {
             if ($null -ne $d.TourDone) { $s.TourDone = ([string]$d.TourDone -eq 'True') }
             if ($null -ne $d.ExplainMode) { $s.ExplainMode = ([string]$d.ExplainMode -eq 'True') }
             if ($null -ne $d.Celebrated) { $s.Celebrated = [string[]]@($d.Celebrated | Where-Object { $_ }) }
+            # GUI-10: the stops of the learning path that are done (their keys).
+            if ($null -ne $d.PSObject.Properties['LearnDone'] -and $null -ne $d.LearnDone) { $s.LearnDone = [string[]]@($d.LearnDone | Where-Object { $_ } | ForEach-Object { [string]$_ }) }
             # GUI-7 Priority 3a: the watch-list as written; the page checks every address again before it is used.
             if ($null -ne $d.PSObject.Properties['WatchAddresses'] -and $null -ne $d.WatchAddresses) { $s.WatchAddresses = [string[]]@($d.WatchAddresses | Where-Object { $_ } | ForEach-Object { [string]$_ }) }
         }
@@ -146,4 +149,232 @@ function Test-MspkiGuiCelebrate {
     if ($null -eq $Health -or [string]$Health.Level -ne 'Green') { return $false }
     if ($null -ne $Settings -and @($Settings.Celebrated) -contains $RunKey) { return $false }
     return $true
+}
+
+# ===== GUI-10: the learning path (src\Knowledge\LearningPath.psd1, data only). Pure functions: they read the run on show and change nothing. =====
+
+$script:MspkiGuiLearningCache = $null
+
+function Get-MspkiGuiLearningData {
+    <#
+    .SYNOPSIS
+    The learning path as data (Title, Example, Sources, Stops), read once from src\Knowledge\LearningPath.psd1 with Import-PowerShellDataFile
+    (data, never run). $null when the file cannot be read, so the window still works.
+    #>
+    [CmdletBinding()]
+    param([string]$Path = '')
+    if (-not $Path -and $null -ne $script:MspkiGuiLearningCache) { return $script:MspkiGuiLearningCache }
+    $file = $Path
+    if (-not $file) { $file = Join-Path (Split-Path -Parent $PSScriptRoot) 'Knowledge\LearningPath.psd1' }
+    $d = $null
+    try { $d = Import-PowerShellDataFile -LiteralPath $file } catch { $d = $null }
+    if (-not $Path) { $script:MspkiGuiLearningCache = $d }
+    return $d
+}
+
+function Get-MspkiGuiLearningFact {
+    <#
+    .SYNOPSIS
+    What the run on show says for each stop of the learning path, as plain lines: a table stop key -> lines. A stop for which the run
+    holds nothing has no entry. Everything comes from what the run already holds (the CA hierarchy, the objects of the map, the template
+    matrix, the findings); nothing is probed, and nothing is stated that the run did not read.
+    #>
+    [CmdletBinding()]
+    param([AllowNull()]$Data)
+    $facts = @{}
+    if ($null -eq $Data) { return $facts }
+    $prop = { param($o, [string]$n) if ($null -ne $o -and $null -ne $o.PSObject.Properties[$n]) { $o.$n } else { $null } }
+    $words = { param([string[]]$names) $n = @($names | Where-Object { $_ }); if ($n.Count -le 1) { return [string]($n -join '') }; return ((($n | Select-Object -First ($n.Count - 1)) -join ', ') + ' and ' + $n[-1]) }
+    $inv = & $prop $Data 'Inventory'
+    $hier = $null
+    try { if ($null -ne $inv -and (Get-Command -Name Get-MspkiGuiPkiHierarchy -ErrorAction SilentlyContinue)) { $hier = Get-MspkiGuiPkiHierarchy -Inventory $inv } } catch { $hier = $null }
+    $all = @()
+    if ($null -ne $hier) { $all = @($hier.Hierarchies | Where-Object { $null -ne $_ } | ForEach-Object { @($_.Nodes) } | Where-Object { $null -ne $_ }) }
+    $nodes = @($all | Where-Object { [string]$_.Kind -ne 'UnknownIssuer' })
+    $ents = @()
+    $graph = & $prop $Data 'Graph'
+    if ($null -ne $graph -and $null -ne (& $prop $graph 'Entities')) { $ents = @($graph.Entities | Where-Object { $null -ne $_ }) }
+    $findings = @((& $prop $Data 'Findings') | Where-Object { $null -ne $_ })
+
+    # What a CA is: the CAs of this run, with their kind and server.
+    if ($nodes.Count -gt 0) {
+        $l = New-Object System.Collections.ArrayList
+        [void]$l.Add(('This run found {0}:' -f (Format-MspkiGuiCount -Count $nodes.Count -Singular 'CA')))
+        foreach ($n in @($nodes | Select-Object -First 8)) { $on = [string]$n.Host; [void]$l.Add(('{0}: {1}{2}' -f $n.Name, $n.KindText, $(if ($on) { ', on ' + $on } else { '' }))) }
+        if ($nodes.Count -gt 8) { [void]$l.Add(('and {0} more. The page "CAs and templates" lists them all.' -f ($nodes.Count - 8))) }
+        $facts['ca'] = @($l)
+    }
+
+    # How trust flows: who signed whom.
+    if ($all.Count -gt 0) {
+        $l = New-Object System.Collections.ArrayList
+        foreach ($n in @($all | Where-Object { [int]$_.Depth -eq 0 })) {
+            $kids = @($all | Where-Object { [string]$_.ParentKey -and [string]$_.ParentKey -eq [string]$n.Key })
+            if ([string]$n.Kind -eq 'UnknownIssuer') { foreach ($k in $kids) { [void]$l.Add(('{0}: this run did not read its certificate, so it does not know which CA signed it.' -f $k.Name)) } }
+            elseif ($kids.Count -gt 0) { [void]$l.Add(('{0} signed itself. It signed {1}.' -f $n.Name, (& $words @($kids | ForEach-Object { [string]$_.Name })))) }
+            else { [void]$l.Add(('{0} signed itself. This run found no CA under it.' -f $n.Name)) }
+        }
+        foreach ($n in @($nodes | Where-Object { [int]$_.Depth -gt 0 })) {
+            $kids = @($nodes | Where-Object { [string]$_.ParentKey -and [string]$_.ParentKey -eq [string]$n.Key })
+            if ($kids.Count -gt 0) { [void]$l.Add(('{0} signed {1}.' -f $n.Name, (& $words @($kids | ForEach-Object { [string]$_.Name })))) }
+        }
+        if ($l.Count -gt 0) { $facts['trust'] = @($l | Select-Object -First 7) }
+    }
+
+    # Where a certificate points: the addresses for CA certificates, CRLs and Online Responders.
+    $ep = @($ents | Where-Object { [string]$_.Type -eq 'Endpoint' -and $null -ne (& $prop $_ 'Properties') -and [string](& $prop $_.Properties 'Kinds') -match 'CDP|FreshestCRL|AIA|OCSP' })
+    if ($ep.Count -gt 0) {
+        $http = @($ep | Where-Object { [string]$_.Properties.UrlType -eq 'Http' }).Count
+        $ldap = @($ep | Where-Object { [string]$_.Properties.UrlType -eq 'Ldap' }).Count
+        $l = New-Object System.Collections.ArrayList
+        [void]$l.Add(('This run found {0} for CA certificates, CRLs and Online Responders.' -f (Format-MspkiGuiCount -Count $ep.Count -Singular 'address' -Plural 'addresses')))
+        [void]$l.Add(('By kind: {0} over HTTP (web) and {1} over LDAP (Active Directory).' -f $http, $ldap))
+        if ($http -eq 0 -and $ldap -gt 0) { [void]$l.Add('None of them is a web address: a device that cannot read Active Directory cannot fetch them.') }
+        [void]$l.Add('The Discovery map shows each address and whether it answered.')
+        $facts['addresses'] = @($l)
+    }
+
+    # Why a CRL can stop a company: the run's own sentence about the CRL of each offline root, else the newest CRL of each root it read.
+    $l = New-Object System.Collections.ArrayList
+    $said = @{}
+    foreach ($f in @($findings | Where-Object { [string](& $prop $_ 'Category') -eq 'CRL' -and @(& $prop $_ 'Sources') -contains 'Analysis:OfflineRoot' -and [string](& $prop $_ 'Message') } | Select-Object -First 3)) { [void]$l.Add([string]$f.Message); $said[[string](& $prop $f 'Target')] = $true }
+    $norm = { param([string]$dn) (($dn -replace '\s*,\s*', ',').Trim()).ToLowerInvariant() }
+    $when = { param($v) try { if ($v -is [datetime]) { return $v.ToUniversalTime() }; return [datetime]::Parse([string]$v, [cultureinfo]::InvariantCulture, ([System.Globalization.DateTimeStyles]::AssumeUniversal -bor [System.Globalization.DateTimeStyles]::AdjustToUniversal)) } catch { return $null } }
+    $crls = @($ents | Where-Object { [string]$_.Type -eq 'CRL' -and $null -ne (& $prop $_ 'Properties') })
+    foreach ($n in @($nodes | Where-Object { [int]$_.Depth -eq 0 -and [string]$_.Subject -and -not $said.ContainsKey([string]$_.Name) } | Select-Object -First 3)) {
+        $mine = @($crls | Where-Object { (& $norm ([string]$_.Properties.Issuer)) -eq (& $norm ([string]$n.Subject)) })
+        $best = $null; $bestEnd = $null; $bestStart = $null
+        foreach ($c in @($mine | Where-Object { [string]$_.Properties.IsDelta -ne 'True' })) {
+            $end = & $when $c.Properties.NextUpdate; $start = & $when $c.Properties.ThisUpdate
+            if ($null -ne $end -and $null -ne $start -and ($null -eq $bestEnd -or $end -gt $bestEnd)) { $best = $c; $bestEnd = $end; $bestStart = $start }
+        }
+        if ($null -eq $best) { continue }
+        $days = [int][math]::Round(($bestEnd - $bestStart).TotalDays)
+        $line = 'The newest CRL of {0} that this run read lasts {1} and runs out on {2}.' -f $n.Name, (Format-MspkiGuiCount -Count $days -Singular 'day'), $bestEnd.ToString('d MMM yyyy', [cultureinfo]::InvariantCulture)
+        if (@($mine | Where-Object { [string]$_.Properties.IsDelta -eq 'True' }).Count -gt 0) { $line += ' It also signs a delta CRL: a CA needs both, so the end date that comes first counts.' }
+        [void]$l.Add($line)
+    }
+    if ($l.Count -eq 0) {
+        $crlFindings = @($findings | Where-Object { [string](& $prop $_ 'Category') -eq 'CRL' })
+        if ($crlFindings.Count -gt 0) {
+            $open = @($crlFindings | Where-Object { [string](& $prop $_ 'Status') -in @('Critical', 'Fail', 'Error', 'Warning') }).Count
+            [void]$l.Add(('This run has {0} about CRLs; {1} need attention.' -f (Format-MspkiGuiCount -Count $crlFindings.Count -Singular 'result'), $(if ($open -eq 0) { 'none of them' } else { '{0} of them' -f $open })))
+        }
+    }
+    if ($l.Count -gt 0) { [void]$l.Add('The Timeline shows when each CRL was signed, when the next one is due and when it runs out.'); $facts['crl'] = @($l) }
+
+    # Who may enrol: the templates and who publishes them.
+    $tm = & $prop $inv 'TemplateMatrix'
+    $l = New-Object System.Collections.ArrayList
+    if ($null -ne $tm -and $null -ne (& $prop $tm 'Counts') -and [int]$tm.Counts.Templates -gt 0) {
+        $total = [int]$tm.Counts.Templates; $nowhere = [int]$tm.Counts.PublishedNowhere
+        [void]$l.Add(('This PKI has {0}; its CAs publish {1} of them.' -f (Format-MspkiGuiCount -Count $total -Singular 'certificate template'), ($total - $nowhere)))
+        $published = @($tm.Templates | Where-Object { $null -ne $_ -and [int]$_.PublishedOn -gt 0 })
+        $one = @($published | Where-Object { [string]$_.Enroll -and [string]$_.AclRead -eq 'True' } | Select-Object -First 1)
+        if ($one.Count -gt 0) { $shown = [string]$one[0].DisplayName; if (-not $shown) { $shown = [string]$one[0].Name }; [void]$l.Add(('For example, "{0}" can be enrolled by: {1}.' -f $shown, $one[0].Enroll)) }
+        $risky = @($published | Where-Object { @($_.Risks | Where-Object { $_ }).Count -gt 0 }).Count
+        if ($risky -gt 0) { [void]$l.Add(('{0} that this run flags. The page "CAs and templates" marks them.' -f $(if ($risky -eq 1) { '1 published template carries a risk' } else { '{0} published templates carry a risk' -f $risky }))) }
+    }
+    else {
+        $listed = @(@(& $prop $inv 'EnterpriseCAs') | Where-Object { $null -ne $_ } | ForEach-Object { @(& $prop $_ 'Templates') } | Where-Object { $_ } | ForEach-Object { [string]$_ } | Select-Object -Unique)
+        if ($listed.Count -gt 0) { [void]$l.Add(('The CAs of this run publish {0}, by their lists in Active Directory.' -f (Format-MspkiGuiCount -Count $listed.Count -Singular 'template'))) }
+    }
+    if ($l.Count -gt 0) { $facts['enrol'] = @($l) }
+
+    # What quantum changes: the keys of the CA certificates this run read, and the stage the Quantum Readiness page shows.
+    $l = New-Object System.Collections.ArrayList
+    foreach ($n in @($nodes | Where-Object { [string]$_.KeyText } | Select-Object -First 5)) { [void]$l.Add(('{0}: {1}' -f $n.Name, $n.KeyText)) }
+    if ($l.Count -gt 0) { $l.Insert(0, 'The key and signature of the CA certificates this run read:') }
+    try {
+        # The stage as the Quantum Readiness page words it (the stage stepper alone: the whole page model is not built for one line).
+        if ($null -ne $inv -and (Get-Command -Name Get-MspkiGuiQuantumStage -ErrorAction SilentlyContinue)) {
+            $qm = Get-MspkiGuiQuantumModel -Inventory $inv
+            if ($null -ne $qm) { $qs = Get-MspkiGuiQuantumStage -Model $qm; if ($null -ne $qs -and [string]$qs.Headline) { [void]$l.Add(('Quantum Readiness of this PKI: {0}.' -f ([string]$qs.Headline).TrimEnd('.'))) } }
+        }
+    }
+    catch { $null = $_ }
+    if ($l.Count -gt 0) { $facts['quantum'] = @($l) }
+
+    # How a CA moves: the CA servers of this run.
+    $servers = @($nodes | Where-Object { [bool]$_.Enterprise -and [string]$_.Host } | ForEach-Object { [string]$_.Host } | Select-Object -Unique)
+    if ($servers.Count -gt 0) {
+        $shown = @($servers | Select-Object -First 5)
+        $facts['move'] = @(
+            ('This run found {0}: {1}{2}.' -f (Format-MspkiGuiCount -Count $servers.Count -Singular 'CA server'), (& $words $shown), $(if ($servers.Count -gt $shown.Count) { ', and {0} more' -f ($servers.Count - $shown.Count) } else { '' })),
+            'For the server you choose, the page "Plan a migration" lists what depends on it and the steps in order. It plans and never acts.')
+    }
+    return $facts
+}
+
+function Get-MspkiGuiLearningPath {
+    <#
+    .SYNOPSIS
+    The learning path as the Learn page shows it: the stops in order, each with its text, what to remember, its sources, what "Show me"
+    opens, and the box "In your PKI" (from the run on show) or "In the example company" (when no run is on show, or the run holds nothing
+    for that stop). Done is the list of stop keys kept in the settings; the path says how many are done and which stop comes next (the
+    first that is not done). It reads -Data and changes nothing in it.
+    #>
+    [CmdletBinding()]
+    param([AllowNull()]$Data = $null, [AllowNull()][AllowEmptyCollection()][string[]]$Done = @(), [AllowNull()]$Source = $null, [AllowNull()][hashtable]$RunFacts = $null)
+    $src = $Source
+    if ($null -eq $src) { $src = Get-MspkiGuiLearningData }
+    $out = [pscustomobject][ordered]@{ Title = 'Learning path'; Total = 0; DoneCount = 0; NextKey = ''; NextTitle = ''; NextNumber = 0; FromRun = $false; CardLine = ''; CardSay = ''; Stops = @() }
+    if ($null -eq $src -or @($src.Stops).Count -eq 0) { return $out }
+    $hasRun = ($null -ne $Data)
+    $facts = @{}
+    # -RunFacts: what Get-MspkiGuiLearningFact gave for this run (the window reads it once per run).
+    if ($null -ne $RunFacts) { $facts = $RunFacts }
+    elseif ($hasRun) { try { $facts = Get-MspkiGuiLearningFact -Data $Data } catch { $facts = @{} } }
+    $byId = @{}
+    foreach ($s in @($src.Sources)) { $byId[[string]$s.Id] = $s }
+    $company = [string]$src.Example
+    $total = @($src.Stops).Count
+    $bullet = [string][char]0x2022
+    $stops = New-Object System.Collections.ArrayList
+    $i = 0
+    foreach ($st in @($src.Stops)) {
+        $i++
+        $key = [string]$st.Key
+        $mine = @(); if ($facts.ContainsKey($key)) { $mine = @($facts[$key] | Where-Object { $_ }) }
+        $fromRun = ($mine.Count -gt 0)
+        $isDone = (@($Done) -contains $key)
+        $sections = @(foreach ($sec in @($st.Sections | Where-Object { $null -ne $_ })) {
+                $n = 0
+                [pscustomobject]@{ Heading = [string]$sec.Heading; Lines = @(foreach ($line in @($sec.Lines)) { $n++; [pscustomobject]@{ Mark = $(if ([bool]$sec.Numbered) { '{0}.' -f $n } else { $bullet }); Text = [string]$line } }) }
+            })
+        $sources = @(foreach ($id in @($st.Sources)) {
+                if (-not $byId.ContainsKey([string]$id)) { continue }
+                $s = $byId[[string]$id]
+                [pscustomobject]@{ Text = ('{0} ({1})' -f $s.Title, $s.Publisher); Url = [string]$s.Url; AutomationName = ('Source: {0}, {1}. Copies the address.' -f $s.Title, $s.Publisher) }
+            })
+        [void]$stops.Add([pscustomobject][ordered]@{
+                Key = $key; Number = $i; Total = $total; Title = [string]$st.Title
+                StepText = ('Stop {0} of {1}, about 2 minutes' -f $i, $total)
+                Glyph = $(if ($st.Glyph) { [string][char][int]$st.Glyph } else { '' })
+                Lead = [string]$st.Lead; Text = [string[]]@($st.Text | Where-Object { $_ }); Sections = $sections
+                FromRun = $fromRun
+                YoursLabel = $(if ($fromRun) { 'In your PKI' } else { 'In the example company, {0}' -f $company })
+                Yours = [string[]]$(if ($fromRun) { $mine } else { @($st.Example | Where-Object { $_ }) })
+                YoursNote = $(if ($fromRun) { 'From the run on show.' } elseif ($hasRun) { 'The run on show holds nothing for this stop, so an invented company stands in.' } else { 'No run is on show, so an invented company stands in. Run the health check and this box shows your own PKI.' })
+                ShowText = [string]$st.Show.Text; ShowCommand = [string]$st.Show.Command
+                Remember = [string]$st.Remember; Sources = $sources
+                Done = $isDone; Current = $false
+                Say = ('Stop {0} of {1}: {2}, {3}' -f $i, $total, $st.Title, $(if ($isDone) { 'done' } else { 'not done yet' }))
+                Tip = ('{0}. {1}{2}' -f $i, $st.Title, $(if ($isDone) { ' (done)' } else { '' }))
+                PanelName = ('Learning path, stop {0} of {1}: {2}' -f $i, $total, $st.Title)
+            })
+    }
+    $out.Stops = @($stops)
+    $out.Total = $total
+    $out.DoneCount = @($stops | Where-Object { $_.Done }).Count
+    $out.FromRun = (@($stops | Where-Object { $_.FromRun }).Count -gt 0)
+    $next = @($stops | Where-Object { -not $_.Done } | Select-Object -First 1)
+    if ($next.Count -gt 0) { $out.NextKey = [string]$next[0].Key; $out.NextTitle = [string]$next[0].Title; $out.NextNumber = [int]$next[0].Number }
+    $word = @{ 6 = 'Six'; 7 = 'Seven'; 8 = 'Eight' }[$total]
+    if (-not $word) { $word = [string]$total }
+    $out.CardLine = $(if ($out.DoneCount -eq 0) { '{0} short stops of about two minutes. Start here if PKI is new to you.' -f $word }
+        elseif ($out.DoneCount -ge $total) { 'All {0} stops done. Open any stop again at any time.' -f $total }
+        else { '{0} of {1} stops done. Next: {2}.' -f $out.DoneCount, $total, $out.NextTitle })
+    $out.CardSay = 'Learning path. ' + $out.CardLine
+    return $out
 }

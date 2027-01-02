@@ -171,7 +171,10 @@ function Save-MspkiGuiSettings {
         # GUI-7 Priority 3a: the user's watch-list (addresses only; an address with a user name or password is never accepted into it).
         $watch = @()
         if ($null -ne $Settings.PSObject.Properties['WatchAddresses']) { $watch = @($Settings.WatchAddresses | Where-Object { $_ } | Select-Object -First 50) }
-        $doc = [ordered]@{ Format = 1; TourDone = [bool]$Settings.TourDone; ExplainMode = [bool]$Settings.ExplainMode; Celebrated = [string[]]$cel; WatchAddresses = [string[]]$watch }
+        # GUI-10: the stops of the learning path that are done (at most 20 keys).
+        $learn = @()
+        if ($null -ne $Settings.PSObject.Properties['LearnDone']) { $learn = @($Settings.LearnDone | Where-Object { $_ } | Select-Object -Unique | Select-Object -First 20) }
+        $doc = [ordered]@{ Format = 1; TourDone = [bool]$Settings.TourDone; ExplainMode = [bool]$Settings.ExplainMode; Celebrated = [string[]]$cel; WatchAddresses = [string[]]$watch; LearnDone = [string[]]$learn }
         [void][System.IO.Directory]::CreateDirectory((Split-Path -Parent $Settings.Path))
         [System.IO.File]::WriteAllText($Settings.Path, ($doc | ConvertTo-Json -Depth 3), (New-Object System.Text.UTF8Encoding($false)))
         $Settings.SaveError = ''

@@ -122,6 +122,7 @@ function Get-MspkiGuiPaletteCommand {
         @('migexport', 'Export the migration plan', 'Write the plan on show as Markdown, HTML and JSON into the run''s output folder', [char]0xEDE1, '', 'migrate migration export markdown html json save plan'),
         @('copylog', 'Copy the run log', 'Every line of the run log, to the clipboard', [char]0xE8C8, '', 'clipboard'),
         @('execsummary', 'Executive summary', 'One printable page: score, areas, the first three actions, what was not checked', [char]0xE749, '', 'print report manager audit pdf one page'),
+        @('learnpath', 'Open the learning path', 'Learn: seven short stops about PKI, with your own PKI as the example when a run is on show', [char]0xE7BE, '', 'learn path course lesson student teach beginner new introduction what is a ca crl trust enrol quantum move'),
         @('tour', 'Take the tour', 'Five stops on the Overview: the score, what to do next, the map, what exists, Ctrl+K', [char]0xE7BE, '', 'help start new introduction guide'),
         @('about', 'About: version, commit and run date', 'Which build this is and which run is on show; copied to the clipboard for your report', [char]0xE946, '', 'version build commit release info help report'),
         @('explain', 'Explain mode on or off', 'Underline the PKI terms and say what each one means when you point at it', [char]0xE736, '', 'glossary help terms meaning define what is'),

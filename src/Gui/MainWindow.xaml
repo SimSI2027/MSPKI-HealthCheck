@@ -1334,14 +1334,18 @@
                       <TextBlock Text="Check the health of your certificate services" FontSize="24" FontWeight="SemiBold"/>
                       <TextBlock Style="{StaticResource Muted}" FontSize="14" Margin="0,6,0,20" Text="A read-only check of Microsoft Active Directory Certificate Services. It finds your CAs, templates and published addresses by itself: there is nothing to configure."/>
                       <!-- F-10: the primary action sits right under the promise, so it is in the first screen at the minimum size. -->
-                      <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
-                        <Button x:Name="BtnWelcomeRun" AutomationProperties.Name="Run health check" Style="{StaticResource PrimaryButton}" Margin="0,0,8,0" Padding="16,0">
+                      <WrapPanel Margin="0,0,0,2">
+                        <Button x:Name="BtnWelcomeRun" AutomationProperties.Name="Run health check" Style="{StaticResource PrimaryButton}" Margin="0,0,8,8" Padding="16,0">
                           <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Glyph}" Text="&#xE768;" FontSize="14" Margin="0,0,8,0"/><TextBlock Text="Run health check"/></StackPanel>
                         </Button>
-                        <Button x:Name="BtnWelcomeOpen" AutomationProperties.Name="Open an earlier results.json" Padding="16,0">
+                        <Button x:Name="BtnWelcomeOpen" AutomationProperties.Name="Open an earlier results.json" Margin="0,0,8,8" Padding="16,0">
                           <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Glyph}" Text="&#xE8E5;" FontSize="14" Margin="0,0,8,0"/><TextBlock Text="Open an earlier results.json"/></StackPanel>
                         </Button>
-                      </StackPanel>
+                        <!-- GUI-10: for someone who wants to understand before running anything. -->
+                        <Button x:Name="BtnWelcomeLearn" AutomationProperties.Name="New to PKI? Open the learning path" Style="{StaticResource SubtleButton}" Margin="0,0,0,8" Padding="12,0" ToolTip="Seven short stops in Learn: what a CA is, how trust flows, why a CRL can stop a company, and more">
+                          <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource CmdGlyph}" Text="&#xE7BE;" FontSize="14"/><TextBlock Text="New to PKI? Learning path"/></StackPanel>
+                        </Button>
+                      </WrapPanel>
                       <!-- GUI-10: what comes out and how long it takes, before the first run is started. -->
                       <TextBlock x:Name="TxtWelcomeGet" Style="{StaticResource Small}" TextWrapping="Wrap" Margin="0,0,0,20" Text="You get a health score, what to do first, how sure the run is of each cause, and what it could not check. A run usually takes a few minutes, longer in a large PKI. Cancel stops it and keeps what was found."/>
                       <!-- F-10: an error comes before the three steps (which fold away while it is shown). -->
@@ -3037,6 +3041,22 @@
                 </Grid.ColumnDefinitions>
                 <Border Style="{StaticResource Panel}" ClipToBounds="True">
                   <DockPanel>
+                    <!-- GUI-10: the learning path is one line above the search. It opens in the card on the right, in place of a term; choosing a
+                         term brings the terms back. Someone who knows PKI never has to open it. -->
+                    <Border DockPanel.Dock="Top" Padding="8" BorderBrush="{DynamicResource B.Divider}" BorderThickness="0,0,0,1">
+                      <Button x:Name="BtnLearnPath" Style="{StaticResource SubtleButton}" Height="NaN" MinHeight="48" Padding="8,6" HorizontalContentAlignment="Stretch" AutomationProperties.Name="Learning path. Seven short stops of about two minutes. Start here if PKI is new to you.">
+                        <DockPanel>
+                          <Border DockPanel.Dock="Left" Width="28" Height="28" CornerRadius="4" Background="{DynamicResource B.AccentSoft}" Margin="0,0,12,0" VerticalAlignment="Top">
+                            <TextBlock Style="{StaticResource Glyph}" Text="&#xE7BE;" FontSize="14" Foreground="{DynamicResource B.Accent}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                          </Border>
+                          <TextBlock DockPanel.Dock="Right" Style="{StaticResource Glyph}" Text="&#xE76C;" FontSize="12" Foreground="{DynamicResource B.Muted}" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                          <StackPanel>
+                            <TextBlock Text="Learning path" FontWeight="SemiBold"/>
+                            <TextBlock x:Name="TxtLearnPathCard" Style="{StaticResource Small}" TextWrapping="Wrap" Text="Seven short stops of about two minutes. Start here if PKI is new to you."/>
+                          </StackPanel>
+                        </DockPanel>
+                      </Button>
+                    </Border>
                     <Border DockPanel.Dock="Top" Padding="16,12,16,12" BorderBrush="{DynamicResource B.Divider}" BorderThickness="0,0,0,1">
                       <TextBox x:Name="FltLearn" Style="{StaticResource SearchBox}" Tag="Search terms and concepts (Ctrl+F)" AutomationProperties.Name="Search terms and concepts"/>
                     </Border>
@@ -3080,6 +3100,7 @@
                 <!-- GUI-7 W-21: the card is as tall as what it says (three lines of a term no longer float in a card as tall as the window). -->
                 <Border Grid.Column="2" Style="{StaticResource Panel}" ClipToBounds="True" VerticalAlignment="Top">
                   <ScrollViewer x:Name="LearnDetailScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+                    <Grid>
                     <StackPanel x:Name="LearnDetail" Margin="24,20,24,24" MaxWidth="760" HorizontalAlignment="Left">
                       <StackPanel Orientation="Horizontal">
                         <Border Width="36" Height="36" CornerRadius="6" Background="{DynamicResource B.AccentSoft}" Margin="0,0,12,0">
@@ -3092,6 +3113,88 @@
                       <TextBlock Text="{Binding More}" TextWrapping="Wrap" Margin="0,12,0,0" LineHeight="20" Foreground="{DynamicResource B.Muted}"/>
                       <TextBlock Text="{Binding RelatedText}" Style="{StaticResource Small}" TextWrapping="Wrap" Margin="0,16,0,0"/>
                     </StackPanel>
+                    <!-- GUI-10: one stop of the learning path (its data context): the stops by number, the text, the box with the user's own PKI
+                         (or the example company), what to remember, the sources, and Back / Skip / Done. -->
+                    <StackPanel x:Name="LearnPathPanel" Visibility="Collapsed" Margin="24,20,24,24" MaxWidth="760" HorizontalAlignment="Left" AutomationProperties.Name="Learning path">
+                      <DockPanel>
+                        <Button x:Name="BtnLearnPathClose" DockPanel.Dock="Right" Style="{StaticResource SubtleButton}" VerticalAlignment="Top" Margin="12,0,0,0" AutomationProperties.Name="Close the learning path and show the terms" ToolTip="Close the learning path and show the terms">
+                          <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource CmdGlyph}" Text="&#xE711;" FontSize="11" VerticalAlignment="Center"/><TextBlock Text="Close"/></StackPanel>
+                        </Button>
+                        <TextBlock x:Name="TxtLearnPathStep" Style="{StaticResource Label}" VerticalAlignment="Center" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" Text="{Binding StepText}"/>
+                      </DockPanel>
+                      <ItemsControl x:Name="LearnPathSteps" Focusable="False" IsTabStop="False" Margin="0,10,0,0">
+                        <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate>
+                            <!-- Done is a tick beside the number; the stop on show has a thicker frame and is named in the line above. -->
+                            <Button x:Name="B" Tag="{Binding Key}" MinWidth="40" Height="32" Padding="8,0" Margin="0,0,6,6" AutomationProperties.Name="{Binding Say}" ToolTip="{Binding Tip}">
+                              <StackPanel Orientation="Horizontal">
+                                <TextBlock x:Name="Tick" Style="{StaticResource Glyph}" Text="&#xE73E;" FontSize="11" VerticalAlignment="Center" Margin="0,0,5,0" Visibility="Collapsed"/>
+                                <TextBlock Text="{Binding Number}"/>
+                              </StackPanel>
+                            </Button>
+                            <DataTemplate.Triggers>
+                              <DataTrigger Binding="{Binding Done}" Value="True"><Setter TargetName="Tick" Property="Visibility" Value="Visible"/></DataTrigger>
+                              <DataTrigger Binding="{Binding Current}" Value="True"><Setter TargetName="B" Property="BorderThickness" Value="2"/><Setter TargetName="B" Property="BorderBrush" Value="{DynamicResource B.Accent}"/></DataTrigger>
+                            </DataTemplate.Triggers>
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+                      <TextBlock Text="{Binding Title}" FontSize="20" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,8,0,0"/>
+                      <TextBlock Text="{Binding Lead}" FontSize="16" TextWrapping="Wrap" Margin="0,10,0,0" LineHeight="24"/>
+                      <ItemsControl ItemsSource="{Binding Text}" Focusable="False" IsTabStop="False">
+                        <ItemsControl.ItemTemplate><DataTemplate><TextBlock Text="{Binding}" TextWrapping="Wrap" Margin="0,12,0,0" LineHeight="20"/></DataTemplate></ItemsControl.ItemTemplate>
+                      </ItemsControl>
+                      <ItemsControl ItemsSource="{Binding Sections}" Focusable="False" IsTabStop="False">
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate>
+                            <StackPanel Margin="0,16,0,0">
+                              <TextBlock Text="{Binding Heading}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                              <ItemsControl ItemsSource="{Binding Lines}" Focusable="False" IsTabStop="False">
+                                <ItemsControl.ItemTemplate>
+                                  <DataTemplate>
+                                    <DockPanel Margin="0,6,0,0">
+                                      <TextBlock DockPanel.Dock="Left" Text="{Binding Mark}" Width="20" Foreground="{DynamicResource B.Muted}"/>
+                                      <TextBlock Text="{Binding Text}" TextWrapping="Wrap" LineHeight="20"/>
+                                    </DockPanel>
+                                  </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                              </ItemsControl>
+                            </StackPanel>
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+                      <Border Margin="0,20,0,0" Padding="16,12" CornerRadius="6" Background="{DynamicResource B.InfoBack}" BorderBrush="{DynamicResource B.InfoLine}" BorderThickness="1">
+                        <StackPanel>
+                          <TextBlock Text="{Binding YoursLabel}" Style="{StaticResource Label}" TextWrapping="Wrap"/>
+                          <ItemsControl ItemsSource="{Binding Yours}" Focusable="False" IsTabStop="False">
+                            <ItemsControl.ItemTemplate><DataTemplate><TextBlock Text="{Binding}" TextWrapping="Wrap" Margin="0,6,0,0" LineHeight="20"/></DataTemplate></ItemsControl.ItemTemplate>
+                          </ItemsControl>
+                          <TextBlock Text="{Binding YoursNote}" Style="{StaticResource Small}" TextWrapping="Wrap" Margin="0,8,0,0"/>
+                          <Button x:Name="BtnLearnPathShow" HorizontalAlignment="Left" Margin="0,10,0,0" Height="NaN" MinHeight="32" Padding="12,4" AutomationProperties.Name="{Binding ShowText}">
+                            <DockPanel><TextBlock DockPanel.Dock="Left" Style="{StaticResource CmdGlyph}" Text="&#xE8A7;" FontSize="14" VerticalAlignment="Center"/><TextBlock Text="{Binding ShowText}" TextWrapping="Wrap"/></DockPanel>
+                          </Button>
+                        </StackPanel>
+                      </Border>
+                      <TextBlock Text="Remember" Style="{StaticResource Label}" Margin="0,16,0,2"/>
+                      <TextBlock Text="{Binding Remember}" FontWeight="SemiBold" TextWrapping="Wrap" LineHeight="20"/>
+                      <TextBlock Text="Sources (select one to copy its address)" Style="{StaticResource Label}" Margin="0,16,0,2" TextWrapping="Wrap"/>
+                      <ItemsControl x:Name="LearnPathSources" ItemsSource="{Binding Sources}" Focusable="False" IsTabStop="False">
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate>
+                            <Button Style="{StaticResource LinkButton}" Tag="{Binding Url}" HorizontalAlignment="Left" Margin="0,2,0,0" ToolTip="{Binding Url}" AutomationProperties.Name="{Binding AutomationName}">
+                              <TextBlock Text="{Binding Text}" TextWrapping="Wrap"/>
+                            </Button>
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+                      <WrapPanel Margin="0,20,0,0">
+                        <Button x:Name="BtnLearnPathBack" Margin="0,0,8,8" AutomationProperties.Name="Back to the stop before"><TextBlock Text="Back"/></Button>
+                        <Button x:Name="BtnLearnPathSkip" Margin="0,0,8,8" AutomationProperties.Name="Skip this stop"><TextBlock Text="Skip this stop"/></Button>
+                        <Button x:Name="BtnLearnPathNext" Style="{StaticResource PrimaryButton}" Margin="0,0,8,8" AutomationProperties.Name="Done, next stop"><TextBlock x:Name="TxtLearnPathNext" Text="Done, next stop"/></Button>
+                      </WrapPanel>
+                    </StackPanel>
+                    </Grid>
                   </ScrollViewer>
                 </Border>
               </Grid>

@@ -2462,7 +2462,7 @@ function Show-MspkiGuiHeadNote {
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory = $true)][ValidateSet('Run', 'Tour')][string]$Kind, [Parameter(Mandatory = $true)][string]$Title, [Parameter(Mandatory = $true)][string]$Text,
-        [ValidateSet('Info', 'Good', 'Warn')][string]$Tone = 'Info', [string]$ActionText = '', [scriptblock]$Action = $null)
+        [ValidateSet('Info', 'Good', 'Warn')][string]$Tone = 'Info', [string]$ActionText = '', [scriptblock]$Action = $null, [string]$SecondActionText = '', [scriptblock]$SecondAction = $null)
     $g = $script:MspkiGui
     if ($null -eq $g -or $null -eq $g.Ui -or -not $g.Ui.ContainsKey('HeadNotes') -or -not $g.Window.IsVisible) { return $false }
     Clear-MspkiGuiHeadNote -Kind $Kind
@@ -2485,6 +2485,13 @@ function Show-MspkiGuiHeadNote {
         $act.Style = $g.Window.FindResource('LinkButton'); $act.Content = $ActionText; $act.VerticalAlignment = 'Center'; $act.Margin = New-Object System.Windows.Thickness(10, 0, 0, 0); $act.Tag = $state
         $act.Add_Click({ param($s, $e) $st = $s.Tag; $e.Handled = $true; Clear-MspkiGuiHeadNote -Kind $st.Kind; try { & $st.Action } catch { $null = $_ } })
         [void]$note.Children.Add($act)
+    }
+    # GUI-10: a second link (the offer "New here?" has two ways in).
+    if ($SecondActionText -and $null -ne $SecondAction) {
+        $act2 = New-Object System.Windows.Controls.Button
+        $act2.Style = $g.Window.FindResource('LinkButton'); $act2.Content = $SecondActionText; $act2.VerticalAlignment = 'Center'; $act2.Margin = New-Object System.Windows.Thickness(12, 0, 0, 0); $act2.Tag = @{ Kind = $Kind; Action = $SecondAction; Timer = $null }
+        $act2.Add_Click({ param($s, $e) $st = $s.Tag; $e.Handled = $true; Clear-MspkiGuiHeadNote -Kind $st.Kind; try { & $st.Action } catch { $null = $_ } })
+        [void]$note.Children.Add($act2)
     }
     $close = New-Object System.Windows.Controls.Button
     $close.Style = $g.Window.FindResource('SubtleButton'); $close.Width = 24; $close.Height = 24; $close.MinHeight = 24; $close.Padding = New-Object System.Windows.Thickness(0); $close.Margin = New-Object System.Windows.Thickness(6, 0, 0, 0)
@@ -2657,6 +2664,7 @@ function Invoke-MspkiGuiCommand {
         'histprev' { Select-MspkiGuiTab -Index 6; Invoke-MspkiGuiHistoryComparePrevious; Set-MspkiGuiFocusLater -Element $ui.HistList }
         'histrefresh' { Select-MspkiGuiTab -Index 6; Update-MspkiGuiHistoryPage -Force; Set-MspkiGuiFocusLater -Element $ui.HistList }
         'tour' { Start-MspkiGuiTour }
+        'learnpath' { Open-MspkiGuiLearningPath }
         'pkihier' { Select-MspkiGuiTab -Index 9; Set-MspkiGuiPkiView -Mode Hierarchy; Set-MspkiGuiFocusLater -Element $ui.PkiHierList }
         'pkitpl' { Select-MspkiGuiTab -Index 9; Set-MspkiGuiPkiView -Mode Templates; Set-MspkiGuiFocusLater -Element $ui.PkiGrid }
         'pkiissued' { Select-MspkiGuiTab -Index 9; Set-MspkiGuiPkiView -Mode Issued; Set-MspkiGuiFocusLater -Element $(if ($ui.PkiIssuedData.Visibility -eq 'Visible') { $ui.FltPkiIssued } else { $ui.BtnPkiIssuedAction }) }
@@ -3040,6 +3048,7 @@ function Initialize-MspkiGuiApplication {
     $ui.BtnCancel.Add_Click({ Request-MspkiGuiCancel })
     $ui.BtnOpenResults.Add_Click({ Invoke-MspkiGuiOpenDialog })
     $ui.BtnWelcomeOpen.Add_Click({ Invoke-MspkiGuiOpenDialog })
+    $ui.BtnWelcomeLearn.Add_Click({ Open-MspkiGuiLearningPath })
     $ui.BtnNoteRun.Add_Click({ Start-MspkiGuiRun })
     $ui.BtnErrRun.Add_Click({ Start-MspkiGuiRun })
     $ui.BtnGridClear.Add_Click({ Clear-MspkiGuiFilter })

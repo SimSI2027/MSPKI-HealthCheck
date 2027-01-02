@@ -70,9 +70,21 @@ function Initialize-MspkiGuiLearn {
         foreach ($w in @($q -split '\s+' | Where-Object { $_ })) { if ([string]$it.Search -notlike ('*' + $w + '*')) { return $false } }
         return $true
     }
-    $ui.LearnList.Add_SelectionChanged({ $u = $script:MspkiGui.Ui; if ($null -ne $u.LearnList.SelectedItem) { $u.LearnDetail.DataContext = $u.LearnList.SelectedItem; $u.LearnDetailScroll.ScrollToTop() } })
+    $ui.LearnList.Add_SelectionChanged({ $u = $script:MspkiGui.Ui; if ($null -ne $u.LearnList.SelectedItem) { $u.LearnDetail.DataContext = $u.LearnList.SelectedItem; if ($u.LearnPathPanel.Visibility -eq 'Visible') { Close-MspkiGuiLearningPath }; $u.LearnDetailScroll.ScrollToTop() } })
     $ui.FltLearn.Add_TextChanged({ Update-MspkiGuiLearnFilter })
     $ui.BtnLearnClear.Add_Click({ $script:MspkiGui.Ui.FltLearn.Text = '' })
+    # GUI-10: the learning path. Choosing a term (above) brings the terms back.
+    $ui.BtnLearnPath.Add_Click({ [void](Show-MspkiGuiLearningStop -Focus) })
+    $ui.BtnLearnPathClose.Add_Click({ Close-MspkiGuiLearningPath; [void]$script:MspkiGui.Ui.BtnLearnPath.Focus() })
+    $ui.BtnLearnPathNext.Add_Click({ Step-MspkiGuiLearningPath -By 1 -Done })
+    $ui.BtnLearnPathSkip.Add_Click({ Step-MspkiGuiLearningPath -By 1 })
+    $ui.BtnLearnPathBack.Add_Click({ Step-MspkiGuiLearningPath -By -1 })
+    $ui.BtnLearnPathShow.Add_Click({ Invoke-MspkiGuiLearningShow })
+    $btnClick = [System.Windows.Controls.Primitives.ButtonBase]::ClickEvent
+    $ui.LearnPathSteps.AddHandler($btnClick, [System.Windows.RoutedEventHandler]{ param($s, $e) try { $k = [string](& $script:MspkiGuiTagOf $e); if ($k) { [void](Show-MspkiGuiLearningStop -Key $k) } } catch { $null = $_ }; $e.Handled = $true })
+    # A source copies its address (the window opens no browser).
+    $ui.LearnPathSources.AddHandler($btnClick, [System.Windows.RoutedEventHandler]{ param($s, $e) try { $u = [string](& $script:MspkiGuiTagOf $e); if ($u -match '^(?i)https://' -and (Set-MspkiGuiClipboard -Text $u)) { [void](Show-MspkiGuiToast -Text ('Address copied: {0}' -f $u) -Tone Info) } } catch { $null = $_ }; $e.Handled = $true })
+    Update-MspkiGuiLearningCard
     Update-MspkiGuiLearnFilter
     $ui.TglExplain.IsChecked = [bool]$g.Settings.ExplainMode
     $ui.TglExplain.Add_Click({ Set-MspkiGuiExplainMode -On ([bool]$script:MspkiGui.Ui.TglExplain.IsChecked) })
@@ -372,7 +384,8 @@ function Request-MspkiGuiTourOffer {
         if (-not $g.TourOfferPending) { $g.TourOfferPending = $true; $g.Window.Add_ContentRendered({ $script:MspkiGui.TourOfferPending = $false; Request-MspkiGuiTourOffer }) }
         return
     }
-    $shown = Show-MspkiGuiHeadNote -Kind Tour -Title 'New here?' -Text 'Five short stops show you around.' -Tone Info -ActionText 'Take the tour' -Action { Start-MspkiGuiTour }
+    # GUI-10: two ways in, on one line: the tour of the window (its five stops), and the learning path for someone who has never seen a CA.
+    $shown = Show-MspkiGuiHeadNote -Kind Tour -Title 'New here?' -Text 'Five short stops show you around.' -Tone Info -ActionText 'Take the tour' -Action { Start-MspkiGuiTour } -SecondActionText 'Learning path' -SecondAction { Open-MspkiGuiLearningPath }
     if ($shown) { $g.Settings.TourDone = $true; [void](Save-MspkiGuiSettings -Settings $g.Settings -AllowedRoot ([string]$g.OutputRoot)) }
 }
 
@@ -402,4 +415,130 @@ function Invoke-MspkiGuiCelebration {
     $what = $(if ([bool]$g.Score.Partial) { 'Healthy as far as this account can see' } else { 'Everything checked is healthy' })
     [void](Show-MspkiGuiToast -Title $what -Text ('Score {0}. Nothing this run could check needs attention; what it could not check is listed under Discovery coverage.' -f $g.Score.Overall) -Tone Good)
     return $true
+}
+
+# ===== GUI-10: the learning path in Learn (its data and view model: GuiLearn.ps1). It reads the run on show and changes nothing. =====
+
+function Get-MspkiGuiLearningModel {
+    # The path for the run on show, with the progress kept in the settings. What the run says for the stops is read once per run.
+    $g = $script:MspkiGui
+    $data = $g.Data
+    if ($null -eq $g.LearnFacts -or -not [object]::ReferenceEquals($g.LearnFactsFor, $data)) {
+        $facts = @{}
+        if ($null -ne $data) { try { $facts = Get-MspkiGuiLearningFact -Data $data } catch { $facts = @{} } }
+        $g.LearnFacts = $facts; $g.LearnFactsFor = $data
+    }
+    return (Get-MspkiGuiLearningPath -Data $data -RunFacts $g.LearnFacts -Done @($g.Settings.LearnDone))
+}
+
+function Update-MspkiGuiLearningCard {
+    # The line of the entry above the search says how far the path is. Without progress the window's own text stands and nothing is read.
+    $g = $script:MspkiGui
+    $ui = $g.Ui
+    $p = $g.LearnPath
+    if ($null -eq $p) { if (@($g.Settings.LearnDone).Count -eq 0) { return }; $p = Get-MspkiGuiLearningPath -Done @($g.Settings.LearnDone) }
+    if (-not [string]$p.CardLine) { return }
+    $ui.TxtLearnPathCard.Text = [string]$p.CardLine
+    [System.Windows.Automation.AutomationProperties]::SetName($ui.BtnLearnPath, [string]$p.CardSay)
+}
+
+function Show-MspkiGuiLearningStop {
+    <#
+    .SYNOPSIS
+    Shows one stop of the learning path in the card of the Learn page, in place of a term: the stop with -Key, the stop at -Index, or (with
+    neither) the first stop that is not done. Returns false when the path could not be read.
+    #>
+    [CmdletBinding()]
+    param([int]$Index = -1, [string]$Key = '', [switch]$Focus)
+    $g = $script:MspkiGui
+    $ui = $g.Ui
+    $p = Get-MspkiGuiLearningModel
+    $g.LearnPath = $p
+    $n = @($p.Stops).Count
+    if ($n -eq 0) { [void](Show-MspkiGuiToast -Title 'The learning path could not be read' -Text 'Its file is missing from this copy of the product. The terms and concept cards are still here.' -Tone Warn); return $false }
+    if ($Key) { for ($i = 0; $i -lt $n; $i++) { if ([string]$p.Stops[$i].Key -eq $Key) { $Index = $i } } }
+    if ($Index -lt 0) { $Index = $(if ([int]$p.NextNumber -gt 0) { [int]$p.NextNumber - 1 } else { 0 }) }
+    if ($Index -ge $n) { $Index = $n - 1 }
+    $g.LearnPathIndex = $Index
+    $stop = $p.Stops[$Index]
+    foreach ($s in @($p.Stops)) { $s.Current = ([string]$s.Key -eq [string]$stop.Key) }
+    $last = ($Index -eq $n - 1)
+    $ui.LearnPathPanel.DataContext = $stop
+    $ui.LearnPathSteps.ItemsSource = @($p.Stops)
+    $ui.TxtLearnPathNext.Text = $(if ($last) { 'Done' } else { 'Done, next stop' })
+    [System.Windows.Automation.AutomationProperties]::SetName($ui.BtnLearnPathNext, $(if ($last) { 'Done: this is the last stop' } else { 'Done, next stop' }))
+    $ui.BtnLearnPathSkip.Visibility = $(if ($last) { 'Collapsed' } else { 'Visible' })
+    $ui.BtnLearnPathBack.IsEnabled = ($Index -gt 0)
+    [System.Windows.Automation.AutomationProperties]::SetName($ui.LearnPathPanel, [string]$stop.PanelName)
+    # The list no longer marks a term: the card shows the path now, and choosing any term brings the terms back.
+    $ui.LearnList.SelectedItem = $null
+    $ui.LearnDetail.Visibility = 'Collapsed'
+    $ui.LearnPathPanel.Visibility = 'Visible'
+    $ui.LearnDetailScroll.ScrollToTop()
+    Update-MspkiGuiLearningCard
+    if ($Focus) { [void]$ui.BtnLearnPathNext.Focus() }
+    return $true
+}
+
+function Close-MspkiGuiLearningPath {
+    # Back to the terms: the card shows a term again (the first one when none is chosen).
+    $ui = $script:MspkiGui.Ui
+    $ui.LearnPathPanel.Visibility = 'Collapsed'
+    $ui.LearnDetail.Visibility = 'Visible'
+    if ($null -eq $ui.LearnList.SelectedItem -and @($ui.LearnList.Items).Count -gt 0) { $ui.LearnList.SelectedIndex = 0 }
+}
+
+function Open-MspkiGuiLearningPath {
+    <#
+    .SYNOPSIS
+    Opens the Learn page on the learning path: the stop with -Key, else the first stop that is not done.
+    #>
+    [CmdletBinding()]
+    param([string]$Key = '')
+    Select-MspkiGuiTab -Index 8
+    [void](Show-MspkiGuiLearningStop -Key $Key -Focus)
+}
+
+function Step-MspkiGuiLearningPath {
+    # "Done, next stop" keeps the stop as done in the settings; "Skip this stop" and "Back" only move. After the last stop the terms are back.
+    param([int]$By = 1, [switch]$Done)
+    $g = $script:MspkiGui
+    $ui = $g.Ui
+    $p = $g.LearnPath
+    if ($null -eq $p -or @($p.Stops).Count -eq 0) { return }
+    $n = @($p.Stops).Count
+    $i = [math]::Max(0, [math]::Min($n - 1, [int]$g.LearnPathIndex))
+    if ($Done) {
+        $key = [string]$p.Stops[$i].Key
+        if (@($g.Settings.LearnDone) -notcontains $key) {
+            $g.Settings.LearnDone = [string[]](@($g.Settings.LearnDone | Where-Object { $_ }) + $key)
+            [void](Save-MspkiGuiSettings -Settings $g.Settings -AllowedRoot ([string]$g.OutputRoot))
+        }
+        if ($i -ge $n - 1) {
+            $g.LearnPath = Get-MspkiGuiLearningModel
+            Update-MspkiGuiLearningCard
+            Close-MspkiGuiLearningPath
+            $open = @($g.LearnPath.Stops | Where-Object { -not $_.Done }).Count
+            if ($open -eq 0) { [void](Show-MspkiGuiToast -Title 'Learning path done' -Text 'Every stop is done. The path stays on this page: open any stop again at any time.' -Tone Good) }
+            else { [void](Show-MspkiGuiToast -Title 'End of the learning path' -Text ('{0} still open. The path goes on with the first of them.' -f (Format-MspkiGuiCount -Count $open -Singular 'stop is' -Plural 'stops are')) -Tone Info) }
+            [void]$ui.BtnLearnPath.Focus()
+            return
+        }
+    }
+    $j = [math]::Max(0, [math]::Min($n - 1, $i + $By))
+    [void](Show-MspkiGuiLearningStop -Index $j)
+    # The key that was pressed keeps the focus, so Enter walks the path; at the first stop "Back" is off and "Done, next stop" takes it.
+    if ($By -lt 0 -and $ui.BtnLearnPathBack.IsEnabled) { [void]$ui.BtnLearnPathBack.Focus() }
+    elseif (-not $Done -and $By -gt 0 -and $ui.BtnLearnPathSkip.Visibility -eq 'Visible') { [void]$ui.BtnLearnPathSkip.Focus() }
+    else { [void]$ui.BtnLearnPathNext.Focus() }
+}
+
+function Invoke-MspkiGuiLearningShow {
+    # "Show me": the real thing of the stop on show, on its own page (a page, or a command of the window).
+    $ui = $script:MspkiGui.Ui
+    $stop = $ui.LearnPathPanel.DataContext
+    if ($null -eq $stop) { return }
+    $cmd = [string]$stop.ShowCommand
+    if ($cmd -match '^page:(\d+)$') { Select-MspkiGuiTab -Index ([int]$Matches[1]); Set-MspkiGuiFocusLater -Element $ui.NavList }
+    elseif ($cmd) { Invoke-MspkiGuiCommand -Name $cmd }
 }
