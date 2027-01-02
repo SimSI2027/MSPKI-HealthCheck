@@ -2047,3 +2047,12 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
 - Full suite on `f6c5341` (all code; only this note follows): 6291 run, 6287 passed, 0 failed, 4 skipped, 56 min 53 s; leftover check clean.
 - Final runs, both accounts: exit 3 each, 284 findings (administrator) and 277 (standard account). Against the first runs of the day: a new CRL of the legacy root (two warnings gone), a note about its OCSP cache, new CRL numbers of `sub-ca01`.
 - Next: an independent round with new faults (ROADMAP, "FIX-5 follow-ups", F5-4).
+
+## 2027-01-02: GUI-10, the way in (design and record: `docs/GUI-10.md`)
+
+- Decision D119 recorded (the learning path is part of the product). Eight moments of hesitation, found as three people (an administrator with a problem, a manager, a student), each with one change; words and layout only, no engine rule, finding, score, catalog entry or planner logic.
+- Built: the answer card of "What to do about it" (Not decided yet / Cause found, told apart without colour; the report says the same); **How sure** and **Not checked** under the headline; pages that wait say why; the learning path (seven stops, 17 public sources); all keys in one list (Shift+F1); the theme button as a Tab stop; a largest reading width on very wide windows; one wording for the states every page has (`docs/GUI-DESIGN.md` section 9).
+- Tests: `tests/Gui10.*.Tests.ps1`, 113 test blocks in seven files, each red before its change except the quality file. The test harness now finds git in its usual places or refuses a full suite within seconds.
+- Full suite on `26f3b0f`: 6416 run, 6412 passed, 0 failed, 4 skipped, 58 min 11 s; leftover check clean. The suite before it had four failures: one older test pinned a sentence that this session changed on purpose (expectation corrected), and three timing tests that pass alone or measure equal to the build before the session.
+- Final runs, both accounts: exit 3 each, 284 findings (administrator) and 277 (standard account), no status differs from the runs at the start; 36 texts differ only in the hours a CRL has left.
+- Open: ROADMAP, "GUI-10 follow-ups" (G10-1: showing a finding takes 2 to 9 ms longer with the card; a lighter pane model helps every finding). Next: the independent round with new faults (F5-4).
