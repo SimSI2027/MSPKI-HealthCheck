@@ -107,7 +107,7 @@ function Reset-MspkiGuiTimelinePage {
     $g.TlSilent = $false
     Reset-MspkiGuiPaneNav -HostName 'TimelineHost'
     $ui.TimelineHost.Content = Get-MspkiGuiEmptyPane -Text 'Select a CA, a certificate or a CRL to see where it was found, what was checked and what it is linked to.'
-    Show-MspkiGuiTimelineEmpty -Text (Get-MspkiGuiWaitText -What 'the certificates and CRLs over time' -Running ($null -ne $g.Run))
+    Show-MspkiGuiTimelineEmpty -Text (Get-MspkiGuiWaitText -What 'the certificates and CRLs over time' -Running ($null -ne $g.Run) -Arriving ([bool]$g.WaitArriving))
 }
 
 function Show-MspkiGuiTimelineEmpty {
@@ -229,7 +229,7 @@ function Update-MspkiGuiTimelineView {
     $ui.FltTlChain.Visibility = $(if ($mode -eq 'Chain') { 'Visible' } else { 'Collapsed' })
     $ui.ChkTlCopies.Visibility = $(if ($mode -eq 'Crls') { 'Visible' } else { 'Collapsed' })
     $ui.TlLegendOverlap.Visibility = $(if ($mode -eq 'Crls') { 'Visible' } else { 'Collapsed' })
-    if ($null -eq $g.Data) { Show-MspkiGuiTimelineEmpty -Text (Get-MspkiGuiWaitText -What 'the certificates and CRLs over time' -Running ($null -ne $g.Run)); return }
+    if ($null -eq $g.Data) { Show-MspkiGuiTimelineEmpty -Text (Get-MspkiGuiWaitText -What 'the certificates and CRLs over time' -Running ($null -ne $g.Run) -Arriving ([bool]$g.WaitArriving)); return }
     if (-not $g.TlHasGraph) { Show-MspkiGuiTimelineEmpty -Text 'These results were written by an older version of the tool, without the object graph. Run the health check again to see the timeline and the chains.'; return }
     if ($mode -eq 'Chain') { Update-MspkiGuiChainView; return }
     if ($null -eq $g.TlModel) { return }

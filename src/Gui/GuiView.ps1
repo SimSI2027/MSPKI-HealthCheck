@@ -312,13 +312,74 @@ function Get-MspkiGuiWaitText {
     <#
     .SYNOPSIS
     One voice for a page that has nothing to show yet (GUI-10): before the first run it says what to do; while a run is going on it says
-    that, and never tells the user to start what is already running. -What names what the page shows ("the map"). Pure.
+    that, and never tells the user to start what is already running; while the results of a finished run are being put on the pages
+    (-Arriving) it says that they are arriving. -What names what the page shows ("the map"). Pure.
     #>
     [CmdletBinding()]
     [OutputType([string])]
-    param([Parameter(Mandatory = $true)][string]$What, [bool]$Running = $false)
+    param([Parameter(Mandatory = $true)][string]$What, [bool]$Running = $false, [bool]$Arriving = $false)
+    if ($Arriving -and -not $Running) { return ('The results are arriving. This page shows {0} in a moment.' -f $What) }
     if ($Running) { return ('The run is in progress. This page shows {0} when it finishes; the Overview shows the run live.' -f $What) }
     return ('No results yet. Run the health check, or open an earlier run, to see {0}.' -f $What)
+}
+
+function ConvertTo-MspkiGuiGuideView {
+    <#
+    .SYNOPSIS
+    The guide of a diagnosis (Get-MspkiDiagnosisGuide) as rows for the card at the top of "What to do about it": a word and a sign for
+    the answer (found, or not decided), what fits, what was ruled out, the one quick look, what each result of it means, and what to do
+    then. A $null guide (a results file of an older version) gives Shown = $false. Words only; nothing is decided here.
+    #>
+    [CmdletBinding()]
+    param([AllowNull()]$Guide)
+    $arrow = [string][char]0x2192
+    $bullet = [string][char]0x2022
+    if ($null -eq $Guide) {
+        return [pscustomobject][ordered]@{ Shown = $false; Decided = $false; Open = $false; Mark = ''; MarkGlyph = ''; Heading = ''; Lead = ''; Say = ''
+            Found = @(); HasFound = $false; FoundLabel = ''; Fits = @(); HasFits = $false; FitsLabel = ''; RuledOut = @(); HasRuledOut = $false; RuledOutLabel = ''
+            Look = ''; LookLabel = ''; HasLook = $false; Outcomes = @(); HasOutcomes = $false; OutcomesLabel = ''; Then = ''; HasThen = $false; Text = '' }
+    }
+    $decided = [bool]$Guide.Decided
+    $found = @($Guide.Found | ForEach-Object {
+            $ev = @($_.Evidence | Where-Object { $_ })
+            [pscustomobject][ordered]@{ Line = ('{0}. {1}' -f $_.Rank, $_.Cause); EvidenceText = (($ev | ForEach-Object { '{0} {1}' -f $bullet, $_ }) -join "`r`n"); HasEvidence = ($ev.Count -gt 0) }
+        })
+    $fits = @($Guide.Fits | ForEach-Object { [pscustomobject][ordered]@{ Line = ('{0}. {1}' -f $_.Rank, $_.Cause) } })
+    $out = @($Guide.RuledOut | ForEach-Object { [pscustomobject][ordered]@{ Line = ('{0}. {1}' -f $_.Rank, $_.Cause); By = $(if ($_.By) { 'Because: ' + [string]$_.By } else { '' }); HasBy = [bool]$_.By } })
+    # The pane is narrow and the numbered causes stand just above, so a result of the look points to the number ("-> Cause 2").
+    $outcomes = @($Guide.Outcomes | ForEach-Object { [pscustomobject][ordered]@{ If = ('When you see: {0}' -f $_.If); ThenLine = ('{0} Cause {1}' -f $arrow, $_.Rank) } })
+    $say = ('{0}. {1}. {2}' -f $Guide.Mark, ([string]$Guide.Heading).TrimEnd('.'), $Guide.Lead)
+    if ($Guide.Look) { $say += (' {0}: {1}' -f $Guide.LookLabel, $Guide.Look) }
+    if ($Guide.Then) { $say += ' ' + [string]$Guide.Then }
+    return [pscustomobject][ordered]@{
+        Shown         = $true
+        Decided       = $decided
+        Open          = (-not $decided)
+        Mark          = [string]$Guide.Mark
+        # A sign of its own for each answer (with the word and the frame, so that colour is never the only difference).
+        MarkGlyph     = [string][char]$(if ($decided) { 0xE73E } else { 0xE897 })
+        Heading       = [string]$Guide.Heading
+        Lead          = [string]$Guide.Lead
+        Say           = $say
+        Found         = $found
+        HasFound      = ($decided -and $found.Count -gt 0)
+        FoundLabel    = [string]$Guide.FoundLabel
+        Fits          = $fits
+        HasFits       = ((-not $decided) -and $fits.Count -gt 0)
+        FitsLabel     = [string]$Guide.FitsLabel
+        RuledOut      = $out
+        HasRuledOut   = ($out.Count -gt 0)
+        RuledOutLabel = [string]$Guide.RuledOutLabel
+        Look          = [string]$Guide.Look
+        LookLabel     = [string]$Guide.LookLabel
+        HasLook       = [bool]$Guide.Look
+        Outcomes      = $outcomes
+        HasOutcomes   = ($outcomes.Count -gt 0)
+        OutcomesLabel = [string]$Guide.OutcomesLabel
+        Then          = [string]$Guide.Then
+        HasThen       = [bool]$Guide.Then
+        Text          = [string]$Guide.Text
+    }
 }
 
 function ConvertTo-MspkiGuiDiagnosisView {
@@ -333,8 +394,11 @@ function ConvertTo-MspkiGuiDiagnosisView {
     param([AllowNull()]$Diagnosis, [string[]]$CheckedKeys = @(), [AllowNull()]$Finding = $null, [string]$DomainController = '')
     $d = $Diagnosis
     if ($null -eq $d) {
-        return [pscustomobject][ordered]@{ HasDiagnosis = $false; Title = ''; Summary = ''; BasisNote = ''; CausesHeading = ''; Causes = @(); SourceItems = @(); SourcesText = ''; CopyText = ''; ObservedCount = 0 }
+        return [pscustomobject][ordered]@{ HasDiagnosis = $false; Title = ''; Summary = ''; BasisNote = ''; CausesHeading = ''; Guide = (ConvertTo-MspkiGuiGuideView -Guide $null); Causes = @(); SourceItems = @(); SourcesText = ''; CopyText = ''; ObservedCount = 0 }
     }
+    # GUI-10: how far this run got with the cause, laid out once for the pane, the copied text and the report (words only).
+    $guide = $null
+    try { if ($null -ne (Get-Command -Name 'Get-MspkiDiagnosisGuide' -ErrorAction SilentlyContinue)) { $guide = Get-MspkiDiagnosisGuide -Diagnosis $d } } catch { $guide = $null }
     $bullet = [string][char]0x2022
     $lines = New-Object 'System.Collections.Generic.List[string]'
     # D-39: a permission refusal names what was read ("... was refused while reading the CA's properties").
@@ -342,7 +406,7 @@ function ConvertTo-MspkiGuiDiagnosisView {
     if ([string]$d.Topic -eq 'PERMISSION_DENIED' -and $null -ne $Finding) { $pm = [regex]::Match([string]$Finding.Message, '(?i)Permission denied while ([^.]+)'); if ($pm.Success) { $diagTitle = 'The account running the tool was refused while {0}' -f $pm.Groups[1].Value } }
     $lines.Add('Probable causes and next steps: ' + $diagTitle)
     $lines.Add([string]$d.Summary)
-    $lines.Add([string]$d.BasisNote)
+    if ($null -ne $guide) { $lines.Add(''); $lines.Add([string]$guide.Text); $lines.Add(''); $lines.Add('The causes, one by one:') } else { $lines.Add([string]$d.BasisNote) }
     $checked = @{}
     foreach ($k in @($CheckedKeys)) { if ($k) { $checked[[string]$k] = $true } }
     $causes = @(foreach ($c in @($d.Causes)) {
@@ -405,6 +469,7 @@ function ConvertTo-MspkiGuiDiagnosisView {
         Summary      = [string]$d.Summary
         BasisNote    = [string]$d.BasisNote
         CausesHeading = (Get-MspkiGuiCauseHeading -Diagnosis $d)
+        Guide        = (ConvertTo-MspkiGuiGuideView -Guide $guide)
         Causes       = $causes
         ObservedCount = @($causes | Where-Object { $_.Observed }).Count
         SourceItems  = $srcItems
@@ -494,6 +559,9 @@ function Get-MspkiGuiFindingDetail {
         DiagSummary    = $diag.Summary
         DiagBasis      = $diag.BasisNote
         DiagCausesHeading = $diag.CausesHeading
+        DiagGuide      = $diag.Guide
+        NoDiagGuide    = (-not [bool]$diag.Guide.Shown)
+        DiagCausesLabel = $(if ([bool]$diag.Guide.Shown) { 'The causes, one by one' } else { '' })
         DiagCauses     = $diag.Causes
         DiagSources    = $diag.SourcesText
         DiagSourceItems = $diag.SourceItems

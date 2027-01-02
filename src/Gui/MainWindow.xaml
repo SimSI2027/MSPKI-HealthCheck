@@ -396,10 +396,106 @@
                   <StackPanel>
                     <TextBlock Text="{Binding DiagTitle}" FontWeight="SemiBold" FontSize="16" TextWrapping="Wrap"/>
                     <TextBox AutomationProperties.Name="What to do about it" Text="{Binding DiagSummary, Mode=OneWay}" Style="{StaticResource ValueText}" Margin="0,4,0,0"/>
-                    <TextBlock Text="{Binding DiagCausesHeading}" Style="{StaticResource Label}" Margin="0,18,0,0"/>
-                    <!-- How sure this run is, and the one look that decides, come before the list. -->
-                    <TextBlock Text="{Binding DiagBasis}" TextWrapping="Wrap" Margin="0,4,0,0"/>
-                    <ItemsControl ItemsSource="{Binding DiagCauses}" Tag="CausesList" Focusable="False" Margin="0,2,0,0">
+                   <StackPanel Tag="CausesList">
+                    <!-- A results file of an older version has no conclusion: the heading and the one line it had. -->
+                    <StackPanel Visibility="{Binding NoDiagGuide, Converter={StaticResource BoolToVis}}">
+                      <TextBlock Text="{Binding DiagCausesHeading}" Style="{StaticResource Label}" Margin="0,18,0,0"/>
+                      <TextBlock Text="{Binding DiagBasis}" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                    </StackPanel>
+                    <!-- GUI-10: how far this run got with the cause, before the list. Two answers, two shapes, so that colour is never the only
+                         difference: "Cause found" has a closed frame, a bar on the left and a check mark; "Not decided yet" has a dashed frame
+                         and a question mark, and then says what fits, what was ruled out, the ONE quick look, what each result of the look
+                         means and what to do then. Words and layout only: every value is the engine's (Get-MspkiDiagnosisGuide). -->
+                    <Grid DataContext="{Binding DiagGuide}" Tag="CauseGuide" Margin="0,18,0,0" Visibility="{Binding Shown, Converter={StaticResource BoolToVis}, FallbackValue=Collapsed}" AutomationProperties.Name="{Binding Say}">
+                      <Border CornerRadius="6" Background="{DynamicResource B.Card}" BorderBrush="{DynamicResource B.Divider}" BorderThickness="1" Visibility="{Binding Decided, Converter={StaticResource BoolToVis}}"/>
+                      <Rectangle Tag="GuideOpenFrame" RadiusX="6" RadiusY="6" Fill="{DynamicResource B.Card}" Stroke="{DynamicResource B.Muted}" StrokeThickness="1" StrokeDashArray="4 3" SnapsToDevicePixels="True" Visibility="{Binding Open, Converter={StaticResource BoolToVis}}"/>
+                      <DockPanel>
+                        <Border Tag="GuideFoundBar" DockPanel.Dock="Left" Width="4" CornerRadius="2" Margin="0,8,0,8" Background="{DynamicResource B.Accent}" Visibility="{Binding Decided, Converter={StaticResource BoolToVis}}"/>
+                        <StackPanel Margin="12,10,12,12">
+                          <WrapPanel>
+                            <Border CornerRadius="10" Padding="8,1" BorderThickness="1" Margin="0,0,8,4" VerticalAlignment="Center">
+                              <Border.Style>
+                                <Style TargetType="Border">
+                                  <Setter Property="Background" Value="{DynamicResource B.NeutralBack}"/>
+                                  <Setter Property="BorderBrush" Value="{DynamicResource B.NeutralLine}"/>
+                                  <Style.Triggers><DataTrigger Binding="{Binding Decided}" Value="True"><Setter Property="Background" Value="{DynamicResource B.GoodBack}"/><Setter Property="BorderBrush" Value="{DynamicResource B.GoodLine}"/></DataTrigger></Style.Triggers>
+                                </Style>
+                              </Border.Style>
+                              <StackPanel Orientation="Horizontal">
+                                <TextBlock Tag="GuideMarkGlyph" Style="{StaticResource CmdGlyph}" Text="{Binding MarkGlyph}" FontSize="11" Margin="0,0,5,0" Foreground="{DynamicResource B.Text}"/>
+                                <TextBlock Text="{Binding Mark}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource B.Text}"/>
+                              </StackPanel>
+                            </Border>
+                            <TextBlock Text="{Binding Heading}" FontSize="14" FontWeight="SemiBold" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,0,4"/>
+                          </WrapPanel>
+                          <TextBlock Text="{Binding Lead}" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                          <StackPanel Visibility="{Binding HasFound, Converter={StaticResource BoolToVis}}" Margin="0,10,0,0">
+                            <TextBlock Text="{Binding FoundLabel}" Style="{StaticResource Small}" FontWeight="SemiBold"/>
+                            <ItemsControl ItemsSource="{Binding Found}" Focusable="False">
+                              <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                  <StackPanel Margin="0,3,0,0">
+                                    <TextBlock Text="{Binding Line}" TextWrapping="Wrap"/>
+                                    <TextBlock Text="{Binding EvidenceText}" Style="{StaticResource Small}" TextWrapping="Wrap" Margin="14,2,0,0" Visibility="{Binding HasEvidence, Converter={StaticResource BoolToVis}}"/>
+                                  </StackPanel>
+                                </DataTemplate>
+                              </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                          </StackPanel>
+                          <StackPanel Visibility="{Binding HasFits, Converter={StaticResource BoolToVis}}" Margin="0,10,0,0">
+                            <TextBlock Text="{Binding FitsLabel}" Style="{StaticResource Small}" FontWeight="SemiBold"/>
+                            <ItemsControl ItemsSource="{Binding Fits}" Focusable="False">
+                              <ItemsControl.ItemTemplate>
+                                <DataTemplate><TextBlock Text="{Binding Line}" TextWrapping="Wrap" Margin="0,3,0,0"/></DataTemplate>
+                              </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                          </StackPanel>
+                          <StackPanel Visibility="{Binding HasRuledOut, Converter={StaticResource BoolToVis}}" Margin="0,10,0,0">
+                            <TextBlock Text="{Binding RuledOutLabel}" Style="{StaticResource Small}" FontWeight="SemiBold"/>
+                            <ItemsControl ItemsSource="{Binding RuledOut}" Focusable="False">
+                              <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                  <StackPanel Margin="0,3,0,0">
+                                    <TextBlock Text="{Binding Line}" TextWrapping="Wrap" Foreground="{DynamicResource B.Muted}"/>
+                                    <TextBlock Text="{Binding By}" Style="{StaticResource Small}" TextWrapping="Wrap" Margin="14,1,0,0" Visibility="{Binding HasBy, Converter={StaticResource BoolToVis}}"/>
+                                  </StackPanel>
+                                </DataTemplate>
+                              </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                          </StackPanel>
+                          <Border Visibility="{Binding HasLook, Converter={StaticResource BoolToVis}}" Margin="0,12,0,0" Background="{DynamicResource B.AccentSoft}" BorderBrush="{DynamicResource B.AccentStroke}" BorderThickness="1" CornerRadius="6" Padding="10,8">
+                            <StackPanel>
+                              <DockPanel>
+                                <Button DockPanel.Dock="Right" Tag="copylook:" Style="{StaticResource SubtleButton}" Padding="8,0" ToolTip="Copy the quick look as text. It only looks; take it yourself where you choose." AutomationProperties.Name="Copy the quick look">
+                                  <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource CmdGlyph}" Text="&#xE8C8;" Margin="0,0,6,0"/><TextBlock Text="Copy" FontSize="12"/></StackPanel>
+                                </Button>
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                  <TextBlock Style="{StaticResource CmdGlyph}" Text="&#xE7B3;" FontSize="12" Margin="0,0,6,0" Foreground="{DynamicResource B.AccentDark}"/>
+                                  <TextBlock Text="{Binding LookLabel}" Style="{StaticResource Small}" FontWeight="SemiBold" Foreground="{DynamicResource B.AccentDark}"/>
+                                </StackPanel>
+                              </DockPanel>
+                              <TextBox AutomationProperties.Name="{Binding LookLabel}" Text="{Binding Look, Mode=OneWay}" Style="{StaticResource ValueText}" Margin="0,2,0,0"/>
+                              <StackPanel Visibility="{Binding HasOutcomes, Converter={StaticResource BoolToVis}}" Margin="0,8,0,0">
+                                <TextBlock Text="{Binding OutcomesLabel}" Style="{StaticResource Small}" FontWeight="SemiBold" Foreground="{DynamicResource B.AccentDark}"/>
+                                <ItemsControl ItemsSource="{Binding Outcomes}" Focusable="False">
+                                  <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                      <StackPanel Margin="0,4,0,0">
+                                        <TextBlock Text="{Binding If}" TextWrapping="Wrap"/>
+                                        <TextBlock Text="{Binding ThenLine}" TextWrapping="Wrap" FontWeight="SemiBold" Margin="14,1,0,0"/>
+                                      </StackPanel>
+                                    </DataTemplate>
+                                  </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                              </StackPanel>
+                            </StackPanel>
+                          </Border>
+                          <TextBlock Text="{Binding Then}" TextWrapping="Wrap" FontWeight="SemiBold" Margin="0,12,0,0" Visibility="{Binding HasThen, Converter={StaticResource BoolToVis}}"/>
+                        </StackPanel>
+                      </DockPanel>
+                    </Grid>
+                    <TextBlock Text="{Binding DiagCausesLabel}" Style="{StaticResource Label}" Margin="0,16,0,0" Visibility="{Binding DiagGuide.Shown, Converter={StaticResource BoolToVis}, FallbackValue=Collapsed}"/>
+                    <ItemsControl ItemsSource="{Binding DiagCauses}" Tag="CauseCards" Focusable="False" Margin="0,2,0,0">
                       <ItemsControl.ItemTemplate>
                         <DataTemplate>
                           <!-- A cause this run observed evidence for carries a quiet accent bar and the word "Observed". -->
@@ -481,6 +577,7 @@
                         </DataTemplate>
                       </ItemsControl.ItemTemplate>
                     </ItemsControl>
+                   </StackPanel>
                     <TextBlock Text="{Binding CheckNote}" Style="{StaticResource Small}" TextWrapping="Wrap" Margin="0,8,0,0"/>
                     <TextBlock Text="Sources" Style="{StaticResource Label}" Margin="0,18,0,4"/>
                     <ItemsControl ItemsSource="{Binding DiagSourceItems}" Focusable="False">
@@ -1384,6 +1481,7 @@
                         <!-- GUI-10: two lines with a name each, always in this place when a result is on show: how sure the run is of the causes,
                              and what it did not check. The rest of the headline (what was not read) is the second line; when the headline
                              has nothing to add, a sentence of its own answers it ("Nothing: all 20 checks of this run ran."). -->
+                        <TextBlock x:Name="BannerFollows" TextWrapping="Wrap" Margin="0,4,0,0" Visibility="Collapsed" FontWeight="SemiBold" ToolTip="Repair the most urgent action first: these others are consequences of it and may go away with it."/>
                         <Grid x:Name="GlanceGrid" Margin="0,6,0,0">
                           <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                           <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>

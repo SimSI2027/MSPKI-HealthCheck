@@ -98,7 +98,43 @@ function New-MspkiHtmlDiagnosis {
     $e = { param($v) ConvertTo-MspkiHtmlText $v }
     $sb = New-Object System.Text.StringBuilder
     [void]$sb.Append('<div class="dg"><h4>Probable causes and next steps</h4>')
-    [void]$sb.AppendFormat('<p class="dgt">{0}</p><p>{1}</p><p class="dgb">{2}</p><ol class="dgc">', (& $e $d.Title), (& $e $d.Summary), (& $e $d.BasisNote))
+    [void]$sb.AppendFormat('<p class="dgt">{0}</p><p>{1}</p>', (& $e $d.Title), (& $e $d.Summary))
+    # How far this run got with the cause, laid out as in the window (Get-MspkiDiagnosisGuide): "Cause found" has a closed frame and a
+    # check mark, "Not decided yet" a dashed frame and a question mark, so the two differ by more than colour. A results file of an older
+    # version has no conclusion and keeps its one line.
+    $guide = $null
+    try { $guide = Get-MspkiDiagnosisGuide -Diagnosis $d } catch { $guide = $null }
+    if ($null -eq $guide) { [void]$sb.AppendFormat('<p class="dgb">{0}</p>', (& $e $d.BasisNote)) }
+    else {
+        [void]$sb.AppendFormat('<div class="dgg {0}"><div class="dggh"><span class="dggm">{1} {2}</span> <b>{3}</b></div><p>{4}</p>', $(if ($guide.Decided) { 'dgg-found' } else { 'dgg-open' }), $(if ($guide.Decided) { '&#10003;' } else { '?' }), (& $e $guide.Mark), (& $e $guide.Heading), (& $e $guide.Lead))
+        if ($guide.Decided -and @($guide.Found).Count -gt 0) {
+            [void]$sb.AppendFormat('<div><span class="dgk">{0}</span><ul>', (& $e $guide.FoundLabel))
+            foreach ($x in @($guide.Found)) { [void]$sb.AppendFormat('<li>{0}. {1}{2}</li>', [int]$x.Rank, (& $e $x.Cause), $(if (@($x.Evidence).Count -gt 0) { ' <span class="dgb">' + (& $e ((@($x.Evidence) | ForEach-Object { [string]$_ }) -join '; ')) + '</span>' } else { '' })) }
+            [void]$sb.Append('</ul></div>')
+        }
+        if (-not $guide.Decided -and @($guide.Fits).Count -gt 0) {
+            [void]$sb.AppendFormat('<div><span class="dgk">{0}</span><ul>', (& $e $guide.FitsLabel))
+            foreach ($x in @($guide.Fits)) { [void]$sb.AppendFormat('<li>{0}. {1}</li>', [int]$x.Rank, (& $e $x.Cause)) }
+            [void]$sb.Append('</ul></div>')
+        }
+        if (@($guide.RuledOut).Count -gt 0) {
+            [void]$sb.AppendFormat('<div><span class="dgk">{0}</span><ul>', (& $e $guide.RuledOutLabel))
+            foreach ($x in @($guide.RuledOut)) { [void]$sb.AppendFormat('<li>{0}. {1}{2}</li>', [int]$x.Rank, (& $e $x.Cause), $(if ($x.By) { ' <span class="dgb">Because: ' + (& $e $x.By) + '</span>' } else { '' })) }
+            [void]$sb.Append('</ul></div>')
+        }
+        if ($guide.Look) {
+            [void]$sb.AppendFormat('<div class="dggl"><span class="dgk">{0}</span><p>{1}</p>', (& $e $guide.LookLabel), (& $e $guide.Look))
+            if (@($guide.Outcomes).Count -gt 0) {
+                [void]$sb.AppendFormat('<span class="dgk">{0}</span><ul>', (& $e $guide.OutcomesLabel))
+                foreach ($x in @($guide.Outcomes)) { [void]$sb.AppendFormat('<li>When you see: {0} <b>&#8594; {1}</b></li>', (& $e $x.If), (& $e $x.Then)) }
+                [void]$sb.Append('</ul>')
+            }
+            [void]$sb.Append('</div>')
+        }
+        if ($guide.Then) { [void]$sb.AppendFormat('<p class="dggt">{0}</p>', (& $e $guide.Then)) }
+        [void]$sb.Append('</div>')
+    }
+    [void]$sb.Append('<ol class="dgc">')
     # FIX-15 (D61, C3-03): a diagnosis from an edited or foreign results file may have no causes, or causes that are not objects.
     foreach ($c in @($d.Causes | Where-Object { $null -ne $_ })) {
         if ($c -is [string] -or $c -is [System.ValueType]) { [void]$sb.AppendFormat('<li><div class="dgh"><b>{0}</b></div></li>', (& $e ([string]$c))); continue }

@@ -36,8 +36,8 @@ function Reset-MspkiGuiPkiPage {
     $ui.TxtPkiHierSummary.Text = ''; $ui.TxtPkiTplShowing.Text = ''; $ui.TxtPkiIssuedShowing.Text = ''
     $ui.PkiQuickChip.Visibility = 'Collapsed'
     # GUI-10: without its own text the page says what every waiting page says (and that a run is going on when one is).
-    $ui.TxtPkiEmpty.Text = $(if ($Text) { $Text } else { Get-MspkiGuiWaitText -What 'the CAs and their templates' -Running ($null -ne $g.Run) })
-    $ui.BtnPkiRun.Visibility = $(if (-not $Text -and $null -ne $g.Run) { 'Collapsed' } else { 'Visible' })
+    $ui.TxtPkiEmpty.Text = $(if ($Text) { $Text } else { Get-MspkiGuiWaitText -What 'the CAs and their templates' -Running ($null -ne $g.Run) -Arriving ([bool]$g.WaitArriving) })
+    $ui.BtnPkiRun.Visibility = $(if (-not $Text -and ($null -ne $g.Run -or [bool]$g.WaitArriving)) { 'Collapsed' } else { 'Visible' })
     $ui.PkiEmptyPanel.Visibility = 'Visible'
     $ui.PkiHost.Content = Get-MspkiGuiEmptyPane -Text 'Select a CA or a template to see its details.'
     # GUI-7 Priority 3: the watch-list keeps the user's addresses (their results of the old run go); 'This computer' empties.

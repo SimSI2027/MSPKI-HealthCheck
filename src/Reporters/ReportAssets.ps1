@@ -79,6 +79,12 @@ details.f>summary::-webkit-details-marker{display:none}.f .id{font-family:ui-mon
 .fxcause{border-left:3px solid var(--line);padding-left:10px}.fxrm{color:var(--crit);font-weight:600}.fxrm b{text-transform:uppercase;font-size:12px;letter-spacing:.03em}
 .fxq{border-left-color:var(--line)}.fxq p{color:var(--muted)}
 .dg h4{margin-top:0}.dg p{margin:4px 0}.dgt{font-weight:600}.dgb{color:var(--muted);font-size:12.5px}
+.dgg{margin:10px 0 4px;padding:10px 12px;border-radius:8px;background:var(--panel)}.dgg ul{margin:2px 0 0;padding-left:18px}.dgg li{margin:3px 0}
+.dgg-open{border:1px dashed var(--muted)}
+.dgg-found{border:1px solid var(--line);border-left:4px solid var(--accent)}
+.dggm{display:inline-block;font-size:11.5px;font-weight:600;border-radius:999px;padding:1px 9px;border:1px solid var(--muted);margin-right:6px;white-space:nowrap}
+.dgg-found .dggm{border-color:var(--pass);background:var(--pass-bg)}
+.dggl{margin:8px 0 2px;padding:6px 10px 8px;border:1px solid var(--line);border-radius:6px;background:var(--code)}.dggl p{margin:2px 0 4px}.dggt{font-weight:600;margin-top:8px!important}
 .dgc{margin:8px 0 0;padding-left:20px}.dgc>li{margin:10px 0;padding-bottom:8px;border-bottom:1px dashed var(--line)}.dgc>li:last-child{border-bottom:0}
 .dgh{margin-bottom:2px}.dgl{font-size:11.5px;border-radius:999px;padding:1px 8px;border:1px solid var(--line);color:var(--muted);margin-left:6px;white-space:nowrap}
 .dgl-Mostlikely{color:var(--pass);border-color:var(--pass);background:var(--pass-bg)}.dgl-Likely{color:var(--info);border-color:var(--info)}

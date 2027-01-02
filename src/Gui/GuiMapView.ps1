@@ -661,7 +661,8 @@ function Add-MspkiGuiMapBuildAnimation {
 }
 
 function Set-MspkiGuiHeadlineText {
-    # Puts the Overview headline on screen in its three parts (Split-MspkiGuiHeadline): when the run is from, the short line, the detail.
+    # Puts the Overview headline on screen in its parts (Split-MspkiGuiHeadline): when the run is from, the short line, what follows from
+    # the most urgent action, and the detail.
     param([AllowEmptyString()][string]$Text)
     $ui = $script:MspkiGui.Ui
     $p = Split-MspkiGuiHeadline -Text $Text
@@ -669,6 +670,8 @@ function Set-MspkiGuiHeadlineText {
     $script:MspkiGui.HeadlineText = $Text
     $ui.BannerTitle.Text = [string]$p.Title
     $ui.BannerTitle.ToolTip = $(if ($p.Detail) { $Text } else { $null })
+    # GUI-10: what follows from the most urgent action stands on its own line under the headline.
+    $ui.BannerFollows.Text = [string]$p.Follows; $ui.BannerFollows.Visibility = $(if ($p.Follows) { 'Visible' } else { 'Collapsed' })
     $ui.BannerDetail.ToolTip = $(if ($p.Detail) { [string]$p.Detail } else { $null })
     $ui.BannerDetail.Text = [string]$p.Detail; $ui.BannerDetail.Visibility = $(if ($p.Detail) { 'Visible' } else { 'Collapsed' })
     $ui.BannerAsOf.Text = [string]$p.AsOf; $ui.BannerAsOf.Visibility = $(if ($p.AsOf) { 'Visible' } else { 'Collapsed' })
@@ -689,21 +692,22 @@ function Set-MspkiGuiGlance {
     $show = ($null -ne $Mission -and $null -ne $g.Score -and [bool]$g.Score.HasScore -and $null -ne $Mission.PSObject.Properties['Sure'] -and $null -ne $Mission.Sure)
     $vis = $(if ($show) { 'Visible' } else { 'Collapsed' })
     $ui.LblGlanceSure.Visibility = $vis; $ui.TxtGlanceSure.Visibility = $vis; $ui.LblGlanceUnread.Visibility = $vis
-    $name = [System.Windows.Automation.AutomationProperties]::NameProperty
-    if (-not $show) { $ui.TxtGlanceUnread.Visibility = 'Collapsed'; $ui.BannerDetail.ClearValue($name); return }
+    # The names a screen reader says are set with the automation class's own method.
+    $ap = [System.Windows.Automation.AutomationProperties]
+    if (-not $show) { $ui.TxtGlanceUnread.Visibility = 'Collapsed'; $ap::SetName($ui.BannerDetail, ''); return }
     $sure = [string]$Mission.Sure.Text
     $ui.TxtGlanceSure.Text = $sure
-    $ui.TxtGlanceSure.SetValue($name, ('How sure: ' + $sure))
+    $ap::SetName($ui.TxtGlanceSure, ('How sure: ' + $sure))
     $detail = [string]$ui.BannerDetail.Text
     if ($detail -and [string]$ui.BannerDetail.Visibility -eq 'Visible') {
         $ui.TxtGlanceUnread.Visibility = 'Collapsed'
-        $ui.BannerDetail.SetValue($name, ('Not checked: ' + $detail))
+        $ap::SetName($ui.BannerDetail, ('Not checked: ' + $detail))
     }
     else {
-        $ui.BannerDetail.ClearValue($name)
+        $ap::SetName($ui.BannerDetail, '')
         $unread = [string]$Mission.NotChecked
         $ui.TxtGlanceUnread.Text = $unread
-        $ui.TxtGlanceUnread.SetValue($name, ('Not checked: ' + $unread))
+        $ap::SetName($ui.TxtGlanceUnread, ('Not checked: ' + $unread))
         $ui.TxtGlanceUnread.Visibility = 'Visible'
     }
 }

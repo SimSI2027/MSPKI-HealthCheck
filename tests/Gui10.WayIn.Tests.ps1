@@ -71,6 +71,9 @@ BeforeAll {
             Update-MspkiGuiRunningHero; $r.StopTitleAgain = [string]$ui.BannerTitle.Text
             $g.Run = $null; Set-MspkiGuiBusy -Busy $false; Clear-MspkiGuiResult; Wait-MspkiGuiIdle -Rounds 2
             $r.After = & $waits
+            # ----- a run has ended and its results are being put on the pages -----
+            $g.WaitArriving = $true; Update-MspkiGuiWaitingPage; $r.Arriving = & $waits
+            $g.WaitArriving = $false; Update-MspkiGuiWaitingPage; $r.AfterArriving = & $waits
 
             # ----- the result arrives -----
             $g.MapSync = $true
@@ -103,6 +106,12 @@ BeforeAll {
             # ----- a file opened from disk says the same -----
             Open-MspkiGuiResultsFile -Path $run; [void](Wait-MspkiGuiMapIdle); Wait-MspkiGuiIdle -Rounds 4
             $r.FileSure = [string]$ui.TxtGlanceSure.Text; $r.FileRows = [string]$ui.LblGlanceSure.Visibility
+            # ----- what follows from the most urgent action has a line of its own -----
+            $r.FollowsHidden = [string]$ui.BannerFollows.Visibility
+            $keep = [string]$g.HeadlineText
+            Set-MspkiGuiHeadlineText -Text '3 actions need attention. Most urgent: The CA does not start. 2 of the others follow from it. 1 check was not read: the CA database of 2 CAs.'; Wait-MspkiGuiIdle -Rounds 2
+            $r.FollowsShown = [string]$ui.BannerFollows.Visibility; $r.FollowsText = [string]$ui.BannerFollows.Text; $r.FollowsTitle = [string]$ui.BannerTitle.Text; $r.FollowsDetail = [string]$ui.BannerDetail.Text
+            Set-MspkiGuiHeadlineText -Text $keep
             $win.Close()
             [pscustomobject]$r
         })[-1]
@@ -170,17 +179,39 @@ Describe 'Not checked (Get-MspkiGuiNotCheckedLine)' {
     }
 }
 
-Describe 'The headline keeps "follows from it" with the most urgent action' {
-    It 'so that everything after the title is about what was not read' {
-        $p = Split-MspkiGuiHeadline -Text '3 actions need attention. Most urgent: The CA does not start. 2 of the others follow from it. 1 check was not read: the CA database of 2 CAs.'
-        $p.Title | Should -Be '3 actions need attention. Most urgent: The CA does not start. 2 of the others follow from it.'
-        $p.Detail | Should -Be '1 check was not read: the CA database of 2 CAs.'
-        $q = Split-MspkiGuiHeadline -Text '2 actions need attention. Most urgent: The CA does not start. 1 of the others follows from it.'
-        $q.Title | Should -Match 'follows from it\.$'
-        $q.Detail | Should -Be ''
+Describe 'The pages while the results of a finished run arrive' {
+    It 'the sentence says that they are arriving, and a running run comes first' {
+        Get-MspkiGuiWaitText -What 'the map' -Arriving $true | Should -Be 'The results are arriving. This page shows the map in a moment.'
+        Get-MspkiGuiWaitText -What 'the map' -Running $true -Arriving $true | Should -Match '^The run is in progress'
+    }
+    It 'no page tells the user to run the check that has just finished' {
+        foreach ($k in 'Findings', 'Objects', 'Services', 'Pki', 'Timeline', 'Map', 'Quantum', 'Migration', 'Addresses') {
+            $script:W.Arriving.$k | Should -Match '^The results are arriving' -Because $k
+            $script:W.Arriving.$k | Should -Not -Match 'Run the health check|Run a health check' -Because $k
+            if ($k -eq 'Migration') { $script:W.AfterArriving.$k | Should -Match 'Run the health check, or open an earlier run' } else { $script:W.AfterArriving.$k | Should -Match '^No results yet' -Because $k }
+        }
+        $script:W.Arriving.PkiRun | Should -Be 'Collapsed'; $script:W.Arriving.MigrationRun | Should -Be 'Collapsed'
+        $script:W.AfterArriving.PkiRun | Should -Be 'Visible'; $script:W.AfterArriving.MigrationRun | Should -Be 'Visible'
     }
 }
-
+Describe 'The headline gives "follows from it" a line of its own' {
+    It 'so that the title stays short and everything in the detail is about what was not read' {
+        $p = Split-MspkiGuiHeadline -Text '3 actions need attention. Most urgent: The CA does not start. 2 of the others follow from it. 1 check was not read: the CA database of 2 CAs.'
+        $p.Title | Should -Be '3 actions need attention. Most urgent: The CA does not start.'
+        $p.Follows | Should -Be '2 of the others follow from it.'
+        $p.Detail | Should -Be '1 check was not read: the CA database of 2 CAs.'
+        $q = Split-MspkiGuiHeadline -Text '2 actions need attention. Most urgent: The CA does not start. 1 of the others follows from it.'
+        $q.Follows | Should -Be '1 of the others follows from it.'
+        $q.Detail | Should -Be ''
+        (Split-MspkiGuiHeadline -Text 'Everything checked is healthy.').Follows | Should -Be ''
+    }
+    It 'the window shows it under the headline, and hides the line when nothing follows' {
+        $script:W.FollowsShown | Should -Be 'Visible'; $script:W.FollowsText | Should -Be '2 of the others follow from it.'
+        $script:W.FollowsTitle | Should -Be '3 actions need attention. Most urgent: The CA does not start.'
+        $script:W.FollowsDetail | Should -Be '1 check was not read: the CA database of 2 CAs.'
+        $script:W.FollowsHidden | Should -Be 'Collapsed'
+    }
+}
 Describe 'The window: pages that wait' {
     It 'before a run every page begins with "No results yet" and offers the run' {
         foreach ($k in 'Findings', 'Objects', 'Services', 'Pki', 'Timeline', 'Map', 'Quantum', 'Addresses') { $script:W.Before[$k] | Should -Match '^No results yet' -Because $k }

@@ -512,7 +512,7 @@ function Update-MspkiGuiFilter {
         $ui.TxtGridEmpty.Visibility = 'Visible'
     }
     elseif ($g.Rows.Count -eq 0) {
-        $ui.TxtGridEmpty.Text = $(if ($null -eq $g.Data) { Get-MspkiGuiWaitText -What 'the findings' -Running ($null -ne $g.Run) } else { 'This run has no findings.' })
+        $ui.TxtGridEmpty.Text = $(if ($null -eq $g.Data) { Get-MspkiGuiWaitText -What 'the findings' -Running ($null -ne $g.Run) -Arriving ([bool]$g.WaitArriving) } else { 'This run has no findings.' })
         $ui.TxtGridEmpty.Visibility = 'Visible'
     }
     Update-MspkiGuiFindingsFilterMode
@@ -832,6 +832,13 @@ function Invoke-MspkiGuiPaneCommand {
     if ($Tag -eq 'Copy') { if ($c.CopyText -and (Set-MspkiGuiClipboard -Text $c.CopyText)) { Show-MspkiGuiCopiedMark }; return }
     # GUI-7 Priority 3c (D34): 'Open your watch-list' in the card that explains a listed-address confirmation.
     if ($Tag -eq 'watchlist:') { Show-MspkiGuiWatchList; return }
+    # GUI-10: the one quick look of "Several causes fit" is copied as text, like a check: the user takes the look; nothing here does.
+    if ($Tag -eq 'copylook:') {
+        $look = ''
+        if ($null -ne $c.PSObject.Properties['DiagGuide'] -and $null -ne $c.DiagGuide) { $look = [string]$c.DiagGuide.Look }
+        if ($look -and (Set-MspkiGuiClipboard -Text $look)) { Show-MspkiGuiCopiedMark }
+        return
+    }
     # GUI-2 Part B: "Open fix script" in a finding's fix card. The screen SHOWS the proven script of that catalog entry; nothing is run.
     if ($Tag.StartsWith('fix:')) {
         $fid = [string]$c.Id
@@ -986,11 +993,13 @@ function Clear-MspkiGuiResult {
     <#
     .SYNOPSIS
     Empties every results view (used when a new run starts and before results are loaded) and shows the welcome state.
+    -Arriving: results are about to be put on the pages (the pages say so until theirs are there; GUI-10).
     #>
     [CmdletBinding()]
-    param()
+    param([switch]$Arriving)
     $g = $script:MspkiGui
     $ui = $g.Ui
+    $g.WaitArriving = [bool]$Arriving
     $g.PendingOpen = $null; Clear-MspkiGuiHeadNote -Kind Run
     $g.Data = $null; $g.Summary = $null; $g.Rows = (New-Object 'System.Collections.Generic.List[object]'); $g.View = $null; $g.RowById = @{}; $g.MapPane = $null
     $g.Chips = @()
@@ -1056,6 +1065,9 @@ function Clear-MspkiGuiResult {
     $ui.CountBlock.Visibility = 'Collapsed'
     $ui.TxtOutputPath.Text = (Format-MspkiGuiShownPath -Path $g.OutputRoot)
     $ui.TxtOutputPath.ToolTip = (Format-MspkiGuiShownPath -Path $g.OutputRoot)
+    # GUI-10 (first display): when results are about to be shown, the header gets its summary a few lines later in the same step
+    # and the welcome card is hidden again at once, so neither is worked out here for nothing.
+    if ($Arriving) { return }
     [void](Update-MspkiGuiHeader -Summary $null)
     $c = Get-MspkiGuiContext -Summary $null
     # GUI-8 (D69): the line names the exact right the extra checks need.
@@ -1100,7 +1112,7 @@ function Show-MspkiGuiResult {
         $g.ShowPending = $null; $g.ShowAfterPending = 0
         if ([string]$g.Ui.TxtStage.Text -eq 'Working out the results...') { Set-MspkiGuiState -Text 'Ready. The results on screen were replaced before the earlier ones were shown.' -State Ready }
     }
-    Clear-MspkiGuiResult
+    Clear-MspkiGuiResult -Arriving
     $g.Data = $Data
     $g.CheckState = New-MspkiGuiCheckState -ResultsPath ([string]$Data.ResultsPath) -AllowedRoot $g.OutputRoot
     $findings = @($Data.Findings | Where-Object { $null -ne $_ })
@@ -1155,7 +1167,12 @@ function Show-MspkiGuiResult {
     $ui.PanelResults.Visibility = 'Visible'
 
     # Buttons, folder and notes
-    Update-MspkiGuiReportButton
+    # GUI-10 (first display): in a deferred show the report button and the two planning pages' "follow the results" marks are set in
+    # a later short step ("Overview/offer"), not in this one: they are not part of what the eye reads first, and this step is the
+    # longest of the show. The read-only bar stays here (the line that says why fix scripts are off is never late).
+    $late = ($Defer -and $null -ne $Prepared -and $Generation -gt 0)
+    $loadedNow = [bool]$g.NoteIsLoaded
+    if (-not $late) { Update-MspkiGuiReportButton }
     $where = [string]$Data.OutputFolder
     if (-not $where) { $where = $g.OutputRoot }
     $ui.TxtOutputPath.Text = (Format-MspkiGuiShownPath -Path $where)
@@ -1175,9 +1192,9 @@ function Show-MspkiGuiResult {
     $ui.BtnNoteRun.Visibility = 'Collapsed'
     try { Update-MspkiGuiReadOnlyBar -Loaded ([bool]$g.NoteIsLoaded) -RunInfo $Data.RunInfo } catch { $null = $_ }
     # GUI-8: the Quantum Readiness page follows the results on show (built when it is opened); the Overview's line follows now.
-    try { Set-MspkiGuiQuantumStale -Loaded:([bool]$g.NoteIsLoaded) } catch { $null = $_ }
+    if (-not $late) { try { Set-MspkiGuiQuantumStale -Loaded:$loadedNow } catch { $null = $_ } }
     # MIG-GUI: the planner's page follows the results on show too (emptied here; its servers are asked for in the last step of the show).
-    try { Set-MspkiGuiMigrationStale -Loaded:([bool]$g.NoteIsLoaded) } catch { $null = $_ }
+    if (-not $late) { try { Set-MspkiGuiMigrationStale -Loaded:$loadedNow } catch { $null = $_ } }
     # D-02: an earlier run says so in the headline too ("As of <when>").
     $g.ShownAsOf = ''
     if ([bool]$g.NoteIsLoaded -and $null -ne $Data.RunInfo) { $asOf = ConvertTo-MspkiGuiDateTime -Value $Data.RunInfo.StartedUtc; if ($null -ne $asOf) { $g.ShownAsOf = Format-MspkiGuiTime -Value $asOf } }
@@ -1204,7 +1221,14 @@ function Show-MspkiGuiResult {
             Update-MspkiGuiMission -Data $a[0] -Animate -Prepared $a[1] -Part Rest
             Request-MspkiGuiExplainUpdate
         }
-        Add-MspkiGuiStageStep -Stage 'Overview' -Name offer -Generation $Generation -Step { Request-MspkiGuiTourOffer }
+        Add-MspkiGuiStageStep -Stage 'Overview' -Name offer -Generation $Generation -Argument $loadedNow -Step {
+            param($wasLoaded)
+            # GUI-10: the report button and the two planning pages' marks, moved here from the first step (the lightest step).
+            Update-MspkiGuiReportButton
+            try { Set-MspkiGuiQuantumStale -Loaded:([bool]$wasLoaded) } catch { $null = $_ }
+            try { Set-MspkiGuiMigrationStale -Loaded:([bool]$wasLoaded) } catch { $null = $_ }
+            Request-MspkiGuiTourOffer
+        }
         Add-MspkiGuiStageStep -Stage 'Overview' -Name finish -Generation $Generation -Argument @($After, $Generation) -Step {
             param($a)
             # History (GX8): the run on show changed. Then the end of a live run, and the other pages one by one.
@@ -1841,13 +1865,24 @@ function Update-MspkiGuiWaitingPage {
     if ($null -eq $g -or $null -ne $g.Data) { return }
     $ui = $g.Ui
     $run = ($null -ne $g.Run)
-    $ui.TxtGridEmpty.Text = Get-MspkiGuiWaitText -What 'the findings' -Running $run
-    $ui.TxtObjEmpty.Text = Get-MspkiGuiWaitText -What 'the objects of your PKI' -Running $run
-    $ui.TxtSvcEmpty.Text = Get-MspkiGuiWaitText -What 'the PKI services' -Running $run
-    $ui.TxtPkiEmpty.Text = Get-MspkiGuiWaitText -What 'the CAs and their templates' -Running $run
-    $ui.BtnPkiRun.Visibility = $(if ($run) { 'Collapsed' } else { 'Visible' })
-    $ui.TxtPkiAddrEmptyTitle.Text = $(if ($run) { 'The run is in progress' } else { 'No results yet' })
-    $ui.TxtPkiAddrEmptyText.Text = $(if ($run) { 'This view shows every address of the run when it finishes; the Overview shows the run live.' } else { 'Run the health check, or open an earlier run, to see every address the run found.' })
+    # Results of a finished run are being put on the pages: each page says so until its own are there. Only words are set here (this
+    # runs inside the first step of a show, which must stay short); the pages' own reset has already emptied them.
+    $arr = ((-not $run) -and [bool]$g.WaitArriving)
+    $ui.TxtGridEmpty.Text = Get-MspkiGuiWaitText -What 'the findings' -Running $run -Arriving $arr
+    $ui.TxtObjEmpty.Text = Get-MspkiGuiWaitText -What 'the objects of your PKI' -Running $run -Arriving $arr
+    $ui.TxtSvcEmpty.Text = Get-MspkiGuiWaitText -What 'the PKI services' -Running $run -Arriving $arr
+    $ui.TxtPkiEmpty.Text = Get-MspkiGuiWaitText -What 'the CAs and their templates' -Running $run -Arriving $arr
+    $ui.BtnPkiRun.Visibility = $(if ($run -or $arr) { 'Collapsed' } else { 'Visible' })
+    $ui.TxtPkiAddrEmptyTitle.Text = $(if ($arr) { 'The results are arriving' } elseif ($run) { 'The run is in progress' } else { 'No results yet' })
+    $ui.TxtPkiAddrEmptyText.Text = $(if ($arr) { 'This view shows every address of the run in a moment.' } elseif ($run) { 'This view shows every address of the run when it finishes; the Overview shows the run live.' } else { 'Run the health check, or open an earlier run, to see every address the run found.' })
+    if ($arr) {
+        $ui.TxtTlEmpty.Text = Get-MspkiGuiWaitText -What 'the certificates and CRLs over time' -Arriving $true
+        $ui.TxtMapPageEmpty.Text = Get-MspkiGuiWaitText -What 'the map' -Arriving $true
+        $ui.TxtQrEmptyTitle.Text = 'The results are arriving'; $ui.TxtQrEmptyText.Text = 'This page shows how ready this PKI is for post-quantum cryptography in a moment.'
+        $ui.TxtMgEmptyTitle.Text = 'The results are arriving'; $ui.TxtMgEmptyText.Text = 'This page lists the servers of the run in a moment. It plans and never acts.'
+        $ui.BtnMgEmptyRun.Visibility = 'Collapsed'
+        return
+    }
     try { Show-MspkiGuiTimelineEmpty -Text (Get-MspkiGuiWaitText -What 'the certificates and CRLs over time' -Running $run); $ui.TxtTlAsOf.Text = $(if ($run) { 'Run in progress' } else { 'No run yet' }) } catch { $null = $_ }
     if ($null -ne $g.MapQueue) { try { Show-MspkiGuiMapPageEmpty } catch { $null = $_ } }
     try {
@@ -2136,7 +2171,8 @@ function Move-MspkiGuiPaneToCauses {
     while ($null -ne $sv -and $sv -isnot [System.Windows.Controls.ScrollViewer]) { $sv = [System.Windows.Media.VisualTreeHelper]::GetParent($sv) }
     if ($null -eq $sv) { return }
     $top = $target.TransformToAncestor($sv).Transform((New-Object System.Windows.Point(0, 0))).Y
-    $sv.ScrollToVerticalOffset([math]::Max(0, $sv.VerticalOffset + $top - 36))
+    # GUI-10: the target is the block that begins with the answer card (its own top margin is the space above it).
+    $sv.ScrollToVerticalOffset([math]::Max(0, $sv.VerticalOffset + $top))
 }
 
 function Add-MspkiGuiPendingOpen {

@@ -477,11 +477,16 @@ function Get-MspkiGuiNextAction {
     # F-37: when no domain controller answered, "no DC could be found" and "a DC did not answer" are one cause, and the run observed it.
     $noDc = @('DIRECTORY_UNAVAILABLE', 'DC_NOT_FOUND')
     $groups = [ordered]@{}
+    # GUI-10: how many of these findings have a cause that this run found (the engine's conclusion), counted here because every
+    # diagnosis is read here anyway; "How sure" on the Overview is built from this count (Get-MspkiGuiSureLine).
+    $tNeed = 0; $tFound = 0; $tUnsaid = 0
     foreach ($f in @($Findings | Where-Object { $null -ne $_ })) {
         $st = [string]$f.Status
         if (-not $weight.ContainsKey($st)) { continue }
         $d = $null
         try { $d = Get-MspkiFindingDiagnosis -Finding $f } catch { $d = $null }
+        $tNeed++
+        if ($null -ne $d -and $null -eq $d.PSObject.Properties['Conclusion']) { $tUnsaid++ } elseif ($null -ne $d -and [string]$d.Conclusion -in @('Known', 'SeveralSeen')) { $tFound++ }
         # D-21: a finding without a knowledge topic joins the others of its category and status ("22 AIA addresses failing"), never one action each.
         $key = $(if ($null -ne $d -and $d.Topic) { 'topic:' + $d.Topic } else { 'plain:{0}:{1}' -f [string]$f.Category, $st })
         if (-not $AdRead -and $null -ne $d -and $noDc -contains [string]$d.Topic) { $key = 'topic:DIRECTORY_UNAVAILABLE' }
@@ -555,7 +560,7 @@ function Get-MspkiGuiNextAction {
         $a.RowTip = 'It follows from "{0}". Repair action {1} first, then run the check again.{2}{3}' -f $r.Title, $r.Rank, [Environment]::NewLine, $a.RowTip
         $a.AccessibleName = '{0}. {1}: {2}' -f $a.Title, $a.Verdict, $a.VerdictWhy
     }
-    return [pscustomobject]@{ Total = $sorted.Count; Items = @($sorted | Select-Object -First $Max) }
+    return [pscustomobject]@{ Total = $sorted.Count; Items = @($sorted | Select-Object -First $Max); Sure = [pscustomobject]@{ Total = $tNeed; Found = $tFound; Unsaid = $tUnsaid } }
 }
 
 function Get-MspkiGuiActionRoot {
@@ -619,7 +624,7 @@ function Get-MspkiGuiMissionData {
         Completed = $completed; HasCa = $hasCa; AdRead = $adRead; AdIssue = $adIssue; Coverage = $coverage; Score = $score; Actions = $actions
         Status = $status; HasMap = $hasMap; UnreadCa = (Get-MspkiGuiUnreadCa -Findings $findings); MapSubtitle = (Get-MspkiGuiMapSubtitle -Data $Data)
         # GUI-10: "How sure" and "Not checked", the two named lines under the headline.
-        Sure = (Get-MspkiGuiSureLine -Findings $findings); NotChecked = (Get-MspkiGuiNotCheckedLine -Score $score -Coverage $coverage -Completed $completed)
+        Sure = (Get-MspkiGuiSureLine -Findings $findings -Tally $(if ($null -ne $actions -and $null -ne $actions.PSObject.Properties['Sure']) { $actions.Sure } else { $null })); NotChecked = (Get-MspkiGuiNotCheckedLine -Score $score -Coverage $coverage -Completed $completed)
     }
 }
 
@@ -631,8 +636,11 @@ function Get-MspkiGuiSureLine {
     nothing. Returns Total, Found, Open and the sentence. Pure.
     #>
     [CmdletBinding()]
-    param([AllowEmptyCollection()][object[]]$Findings = @())
+    param([AllowEmptyCollection()][object[]]$Findings = @(),
+        # The count that Get-MspkiGuiNextAction made while it read the same diagnoses (Total, Found, Unsaid): nothing is read twice.
+        [AllowNull()]$Tally = $null)
     $need = 0; $found = 0; $unsaid = 0
+    if ($null -ne $Tally) { $need = [int]$Tally.Total; $found = [int]$Tally.Found; $unsaid = [int]$Tally.Unsaid; $Findings = @() }
     foreach ($f in @($Findings)) {
         if ($null -eq $f -or [string]$f.Status -notin @('Critical', 'Fail', 'Error', 'Warning')) { continue }
         $need++
@@ -790,6 +798,15 @@ function Get-MspkiGuiAreaNote {
     return $t
 }
 
+# The patterns of Split-MspkiGuiHeadline, built once when the file is loaded (not during the first show of a result, where every
+# millisecond on the window's thread counts).
+$script:MspkiGuiHeadlineRx = @{
+    AsOf    = New-Object System.Text.RegularExpressions.Regex('^(As of .+? UTC|As of [^:]+): (.+)$', [System.Text.RegularExpressions.RegexOptions]::Singleline)
+    Urgent  = New-Object System.Text.RegularExpressions.Regex('^(.*?Most urgent: .*?\.)(?=\s+[A-Z0-9]|\s*$)\s*(.*)$', [System.Text.RegularExpressions.RegexOptions]::Singleline)
+    First   = New-Object System.Text.RegularExpressions.Regex('^(.+?[.!?])(?=\s+[A-Z0-9])\s+(.*)$', [System.Text.RegularExpressions.RegexOptions]::Singleline)
+    Follows = New-Object System.Text.RegularExpressions.Regex('^(\d+ of the others follows? from it\.)\s*(.*)$', [System.Text.RegularExpressions.RegexOptions]::Singleline)
+}
+
 function Split-MspkiGuiHeadline {
     <#
     .SYNOPSIS
@@ -799,17 +816,21 @@ function Split-MspkiGuiHeadline {
     #>
     [CmdletBinding()]
     param([AllowEmptyString()][AllowNull()][string]$Text)
-    $out = [ordered]@{ AsOf = ''; Title = ''; Detail = '' }
+    $out = [ordered]@{ AsOf = ''; Title = ''; Follows = ''; Detail = '' }
     $t = ([string]$Text).Trim()
     if (-not $t) { return [pscustomobject]$out }
-    $m = [regex]::Match($t, '^(As of .+? UTC|As of [^:]+): (.+)$', [System.Text.RegularExpressions.RegexOptions]::Singleline)
+    $rx = $script:MspkiGuiHeadlineRx
+    $m = $rx.AsOf.Match($t)
     if ($m.Success) { $out.AsOf = $m.Groups[1].Value; $t = $m.Groups[2].Value.Trim() }
     # The headline ends with the most urgent action; without one, with the first sentence.
     # A sentence may begin with a number ("1 check needs an administrator: ...").
-    # GUI-10: "2 of the others follow from it." is about the most urgent action and stays with it; what follows is what was not read.
-    $m = [regex]::Match($t, '^(.*?Most urgent: .*?\.(?:\s+\d+ of the others follows? from it\.)?)(?=\s+[A-Z0-9]|\s*$)\s*(.*)$', [System.Text.RegularExpressions.RegexOptions]::Singleline)
-    if (-not $m.Success) { $m = [regex]::Match($t, '^(.+?[.!?])(?=\s+[A-Z0-9])\s+(.*)$', [System.Text.RegularExpressions.RegexOptions]::Singleline) }
+    $m = $rx.Urgent.Match($t)
+    if (-not $m.Success) { $m = $rx.First.Match($t) }
     if ($m.Success) { $out.Title = $m.Groups[1].Value.Trim(); $out.Detail = $m.Groups[2].Value.Trim() } else { $out.Title = $t }
+    # GUI-10: "2 of the others follow from it." is about the most urgent action, not about what was not read: a part of its own
+    # (Follows), shown on the line under the headline, so that the detail holds only what the run did not check.
+    $fm = $rx.Follows.Match([string]$out.Detail)
+    if ($fm.Success) { $out.Follows = $fm.Groups[1].Value; $out.Detail = $fm.Groups[2].Value.Trim() }
     if ($out.Title) { $out.Title = $out.Title.Substring(0, 1).ToUpperInvariant() + $out.Title.Substring(1) }
     return [pscustomobject]$out
 }
