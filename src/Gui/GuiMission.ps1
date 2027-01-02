@@ -618,7 +618,66 @@ function Get-MspkiGuiMissionData {
     return [pscustomobject][ordered]@{
         Completed = $completed; HasCa = $hasCa; AdRead = $adRead; AdIssue = $adIssue; Coverage = $coverage; Score = $score; Actions = $actions
         Status = $status; HasMap = $hasMap; UnreadCa = (Get-MspkiGuiUnreadCa -Findings $findings); MapSubtitle = (Get-MspkiGuiMapSubtitle -Data $Data)
+        # GUI-10: "How sure" and "Not checked", the two named lines under the headline.
+        Sure = (Get-MspkiGuiSureLine -Findings $findings); NotChecked = (Get-MspkiGuiNotCheckedLine -Score $score -Coverage $coverage -Completed $completed)
     }
+}
+
+function Get-MspkiGuiSureLine {
+    <#
+    .SYNOPSIS
+    GUI-10: "How sure" on the Overview. Of the findings that need attention (the same ones "What to do next" counts), for how many the
+    engine concluded that this run found the cause, and for how many it did not. It only counts the engine's conclusions; it decides
+    nothing. Returns Total, Found, Open and the sentence. Pure.
+    #>
+    [CmdletBinding()]
+    param([AllowEmptyCollection()][object[]]$Findings = @())
+    $need = 0; $found = 0; $unsaid = 0
+    foreach ($f in @($Findings)) {
+        if ($null -eq $f -or [string]$f.Status -notin @('Critical', 'Fail', 'Error', 'Warning')) { continue }
+        $need++
+        $d = $null
+        try { $d = Get-MspkiFindingDiagnosis -Finding $f } catch { $d = $null }
+        if ($null -ne $d -and $null -eq $d.PSObject.Properties['Conclusion']) { $unsaid++; continue }
+        if ($null -ne $d -and [string]$d.Conclusion -in @('Known', 'SeveralSeen')) { $found++ }
+    }
+    $open = $need - $found
+    $text = ''
+    if ($need -eq 0) { $text = 'No check of this run failed or warned, so there is no cause to find.' }
+    elseif ($unsaid -eq $need) { $text = 'This results file was written by an older version: it lists probable causes, and does not say which of them a run proved.' }
+    elseif ($open -eq 0) { $text = $(if ($need -eq 1) { 'This run found the cause of the one finding that needs attention.' } else { 'This run found the cause of all {0} findings that need attention.' -f $need }) }
+    elseif ($found -eq 0) {
+        $text = $(if ($need -eq 1) { 'Several causes fit for the one finding that needs attention, so no cause is proven yet. One quick look decides; the finding names it.' }
+                  else { 'Several causes fit for each of the {0} findings that need attention, so no cause is proven yet. One quick look decides each; the finding names it.' -f $need })
+    }
+    else {
+        $text = 'This run found the cause of {0} of the {1} findings that need attention. For the other {2} the cause is not proven: several causes fit, and one quick look decides{3}.' -f $found, $need, $open, $(if ($open -eq 1) { '' } else { ' each' })
+    }
+    return [pscustomobject][ordered]@{ Total = $need; Found = $found; Open = $open; Text = $text }
+}
+
+function Get-MspkiGuiNotCheckedLine {
+    <#
+    .SYNOPSIS
+    GUI-10: "Not checked" on the Overview, when the headline itself does not name what was not read: "Nothing" only when the run's
+    coverage says that every check ran; otherwise what the score already says about its gaps. Pure.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param($Score = $null, $Coverage = $null, [bool]$Completed = $true)
+    if (-not $Completed) { return 'The run did not finish, so everything after the point where it stopped was not checked.' }
+    if ($null -eq $Coverage) { return 'This results file does not say which checks ran.' }
+    $orLower = ($null -ne $Score -and $null -ne $Score.PSObject.Properties['OrLower'] -and [bool]$Score.OrLower)
+    if ([string]$Coverage.State -eq 'Full' -and -not $orLower) {
+        $n = 0; if ($null -ne $Coverage.PSObject.Properties['ChecksTotal']) { $n = [int]$Coverage.ChecksTotal }
+        if ($n -gt 0) { return ('Nothing: all {0} checks of this run ran.' -f $n) }
+        return 'Nothing: every check of this run ran.'
+    }
+    $t = ''
+    if ($null -ne $Score -and $null -ne $Score.PSObject.Properties['PartialText']) { $t = ([string]$Score.PartialText -replace '^Partial( score)?[:.]\s*', '').Trim() }
+    if (-not $t -and $null -ne $Coverage.PSObject.Properties['Text']) { $t = ([string]$Coverage.Text).Trim() }
+    if (-not $t) { return 'Not every check ran. Discovery coverage, further down, lists what was not read.' }
+    return ($t.Substring(0, 1).ToUpperInvariant() + $t.Substring(1))
 }
 
 function Get-MspkiGuiUnreadCa {
@@ -747,7 +806,8 @@ function Split-MspkiGuiHeadline {
     if ($m.Success) { $out.AsOf = $m.Groups[1].Value; $t = $m.Groups[2].Value.Trim() }
     # The headline ends with the most urgent action; without one, with the first sentence.
     # A sentence may begin with a number ("1 check needs an administrator: ...").
-    $m = [regex]::Match($t, '^(.*?Most urgent: .*?\.)(?=\s+[A-Z0-9]|\s*$)\s*(.*)$', [System.Text.RegularExpressions.RegexOptions]::Singleline)
+    # GUI-10: "2 of the others follow from it." is about the most urgent action and stays with it; what follows is what was not read.
+    $m = [regex]::Match($t, '^(.*?Most urgent: .*?\.(?:\s+\d+ of the others follows? from it\.)?)(?=\s+[A-Z0-9]|\s*$)\s*(.*)$', [System.Text.RegularExpressions.RegexOptions]::Singleline)
     if (-not $m.Success) { $m = [regex]::Match($t, '^(.+?[.!?])(?=\s+[A-Z0-9])\s+(.*)$', [System.Text.RegularExpressions.RegexOptions]::Singleline) }
     if ($m.Success) { $out.Title = $m.Groups[1].Value.Trim(); $out.Detail = $m.Groups[2].Value.Trim() } else { $out.Title = $t }
     if ($out.Title) { $out.Title = $out.Title.Substring(0, 1).ToUpperInvariant() + $out.Title.Substring(1) }

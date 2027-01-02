@@ -528,9 +528,11 @@ function Get-MspkiGuiQuantumView {
     only changes the words: the page has no fix scripts in any case (D53). Pure.
     #>
     [CmdletBinding()]
-    param([AllowNull()]$Data, [switch]$ReadOnly)
+    param([AllowNull()]$Data, [switch]$ReadOnly, [switch]$Running)
     $note = 'Planning information. It never changes the PKI score or the exit code, and it has no fix scripts.'
-    $o = [ordered]@{ State = 'NoRun'; EmptyTitle = 'No results yet'; EmptyText = 'Run the health check to see how ready this PKI is for post-quantum cryptography: every CA certificate against the 2030 and 2035 dates, one fact per hierarchy and what to plan next.'
+    $what = 'how ready this PKI is for post-quantum cryptography: every CA certificate against the 2030 and 2035 dates, one fact per hierarchy and what to plan next'
+    $o = [ordered]@{ State = 'NoRun'; EmptyTitle = $(if ($Running) { 'The run is in progress' } else { 'No results yet' })
+        EmptyText = $(if ($Running) { 'This page shows {0}, when the run finishes. The Overview shows the run live.' -f $what } else { 'Run the health check, or open an earlier run, to see {0}.' -f $what })
         Note = $note; Headline = ''; Summary = ''; Stage = $null; Timeline = $null; Hierarchies = @(); Inventory = $null; Cards = $null; Coverage = $null; Classes = @(); CanExport = $false; Model = $null }
     if ($null -eq $Data) { return [pscustomobject]$o }
     $inv = $null; if ($null -ne $Data.PSObject.Properties['Inventory']) { $inv = $Data.Inventory }

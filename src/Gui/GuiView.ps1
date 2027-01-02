@@ -308,6 +308,19 @@ function Get-MspkiGuiCauseHeading {
     }
 }
 
+function Get-MspkiGuiWaitText {
+    <#
+    .SYNOPSIS
+    One voice for a page that has nothing to show yet (GUI-10): before the first run it says what to do; while a run is going on it says
+    that, and never tells the user to start what is already running. -What names what the page shows ("the map"). Pure.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory = $true)][string]$What, [bool]$Running = $false)
+    if ($Running) { return ('The run is in progress. This page shows {0} when it finishes; the Overview shows the run live.' -f $What) }
+    return ('No results yet. Run the health check, or open an earlier run, to see {0}.' -f $What)
+}
+
 function ConvertTo-MspkiGuiDiagnosisView {
     <#
     .SYNOPSIS

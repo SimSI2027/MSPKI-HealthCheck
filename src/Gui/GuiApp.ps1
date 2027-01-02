@@ -512,7 +512,7 @@ function Update-MspkiGuiFilter {
         $ui.TxtGridEmpty.Visibility = 'Visible'
     }
     elseif ($g.Rows.Count -eq 0) {
-        $ui.TxtGridEmpty.Text = 'There are no findings yet. Run a health check, or open an earlier results.json.'
+        $ui.TxtGridEmpty.Text = $(if ($null -eq $g.Data) { Get-MspkiGuiWaitText -What 'the findings' -Running ($null -ne $g.Run) } else { 'This run has no findings.' })
         $ui.TxtGridEmpty.Visibility = 'Visible'
     }
     Update-MspkiGuiFindingsFilterMode
@@ -1015,7 +1015,6 @@ function Clear-MspkiGuiResult {
     $ui.FltObjType.ItemsSource = @('All'); $ui.FltObjType.SelectedIndex = 0
     $ui.ChkObjAttention.IsChecked = $false
     $ui.TxtObjShowing.Text = ''
-    $ui.TxtObjEmpty.Text = 'There are no objects yet. Run a health check, or open an earlier results.json.'
     $ui.TxtObjEmpty.Visibility = 'Visible'
     foreach ($n in @('KpiList', 'TileList', 'SevTileList', 'CaList', 'CoverageList', 'CoverageOkList', 'ActionList')) { $ui[$n].ItemsSource = $null }
     if ($null -ne $g.Storyboard) { try { $g.Storyboard.Stop($ui.PanelResults); $g.Storyboard.Remove($ui.PanelResults) } catch { $null = $_ } }
@@ -1033,7 +1032,6 @@ function Clear-MspkiGuiResult {
     $ui.TxtShowing.Text = ''
     $ui.TxtTabFindings.Text = ''
     $ui.TxtMapCount.Text = ''
-    $ui.TxtGridEmpty.Text = 'There are no findings yet. Run a health check, or open an earlier results.json.'
     $ui.TxtGridEmpty.Visibility = 'Visible'
     $ui.FltText.Text = ''
     foreach ($n in @('FltSeverity', 'FltCategory', 'FltConfidence')) { $ui[$n].ItemsSource = @('All'); $ui[$n].SelectedIndex = 0 }
@@ -1050,6 +1048,9 @@ function Clear-MspkiGuiResult {
     if ($null -ne $g.MapQueue) { Reset-MspkiGuiMapPage }
     Reset-MspkiGuiTimelinePage
     Reset-MspkiGuiHistoryPage
+    # GUI-10: every page that waits says the same, and says that a run is going on when one is.
+    Set-MspkiGuiGlance -Mission $null
+    Update-MspkiGuiWaitingPage
     # D-35: no count before the first result.
     $ui.TxtCount.Text = ''
     $ui.CountBlock.Visibility = 'Collapsed'
@@ -1824,6 +1825,36 @@ function Request-MspkiGuiCancel {
     if ($null -eq $g.Run.CancelRequested) { $g.Run.CancelRequested = [DateTime]::Now }
     $g.Ui.BtnCancel.IsEnabled = $false
     Set-MspkiGuiState -Text 'Cancelling... waiting for the current step to finish (a few seconds at most).' -State Warn
+    # GUI-10: the hero says it too, at once (the next timer tick keeps it).
+    try { Update-MspkiGuiRunningHero } catch { $null = $_ }
+}
+
+function Update-MspkiGuiWaitingPage {
+    <#
+    .SYNOPSIS
+    GUI-10: what every page says while it has no results: before a run, what to do; while a run is going on, that it is going on (one
+    voice, Get-MspkiGuiWaitText). Called when the results are cleared and when a run starts or ends; does nothing while results are on show.
+    #>
+    [CmdletBinding()]
+    param()
+    $g = $script:MspkiGui
+    if ($null -eq $g -or $null -ne $g.Data) { return }
+    $ui = $g.Ui
+    $run = ($null -ne $g.Run)
+    $ui.TxtGridEmpty.Text = Get-MspkiGuiWaitText -What 'the findings' -Running $run
+    $ui.TxtObjEmpty.Text = Get-MspkiGuiWaitText -What 'the objects of your PKI' -Running $run
+    $ui.TxtSvcEmpty.Text = Get-MspkiGuiWaitText -What 'the PKI services' -Running $run
+    $ui.TxtPkiEmpty.Text = Get-MspkiGuiWaitText -What 'the CAs and their templates' -Running $run
+    $ui.BtnPkiRun.Visibility = $(if ($run) { 'Collapsed' } else { 'Visible' })
+    $ui.TxtPkiAddrEmptyTitle.Text = $(if ($run) { 'The run is in progress' } else { 'No results yet' })
+    $ui.TxtPkiAddrEmptyText.Text = $(if ($run) { 'This view shows every address of the run when it finishes; the Overview shows the run live.' } else { 'Run the health check, or open an earlier run, to see every address the run found.' })
+    try { Show-MspkiGuiTimelineEmpty -Text (Get-MspkiGuiWaitText -What 'the certificates and CRLs over time' -Running $run); $ui.TxtTlAsOf.Text = $(if ($run) { 'Run in progress' } else { 'No run yet' }) } catch { $null = $_ }
+    if ($null -ne $g.MapQueue) { try { Show-MspkiGuiMapPageEmpty } catch { $null = $_ } }
+    try {
+        $empty = Get-MspkiGuiQuantumView -Data $null -Running:$run
+        $ui.TxtQrEmptyTitle.Text = [string]$empty.EmptyTitle; $ui.TxtQrEmptyText.Text = [string]$empty.EmptyText
+    } catch { $null = $_ }
+    try { Show-MspkiGuiMigrationEmpty } catch { $null = $_ }
 }
 
 function Start-MspkiGuiRun {
@@ -1878,6 +1909,7 @@ function Start-MspkiGuiRun {
         return
     }
     Set-MspkiGuiBusy -Busy $true
+    Update-MspkiGuiWaitingPage
     $ui.Progress.Visibility = 'Visible'
     $g.Timer.Start()
 }

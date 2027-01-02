@@ -337,6 +337,10 @@ An optional Fix mode (remediation, off by default, a separate module) is being d
   the same rules (no default templates, empty template list, exports before and after, nothing left). No existing CA is moved.
 - **D118. DIR-2.** A live directory cycle for the removal scripts whose text changes (RP-37 to RP-41), with test objects only, exported before and equal after.
 
+### Owner decision of 2027-01-01 (standing; given for session GUI-10; design in `docs/GUI-10.md`)
+- **D119. The learning path is part of the product** (education beside enterprise quality). It never changes the score or the exit code,
+  and it teaches only what a public source confirms.
+
 ## Hard rules (never break these)
 1. **The scan engine is read-only. The only exception is the Remediation module, which acts only when the user has turned on Fix
    mode and confirmed one specific fix.** The scan engine never installs, enrolls, requests, revokes, publishes, restarts, repairs or

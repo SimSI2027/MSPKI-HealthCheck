@@ -11,7 +11,7 @@ $script:MspkiGuiPkiAddrHead = @('Address', 'Kind', 'Result', 'Contacted', 'DNS',
 function Reset-MspkiGuiPkiPage {
     # Forgets what the page showed (a new run starts, or another results file is about to be shown) and shows the empty state.
     [CmdletBinding()]
-    param([string]$Text = 'There are no results yet. Run a health check, or open an earlier results.json.')
+    param([string]$Text = '')
     $g = $script:MspkiGui
     $ui = $g.Ui
     if ($null -eq $ui -or $null -eq $ui.PkiHierList) { return }
@@ -35,8 +35,9 @@ function Reset-MspkiGuiPkiPage {
     finally { $g.PkiSilent = $false }
     $ui.TxtPkiHierSummary.Text = ''; $ui.TxtPkiTplShowing.Text = ''; $ui.TxtPkiIssuedShowing.Text = ''
     $ui.PkiQuickChip.Visibility = 'Collapsed'
-    $ui.TxtPkiEmpty.Text = $Text
-    $ui.BtnPkiRun.Visibility = 'Visible'
+    # GUI-10: without its own text the page says what every waiting page says (and that a run is going on when one is).
+    $ui.TxtPkiEmpty.Text = $(if ($Text) { $Text } else { Get-MspkiGuiWaitText -What 'the CAs and their templates' -Running ($null -ne $g.Run) })
+    $ui.BtnPkiRun.Visibility = $(if (-not $Text -and $null -ne $g.Run) { 'Collapsed' } else { 'Visible' })
     $ui.PkiEmptyPanel.Visibility = 'Visible'
     $ui.PkiHost.Content = Get-MspkiGuiEmptyPane -Text 'Select a CA or a template to see its details.'
     # GUI-7 Priority 3: the watch-list keeps the user's addresses (their results of the old run go); 'This computer' empties.
@@ -198,8 +199,9 @@ function Update-MspkiGuiPkiAddressFilter {
     else {
         if ($populated) { $ui.TxtPkiAddrEmptyTitle.Text = 'No address matches'; $ui.TxtPkiAddrEmptyText.Text = 'No address of this run matches the search and the filters.'; $ui.BtnPkiAddrEmptyClear.Visibility = 'Visible' }
         else {
-            $ui.TxtPkiAddrEmptyTitle.Text = $(if ($null -ne $v) { [string]$v.EmptyTitle } else { 'There are no results yet' })
-            $ui.TxtPkiAddrEmptyText.Text = $(if ($null -ne $v) { [string]$v.EmptyText } else { 'Run a health check, or open an earlier results.json.' })
+            $running = ($null -ne $g.Run)
+            $ui.TxtPkiAddrEmptyTitle.Text = $(if ($null -ne $v) { [string]$v.EmptyTitle } elseif ($running) { 'The run is in progress' } else { 'No results yet' })
+            $ui.TxtPkiAddrEmptyText.Text = $(if ($null -ne $v) { [string]$v.EmptyText } elseif ($running) { 'This view shows every address of the run when it finishes; the Overview shows the run live.' } else { 'Run the health check, or open an earlier run, to see every address the run found.' })
             $ui.BtnPkiAddrEmptyClear.Visibility = 'Collapsed'
         }
         $ui.PkiAddrEmpty.Visibility = 'Visible'

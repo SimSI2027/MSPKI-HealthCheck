@@ -463,8 +463,8 @@ function Show-MspkiGuiMapPageEmpty {
     $ui.MiniMap.Visibility = 'Collapsed'
     $ui.MapZoomBar.Visibility = 'Collapsed'
     $filtered = ($null -ne $g.MapPageModel -and $g.MapPageModel.Filtered)
-    $ui.TxtMapPageEmpty.Text = $(if ($null -ne $g.Run) { 'The map appears here when the run finishes. Until then the Overview shows it building live.' }
-        elseif ($null -eq $g.Data) { 'Run the health check, or open an earlier run, to see the map.' }
+    $ui.TxtMapPageEmpty.Text = $(if ($null -ne $g.Run) { Get-MspkiGuiWaitText -What 'the map' -Running $true }
+        elseif ($null -eq $g.Data) { Get-MspkiGuiWaitText -What 'the map' }
         elseif ($null -eq $g.Index) { 'These results were written by an older version of the tool, without the object graph, so there is no map. The tree view still lists everything; run the health check again to see the map.' }
         elseif ($filtered) { 'Nothing on the map matches these filters.' }
         else { 'This run found no CA certificate or published address to draw.' })

@@ -862,7 +862,7 @@ function Get-MspkiGuiMigrationEmptyState {
     #>
     [CmdletBinding()]
     param([bool]$HasData = $false, [bool]$Running = $false, [bool]$ListReady = $false, [int]$Servers = 0, [AllowEmptyString()][string]$Error = '')
-    if ($Running) { return [pscustomobject]@{ Title = 'The planner is ready when the run finishes'; Text = 'A plan is built from what a finished run read. The Run log page shows the run live.'; Action = '' } }
+    if ($Running) { return [pscustomobject]@{ Title = 'The run is in progress'; Text = 'This page plans the move of a PKI server from what a finished run read: choose a server here when it finishes. The Overview shows the run live. The page plans and never acts.'; Action = '' } }
     if (-not $HasData) { return [pscustomobject]@{ Title = 'Plan the move of a PKI server'; Text = 'Run the health check, or open an earlier run. Then choose one of the PKI servers the run found: this page says whether it can be moved, what depends on it and, step by step, how. It plans and never acts: nothing is changed and no command is run.'; Action = 'Run' } }
     if ($Error) { return [pscustomobject]@{ Title = 'The servers of this run could not be listed'; Text = $Error; Action = '' } }
     if (-not $ListReady) { return [pscustomobject]@{ Title = 'Reading the servers of this run'; Text = 'One moment: the list is being put together.'; Action = '' } }

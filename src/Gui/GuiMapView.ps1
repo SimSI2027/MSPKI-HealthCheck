@@ -674,6 +674,40 @@ function Set-MspkiGuiHeadlineText {
     $ui.BannerAsOf.Text = [string]$p.AsOf; $ui.BannerAsOf.Visibility = $(if ($p.AsOf) { 'Visible' } else { 'Collapsed' })
 }
 
+function Set-MspkiGuiGlance {
+    <#
+    .SYNOPSIS
+    GUI-10: the two named lines under the Overview's headline, "How sure" and "Not checked". They are shown with a scored result and
+    hidden before and during a run and when the run has no score (the headline then says why). "Not checked" is the rest of the headline
+    when it names what was not read; otherwise the mission's own sentence. Words only: the numbers are the engine's conclusions.
+    #>
+    [CmdletBinding()]
+    param([AllowNull()]$Mission = $null)
+    $g = $script:MspkiGui
+    $ui = $g.Ui
+    if ($null -eq $ui.LblGlanceSure) { return }
+    $show = ($null -ne $Mission -and $null -ne $g.Score -and [bool]$g.Score.HasScore -and $null -ne $Mission.PSObject.Properties['Sure'] -and $null -ne $Mission.Sure)
+    $vis = $(if ($show) { 'Visible' } else { 'Collapsed' })
+    $ui.LblGlanceSure.Visibility = $vis; $ui.TxtGlanceSure.Visibility = $vis; $ui.LblGlanceUnread.Visibility = $vis
+    $name = [System.Windows.Automation.AutomationProperties]::NameProperty
+    if (-not $show) { $ui.TxtGlanceUnread.Visibility = 'Collapsed'; $ui.BannerDetail.ClearValue($name); return }
+    $sure = [string]$Mission.Sure.Text
+    $ui.TxtGlanceSure.Text = $sure
+    $ui.TxtGlanceSure.SetValue($name, ('How sure: ' + $sure))
+    $detail = [string]$ui.BannerDetail.Text
+    if ($detail -and [string]$ui.BannerDetail.Visibility -eq 'Visible') {
+        $ui.TxtGlanceUnread.Visibility = 'Collapsed'
+        $ui.BannerDetail.SetValue($name, ('Not checked: ' + $detail))
+    }
+    else {
+        $ui.BannerDetail.ClearValue($name)
+        $unread = [string]$Mission.NotChecked
+        $ui.TxtGlanceUnread.Text = $unread
+        $ui.TxtGlanceUnread.SetValue($name, ('Not checked: ' + $unread))
+        $ui.TxtGlanceUnread.Visibility = 'Visible'
+    }
+}
+
 function Update-MspkiGuiMission {
     <#
     .SYNOPSIS
@@ -702,6 +736,7 @@ function Update-MspkiGuiMission {
     Update-MspkiGuiActionView -Actions $g.Actions
     # The headline: one sentence that answers "is my PKI healthy?" (journey J2).
     Set-MspkiGuiHeadlineText -Text (Get-MspkiGuiHeadline -Health $(if ($null -ne $g.Summary) { $g.Summary.Health } else { $null }) -Actions $g.Actions -Score $g.Score -Completed ([bool]$m.Completed) -HasCa ([bool]$m.HasCa) -AsOf ([string]$g.ShownAsOf) -AdRead ([bool]$m.AdRead) -UnreadCa $m.UnreadCa -AdIssue ([string]$m.AdIssue) -Coverage $g.Coverage)
+    Set-MspkiGuiGlance -Mission $m
     $status = $m.Status
     # The map is computed by the background map worker (GuiMapPage.ps1); a new generation drops anything still pending for the last results.
     Reset-MspkiGuiMapPage
@@ -819,8 +854,17 @@ function Update-MspkiGuiRunningHero {
     $ui.TxtScore.Opacity = 1
     $ui.TxtScore.Text = '{0:0}%' -f $pct
     $ui.TxtScoreOf.Text = 'checked'
-    Set-MspkiGuiHeadlineText -Text 'Checking your PKI'
-    $ui.BannerText.Text = 'Nothing is changed. The map below builds as objects are found; the score and what to do next appear when the run finishes.'
+    # GUI-10: after Cancel the run ends in order (the current step finishes and what was found is written). The hero says so, where
+    # the user looks, not only the status line.
+    if ($null -ne $g.Run -and $null -ne $g.Run.CancelRequested) {
+        Set-MspkiGuiHeadlineText -Text 'Stopping the run'
+        $ui.BannerText.Text = 'What was found so far is being saved. The current step finishes first; this takes a few seconds, and then the partial results are shown here.'
+        if ([string]$ui.ScoreBand.ToolTip -ne 'The run is stopping.') { $ui.ScoreBand.Content = New-MspkiGuiPill -Text 'Stopping' -Tone Warn -Code 0xE7BA; $ui.ScoreBand.ToolTip = 'The run is stopping.' }
+    }
+    else {
+        Set-MspkiGuiHeadlineText -Text 'Checking your PKI'
+        $ui.BannerText.Text = 'Nothing is changed. The map below builds as objects are found; the score and what to do next appear when the run finishes.'
+    }
     $ui.TxtRunStage.Text = [string]$ui.TxtStage.Text
     $found = ''
     if ($null -ne $g.Live) { $found = Get-MspkiGuiLiveFoundText -State $g.Live }
@@ -856,6 +900,7 @@ function Enter-MspkiGuiRunningMode {
     $ui.ScoreBand.ToolTip = 'The run is in progress.'
     $ui.ScorePartial.Visibility = 'Collapsed'
     $ui.TxtScoreReason.Visibility = 'Collapsed'
+    Set-MspkiGuiGlance -Mission $null
     Set-MspkiGuiHeroMode -Mode Running
     $ui.Tabs.SelectedItem = $ui.TabSummary
     $ui.PanelWelcome.Visibility = 'Collapsed'

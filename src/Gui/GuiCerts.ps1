@@ -613,7 +613,7 @@ function Get-MspkiGuiRightsSheet {
         if ($HasRun -and $runText) { [void]$copy.Add('  In this run: ' + $runText) }
     }
     $intro = 'What each check needs to read, and who has that right by default. {0} of the {1} checks need an administrator; every other check works for a normal domain user. This is what a check needs, not a calculation of what your account may do{2}' -f `
-        $admin, $list.Count, $(if ($HasRun) { ': the second badge of each row says what happened in the run on show.' } else { '. Run a health check to see what happened for each.' })
+        $admin, $list.Count, $(if ($HasRun) { ': the second badge of each row says what happened in the run on show.' } else { '. Run the health check to see what happened for each.' })
     return (New-MspkiGuiSheet -Kind 'Rights' -Glyph 0xE72E -Label 'Rights' -Title 'Which right unlocks which check' -Intro $intro -Rights $list.ToArray() -CopyText ($copy -join "`r`n") -Status 'Read-only: nothing is checked or changed by opening this.')
 }
 
